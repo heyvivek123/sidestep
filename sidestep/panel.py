@@ -28,7 +28,7 @@ class Panel:
         self.window, self.url, self.dark = window, url, dark
         self.height = None  # known once the page has drawn itself
         self.visible = False  # or about to be
-        self.made = False
+        self.made = self.shown = False
         self.closed = 0.0
         self.timer = None
 
@@ -66,12 +66,15 @@ class Panel:
 
     def _appear(self):
         self._show()
-        print("Quick panel opened")
+        if not self.shown:
+            self.shown = True
+            print(f"Quick panel opened, {self._where()}")
 
     def _close(self):
         if not self.visible:
             return
-        self.visible, self.closed = False, time.monotonic()
+        self.visible = self.shown = False
+        self.closed = time.monotonic()
         self._hide()
         self.timer = threading.Timer(KEEP, self.free)
         self.timer.daemon = True
@@ -123,8 +126,7 @@ class _Mac(Panel):
 
     def _place(self, height):
         import AppKit
-        from .tray import _mac
-        icon = _mac["item"].button().window()
+        icon = _icon_window()
         near, screen = icon.frame(), icon.screen() or AppKit.NSScreen.mainScreen()
         area = screen.visibleFrame()
         left, right = area.origin.x + 8, area.origin.x + area.size.width - WIDTH - 8
@@ -142,6 +144,11 @@ class _Mac(Panel):
             self.clicks = AppKit.NSEvent.addGlobalMonitorForEventsMatchingMask_handler_(
                 AppKit.NSEventMaskLeftMouseDown | AppKit.NSEventMaskRightMouseDown, lambda event: self._close())
 
+    def _where(self):
+        frame, icon = self.panel.frame(), _icon_window().frame()
+        return (f"{frame.size.width:.0f} x {frame.size.height:.0f} at {frame.origin.x:.0f}, {frame.origin.y:.0f}, "
+                f"icon at {icon.origin.x:.0f}, {icon.origin.y:.0f}, on screen {self.panel.isVisible()}")
+
     def _hide(self):
         import AppKit
         if self.clicks:
@@ -155,6 +162,11 @@ class _Mac(Panel):
         self.panel.setContentView_(None)
         self.panel.close()
         self.panel = self.view = self.key = None
+
+
+def _icon_window():
+    from .tray import _mac
+    return _mac["item"].button().window()
 
 
 _classes = {}
@@ -238,6 +250,10 @@ class _Windows(Panel):
         self.form.Opacity = 1
         self.form.Show()
         self.form.Activate()
+
+    def _where(self):
+        from System.Windows import Forms
+        return f"{self.form.Bounds} within {Forms.Screen.FromPoint(self.at).WorkingArea}"
 
     def _hide(self):
         self.form.Hide()
