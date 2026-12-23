@@ -12,7 +12,7 @@ import time
 RATE = 48000
 FRAME = 4  # bytes: two channels of two bytes
 MS = RATE // 1000 * FRAME  # bytes in a millisecond
-PERIOD = 10  # milliseconds handed over at a time
+PERIOD = 5 if sys.platform == "darwin" else 10  # milliseconds handed over at a time; Windows shares no less
 
 # Drivers that pass what is played into them on as a microphone: name, part of the
 # playback device's name, where to get it, what other programs should pick.
@@ -51,7 +51,7 @@ class Scope:
 class Buffer:
     """Evens out the uneven arrival of sound, with as little delay as the network allows."""
 
-    LEAST, MOST = 15, 150  # milliseconds held in reserve
+    LEAST, MOST = 8, 150  # milliseconds held in reserve
 
     def __init__(self):
         self._data = bytearray()
@@ -107,7 +107,7 @@ class Buffer:
             self._skip(min(spare, 20 * MS))
         elif spare < -self._reserve / 2 * MS:
             self._stretch(5 * MS)
-        self._reserve = max(self.LEAST, self._reserve - 0.2)
+        self._reserve = max(self.LEAST, self._reserve - 0.1)
         self._low, self._window = None, 0
 
     def _skip(self, size):
@@ -150,8 +150,9 @@ class Player:
         self.push = self.buffer.push
         device = _cable(ma) if what == "mic" else None
         try:
-            self._device = ma.PlaybackDevice(
-                ma.SampleFormat.SIGNED16, 2, RATE, PERIOD, device, app_name="Sidestep")
+            # Two periods in the device instead of three, as the buffer already evens things out.
+            self._device = _device_class(ma.PlaybackDevice)(
+                ma.SampleFormat.SIGNED16, 2, RATE, PERIOD, device, 2, app_name="Sidestep")
             self._device.stop_callback = on_stop
             self.volume = volume
             self._device.start(_started(self._feed()))
@@ -197,7 +198,7 @@ class Capture:
                 raise SoundError("Only Windows and macOS can share the sound they play.")
             loopback = what == "system" and sys.platform == "win32"
             if not (loopback and self._without_us(emit, on_stop)):
-                self._device = _device_class(ma, loopback)(
+                self._device = _device_class(ma.CaptureDevice, ma.lib.ma_device_type_loopback if loopback else None)(
                     ma.SampleFormat.SIGNED16, 2, RATE, PERIOD, device, app_name="Sidestep")
                 self._undo.append(self._device.close)
                 self._device.stop_callback = on_stop
@@ -249,17 +250,16 @@ class Capture:
             self._undo.pop()()
 
 
-def _device_class(ma, loopback):
-    if not loopback:
-        return ma.CaptureDevice
-
-    class Loopback(ma.CaptureDevice):
-        def _make_context(self, *args):
-            # The one difference from a microphone, set just before the device opens.
-            self._devconfig.deviceType = ma.lib.ma_device_type_loopback
+def _device_class(kind, type_=None):
+    """A miniaudio device with settings it has no arguments for."""
+    class Device(kind):
+        def _make_context(self, *args):  # called just before the device opens
+            if type_ is not None:
+                self._devconfig.deviceType = type_
+            self._devconfig.noFixedSizedCallback = True  # equal portions would cost a period
             return super()._make_context(*args)
 
-    return Loopback
+    return Device
 
 
 def _plays_into_cable(ma):

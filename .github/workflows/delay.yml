@@ -39,11 +39,10 @@ jobs:
           Get-CimInstance Win32_SoundDevice | Format-Table Name, Status
       - run: python packaging/delay.py cursor
         env: { PYTHONPATH: . }
-      - run: python packaging/delay.py sound
+      - run: pytest -v -s tests/test_network.py tests/test_sound_devices.py
         env: { PYTHONPATH: . }
 
   mac:
-    if: false
     runs-on: macos-15
     timeout-minutes: 5
     env: { SIDESTEP_SOUND_TEST: 1 }
@@ -73,5 +72,5 @@ jobs:
           sudo killall tccd || true
       - run: python packaging/delay.py cursor
         env: { PYTHONPATH: . }
-      - run: python packaging/delay.py sound
+      - run: pytest -v -s tests/test_network.py tests/test_sound_devices.py
         env: { PYTHONPATH: . }
