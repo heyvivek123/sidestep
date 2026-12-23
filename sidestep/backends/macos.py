@@ -1,3 +1,5 @@
+import ctypes
+import os
 import subprocess
 import sys
 import threading
@@ -5,6 +7,8 @@ import time
 
 import Quartz as Q
 from AppKit import (
+    NSEvent,
+    NSEventMaskKeyDown,
     NSBitmapImageFileTypePNG,
     NSBitmapImageRep,
     NSPasteboard,
@@ -20,6 +24,8 @@ from Foundation import (
     NSData,
     NSProcessInfo,
 )
+
+from PyObjCTools import AppHelper
 
 from .. import keymap
 
@@ -50,6 +56,7 @@ class MacBackend:
 
     def __init__(self):
         self._tap = None
+        self._awake = None
         self._held_buttons = []
         self._held_mods = set()
         self._screen = (0, 0, 0, 0)
@@ -176,6 +183,55 @@ class MacBackend:
             Q.kCGEventFlagMaskNumericPad | Q.kCGEventFlagMaskSecondaryFn)
         Q.CGEventSetFlags(event, marks | self._flags())
         Q.CGEventPost(Q.kCGHIDEventTap, event)
+
+    def keep_awake(self, on):
+        if self._awake:
+            self._awake.terminate()
+            self._awake.wait()
+        # Ends by itself if this program does.
+        self._awake = subprocess.Popen(["caffeinate", "-di", "-w", str(os.getpid())]) if on else None
+
+    def full_screen(self):
+        windows = Q.CGWindowListCopyWindowInfo(
+            Q.kCGWindowListOptionOnScreenOnly | Q.kCGWindowListExcludeDesktopElements, Q.kCGNullWindowID) or ()
+        bounds = [(w["kCGWindowLayer"], w["kCGWindowBounds"]) for w in windows]
+        if any(layer == 24 for layer, _ in bounds):  # the menu bar
+            return False
+        front = next((b for layer, b in bounds if layer == 0), None)
+        _, ids, count = Q.CGGetActiveDisplayList(16, None, None)
+        return bool(front) and any(  # beside a camera notch, the window starts below it
+            front["X"] == d.origin.x and front["Width"] == d.size.width
+            and front["Y"] + front["Height"] == d.origin.y + d.size.height
+            for d in map(Q.CGDisplayBounds, ids[:count]))
+
+    def locked(self):
+        return bool((Q.CGSessionCopyCurrentDictionary() or {}).get("CGSSessionScreenIsLocked"))
+
+    def lock(self):
+        ctypes.CDLL("/System/Library/PrivateFrameworks/login.framework/Versions/Current/login").SACLockScreenImmediate()
+
+    def watch_shortcuts(self, emit):
+        digits = {keymap.MAC[f"Digit{n}"]: n for n in range(10)}
+        wanted = Q.kCGEventFlagMaskControl | Q.kCGEventFlagMaskAlternate
+        others = Q.kCGEventFlagMaskCommand | Q.kCGEventFlagMaskShift
+        monitors = []
+
+        def pressed(event):
+            if event.modifierFlags() & (wanted | others) == wanted and event.keyCode() in digits and not event.isARepeat():
+                emit(digits[event.keyCode()])
+            return event
+
+        def begin():  # one for other programs, one for our own window
+            monitors.extend((
+                NSEvent.addGlobalMonitorForEventsMatchingMask_handler_(NSEventMaskKeyDown, lambda e: pressed(e) and None),
+                NSEvent.addLocalMonitorForEventsMatchingMask_handler_(NSEventMaskKeyDown, pressed)))
+
+        def end():
+            while monitors:
+                NSEvent.removeMonitor_(monitors.pop())
+
+        AppHelper.callAfter(begin)
+        return lambda: AppHelper.callAfter(end)
 
     def clipboard_token(self):
         return NSPasteboard.generalPasteboard().changeCount()

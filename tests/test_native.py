@@ -124,3 +124,36 @@ def test_screen_is_remembered_while_the_displays_sleep(backend, monkeypatch):
     before = backend.screen()
     monkeypatch.setattr(macos.Q, "CGGetActiveDisplayList", lambda *a: (0, (), 0))
     assert backend.screen() == before
+
+
+def test_sleep_and_lock_screen(backend):
+    backend.keep_awake(True)
+    backend.keep_awake(False)
+    assert backend.full_screen() in (True, False)
+    assert backend.locked() is False
+    if sys.platform == "darwin":
+        import ctypes
+        assert ctypes.CDLL("/System/Library/PrivateFrameworks/login.framework/Versions/Current/login").SACLockScreenImmediate
+
+
+def test_shortcuts(backend):
+    pressed = []
+    stop = backend.watch_shortcuts(pressed.append)
+    try:
+        if sys.platform == "win32":  # a Mac needs the app's own event loop for this
+            for down in (True, False):
+                for name in ("ControlLeft", "AltLeft", "Digit2"):
+                    backend.key(name, down)
+            time.sleep(0.5)
+            assert pressed == [2]
+    finally:
+        stop()
+
+
+def test_finds_the_systems_certificates():
+    import urllib.error
+    from sidestep import updates
+    try:
+        updates._open("https://api.github.com/").close()
+    except urllib.error.HTTPError:
+        pass  # it answered, which is all that matters here

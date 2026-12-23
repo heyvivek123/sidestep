@@ -14,6 +14,10 @@ DEFAULTS = {
     "port": 24850,
     "edge_delay_ms": 60,
     "clipboard": True,
+    "keep_awake": False,  # host side, like the three below; it tells the guests
+    "lock_together": False,
+    "stay_full_screen": False,
+    "ignore_corners": False,
     "appearance": "light",  # or "dark" or "system"
     "sound": {},  # host side: which computer's sound plays where; see sound.py
     "mic": {},

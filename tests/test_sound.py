@@ -27,6 +27,8 @@ class Backend:
     def get_clipboard(self): return None
     def get_image(self): return None
     def clipboard_is_secret(self): return False
+    def keep_awake(self, on): pass
+    def watch_shortcuts(self, emit): return lambda: None
 
 
 def wait(check, timeout=8):

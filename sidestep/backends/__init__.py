@@ -11,6 +11,10 @@ A backend offers:
   clipboard_is_secret()                 marked private by a password manager
   problem() -> str | None               something the user must fix
   fix_problem()                         optional: opens the place to fix it
+  keep_awake(on)                        hold off sleep; always call from the same thread
+  full_screen()                         whether a game or video fills the screen
+  locked() -> bool, lock()              the lock screen
+  watch_shortcuts(emit) -> stop()       emit(digit) when Ctrl+Alt+digit is pressed here
   autorepeats                           whether held injected keys repeat themselves
 
 emit is called from another thread with ("motion", dx, dy), ("button", name, down),

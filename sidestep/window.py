@@ -12,6 +12,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from .engine import UserError
+from .protocol import MAX_MESSAGE, ProtocolError
+from .transfers import FolderReader
 
 UI = Path(__file__).parent / "ui"
 FILES = {
@@ -34,8 +36,12 @@ class Server(ThreadingHTTPServer):
             super().handle_error(request, client_address)
 
 
-def serve(engine, on_show, on_hide, on_quit):
-    """Return a server (not yet running) and the address to open."""
+def serve(engine, on_show, on_hide, on_quit, choose_folder=None):
+    """Return a server (not yet running) and the address to open.
+
+    choose_folder shows the system's dialog and returns a path or None. It raises
+    LookupError when there is no window that could show it.
+    """
     secret = secrets.token_urlsafe(24)
     prefix = f"/{secret}/"
 
@@ -65,16 +71,45 @@ def serve(engine, on_show, on_hide, on_quit):
             self._reply(status, json.dumps(result).encode())
 
         def _send_file(self, query):
-            """The request body is the file; it is streamed on, never stored."""
+            """The request body is the file; it is streamed on, never stored.
+
+            For a folder it is the length of a list of files, the list, then their contents.
+            """
             args = dict(urllib.parse.parse_qsl(query))
             try:
-                size = int(self.headers["Content-Length"])
-                engine.send_file(args["to"], args["name"], size, self.rfile.read)
+                size, files = int(self.headers["Content-Length"]), None
+                if "folder" in args:
+                    length = int.from_bytes(self.rfile.read(4), "big")
+                    if length > MAX_MESSAGE // 2:
+                        raise UserError("That folder has too many files. Compress it first.")
+                    files, size = json.loads(self.rfile.read(length)), size - 4 - length
+                engine.send_file(args["to"], args["name"], size, self.rfile.read, files)
                 self._reply(200, b"{}")
             except UserError as e:
                 self._reply(400, json.dumps({"error": str(e)}).encode())
-            except (KeyError, TypeError, ValueError):
+            except (KeyError, TypeError, ValueError, ProtocolError):
                 self._reply(400, b'{"error": "That file could not be sent."}')
+
+        def _pick_folder(self, query):
+            """Let the user choose a folder on this computer and send it."""
+            reader = None
+            try:
+                target = dict(urllib.parse.parse_qsl(query))["to"]
+                path = choose_folder() if choose_folder else None
+                if path:
+                    reader = FolderReader(Path(path))
+                    engine.send_file(target, reader.name, reader.size, reader.read, reader.files)
+                self._reply(200, b"{}" if choose_folder else b'{"browser": true}')
+            except LookupError:
+                self._reply(200, b'{"browser": true}')
+            except (UserError, ProtocolError) as e:
+                self._reply(400, json.dumps({"error": str(e)}).encode())
+            except OSError as e:
+                reason = f"{e.filename} could not be read." if e.filename else "That folder could not be read."
+                self._reply(400, json.dumps({"error": reason}).encode())
+            finally:
+                if reader:
+                    reader.close()
 
         def do_GET(self):
             name = self.path.removeprefix(prefix) if self.path.startswith(prefix) else None
@@ -82,6 +117,10 @@ def serve(engine, on_show, on_hide, on_quit):
                 self._run("state", {})
             elif name == "waves":
                 self._reply(200, json.dumps(engine.waves()).encode())
+            elif name and name.startswith("copied/"):
+                number = name.removeprefix("copied/")
+                image = engine.copied_image(int(number)) if number.isdecimal() else None
+                self._reply(200 if image else 404, image or b"", "image/png")
             elif name in FILES:
                 file, kind = FILES[name]
                 if name == "app.js":
@@ -102,6 +141,8 @@ def serve(engine, on_show, on_hide, on_quit):
                 on_hide()
             elif self.path.startswith(prefix + "send?"):
                 self._send_file(self.path.partition("?")[2])
+            elif self.path.startswith(prefix + "folder?"):
+                self._pick_folder(self.path.partition("?")[2])
             elif self.path.startswith(prefix + "do/"):
                 size = min(int(self.headers.get("Content-Length") or 0), 65536)
                 try:

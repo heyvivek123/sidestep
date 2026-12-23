@@ -193,12 +193,14 @@ function render() {
     $("page-link").hidden = page !== "desk" || state.role !== "guest";
     $("page-files").hidden = page !== "files";
     $("page-sound").hidden = page !== "sound";
+    $("page-copied").hidden = page !== "copied";
     $("page-settings").hidden = page !== "settings";
     renderSide();
     if (state.role === "host") renderHost();
     else renderGuest();
     renderFiles();
     renderSound();
+    renderCopied();
     renderSettings();
   }
   const now = state.role ? `${state.role} ${page}` : "choose";
@@ -219,11 +221,11 @@ function show(name) {
 const rows = new Map(); // kept between draws so that selecting animates
 
 /** A line in the sidebar. Selecting one makes it narrower and pops out a button that closes it. */
-function row(id, name, status, peer) {
+function row(id, name, status, os, peer) {
   let node = rows.get(id);
   if (!node) {
     node = el("div", { className: "line" },
-      el(peer ? "button" : "div", { className: "pill" }, icon("screen"), el("span", { className: "name" }), badge("")),
+      el(peer ? "button" : "div", { className: "pill" }, icon(os === "macos" ? "laptop" : "screen"), el("span", { className: "name" }), badge("")),
       peer ? el("div", { className: "slot" }, el("button", { className: "round" }, icon("close"))) : null);
     rows.set(id, node);
     if (entered) reveal([node]);
@@ -252,8 +254,8 @@ function renderSide() {
   if (selected !== null && !peers().some((d) => d.id === selected)) selected = host ? peers()[0]?.id : undefined;
   const active = host && state.devices.find((d) => d.id === state.active);
   const wanted = [
-    row("here", state.name, "Here"),
-    ...peers().map((p) => row(p.id, p.name, p.id === state.active ? "In control" : p.online ? "Online" : "Offline", p)),
+    row("here", state.name, "Here", state.os),
+    ...peers().map((p) => row(p.id, p.name, p.id === state.active ? "In control" : p.online ? "Online" : "Offline", p.os, p)),
   ];
   if (host) wanted.push($("add") || el("button", { id: "add", className: "pill", onclick: () => run("start_pairing") },
     icon("plus"), el("span", { className: "name", textContent: "Add computer" })));
@@ -737,18 +739,64 @@ function chooseFiles(id) {
   $("picker").click();
 }
 
-async function sendFiles(id, files) {
-  if (files.length) show("files");
-  for (const file of files) {
-    const query = new URLSearchParams({ to: id, name: file.name });
+/** Send files, and folders as { name, files: [path inside it, File or null for an empty folder] }. */
+async function sendFiles(id, items) {
+  if (items.length) show("files");
+  for (const item of items) {
+    const query = new URLSearchParams({ to: id, name: item.name });
+    let body = item;
+    if (item.files) {
+      query.set("folder", 1);
+      const list = new Blob([JSON.stringify(item.files.map(([path, file]) => [path, file ? file.size : 0]))]);
+      const length = new DataView(new ArrayBuffer(4));
+      length.setUint32(0, list.size);
+      body = new Blob([length, list, ...item.files.map(([, file]) => file).filter(Boolean)]);
+    }
     try {
-      await request("send?" + query, { method: "POST", body: file });
+      await request("send?" + query, { method: "POST", body });
     } catch (e) {
       // A send that fails midway also shows in the list with its reason.
-      if (!state.transfers.some((t) => t.name === file.name && t.status === "failed")) toast(e.message);
+      if (!state.transfers.some((t) => t.name === item.name && t.status === "failed")) toast(e.message);
     }
   }
   refresh();
+}
+
+async function chooseFolder(id) {
+  try {
+    const { browser } = await request("folder?" + new URLSearchParams({ to: id }), { method: "POST" });
+    if (!browser) return refresh();
+  } catch (e) {
+    return toast(e.message);
+  }
+  pickFor = id;
+  $("folder-picker").value = "";
+  $("folder-picker").click();
+}
+
+const MAX_FILES = 20000; // in one folder
+
+/** Everything inside a dropped folder. */
+async function readFolder(folder) {
+  const files = [];
+  const read = async (entry, at) => {
+    if (!entry.isDirectory) {
+      if (entry.name !== ".DS_Store") files.push([at + entry.name, await new Promise((yes, no) => entry.file(yes, no))]);
+      if (files.length > MAX_FILES) throw new Error("That folder has too many files. Compress it first.");
+      return;
+    }
+    const inside = entry === folder ? "" : at + entry.name + "/", reader = entry.createReader();
+    let empty = true;
+    for (;;) { // it hands out a hundred at a time
+      const some = await new Promise((yes, no) => reader.readEntries(yes, no));
+      if (!some.length) break;
+      empty = false;
+      for (const child of some) await read(child, inside);
+    }
+    if (empty && inside) files.push([inside, null]);
+  };
+  await read(folder, "");
+  return { name: folder.name, files };
 }
 
 /** Let files be dropped on node to send them to computer id, or to nobody. */
@@ -763,12 +811,12 @@ function acceptFiles(node, id) {
     e.preventDefault();
     e.stopPropagation();
     node.classList.remove("drop");
-    const items = [...e.dataTransfer.items].filter((item) => item.kind === "file");
-    if (items.some((item) => item.webkitGetAsEntry?.()?.isDirectory)) {
-      toast("Folders cannot be sent. Compress the folder first, then send the zip file.");
-      return;
-    }
-    sendFiles(id, [...e.dataTransfer.files]);
+    // Both have to be read now; they are gone once this returns.
+    const items = [...e.dataTransfer.items].filter((item) => item.kind === "file")
+      .map((item) => [item.webkitGetAsEntry?.(), item.getAsFile()]);
+    Promise.all(items.map(([entry, file]) => (entry?.isDirectory ? readFolder(entry) : file)))
+      .then((all) => sendFiles(id, all.filter(Boolean)))
+      .catch((error) => toast(error instanceof DOMException ? "That folder could not be read." : error.message));
   };
 }
 
@@ -828,7 +876,9 @@ function renderFiles() {
     const tile = el("div", { className: `tile opens aura ${p.look}`, onclick: () => chooseFiles(p.id) },
       el("div", { className: "label" }, el("b", { textContent: p.name })),
       el("div", { className: "more" }, el("div", {},
-        el("button", { id: "choose-" + p.id, className: "solid", textContent: "Choose files", ariaLabel: `Choose files for ${p.name}` }))));
+        el("button", { id: "choose-" + p.id, className: "solid", textContent: "Choose files", ariaLabel: `Choose files for ${p.name}` }),
+        el("button", { id: "folder-" + p.id, className: "solid", textContent: "Choose a folder", ariaLabel: `Choose a folder for ${p.name}`,
+          onclick: (e) => { e.stopPropagation(); chooseFolder(p.id); } }))));
     tile.dataset.id = p.id;
     acceptFiles(tile, p.id);
     return tile;
@@ -839,11 +889,11 @@ function renderFiles() {
   $("transfers").hidden = $("clear-transfers").hidden = !list.length;
   $("no-transfers").hidden = Boolean(list.length);
   keep($("transfers"), list.map((t) => [t.id, t.status]), () => list.map((t) => {
-    const item = el("li", {}, icon("file"),
+    const item = el("li", {}, icon(t.files === null ? "file" : "folder"),
       el("div", {}, el("b", { textContent: t.name, title: t.name }), el("span", { className: "soft" }),
         t.status === "active" ? el("progress", { max: t.size || 1, ariaLabel: t.name }) : null),
       t.incoming && t.status === "done"
-        ? el("button", { id: "reveal-" + t.id, className: "plain", onclick: () => run("reveal", { id: t.id }) }, "Show file", icon("out"))
+        ? el("button", { id: "reveal-" + t.id, className: "plain", onclick: () => run("reveal", { id: t.id }) }, t.files === null ? "Show file" : "Show folder", icon("out"))
         : badge({ active: t.incoming ? "Receiving" : "Sending", done: "Sent", failed: "Failed" }[t.status], t.status === "active"));
     item.dataset.id = t.id;
     if (t.status !== "active") reveal([item.lastChild], 10);
@@ -853,7 +903,8 @@ function renderFiles() {
     const item = $("transfers").children[i];
     const detail = t.status === "failed" ? t.error : t.status === "active"
       ? `${fileSize(t.moved)} of ${fileSize(t.size)}` : fileSize(t.size);
-    item.querySelector(".soft").textContent = `${t.incoming ? "From" : "To"} ${t.peer}. ${detail}`;
+    const count = t.files === null ? "" : t.files === 1 ? "1 file, " : `${t.files.toLocaleString()} files, `;
+    item.querySelector(".soft").textContent = `${t.incoming ? "From" : "To"} ${t.peer}. ${t.status === "failed" ? "" : count}${detail}`;
     if (t.status === "active") item.querySelector("progress").value = t.moved;
   });
 }
@@ -1030,17 +1081,104 @@ function renderTrouble(card, name, route, from, to) {
   if (appears) reveal([card.trouble]);
 }
 
+/* Copied */
+
+const ago = (at) => {
+  const minutes = Math.floor((Date.now() / 1000 - at) / 60);
+  return minutes < 1 ? "just now" : minutes < 60 ? `${minutes} min ago` : minutes < 1440 ? `${Math.floor(minutes / 60)} h ago`
+    : new Date(at * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+};
+
+function renderCopied() {
+  const computers = [{ id: state.id, name: state.name, look: state.look }, ...peers()];
+  const list = state.copied, find = (id) => computers.find((c) => c.id === id);
+  $("clear-copied").hidden = !list.length;
+  $("clips").hidden = !list.length;
+  $("no-clips").hidden = Boolean(list.length);
+  $("no-clips").textContent = state.clipboard
+    ? "Copy some text or an image on any of your computers and it shows up here. The list is emptied when Sidestep closes."
+    : "Turn on Share copied text and images in Settings to see what you copy here.";
+  keep($("clips"), list.map((c) => [c.id, find(c.from)?.look, find(c.from)?.name]), () => list.map((c) => {
+    const from = find(c.from);
+    const node = el("button", { id: "clip-" + c.id, className: "clip card", onclick: () => copyAgain(c.id) },
+      c.text === null ? el("img", { src: "copied/" + c.id, alt: "Copied image", loading: "lazy" })
+        : el("span", { className: "words" + (c.text.length < 40 ? " short" : ""), textContent: c.text.trim() }),
+      el("span", { className: "origin" }, el("i", { className: "swatch " + (from?.look || "") }),
+        el("span", { className: "soft" }), el("span", { className: "again", textContent: "Copy" })));
+    node.dataset.id = c.id;
+    return node;
+  }));
+  if (!$("page-copied").hidden) tellTime();
+}
+
+/** How long ago each was copied. Changes by itself, unlike the rest. */
+function tellTime() {
+  for (const node of $("clips").children) {
+    const clip = state.copied.find((c) => c.id === Number(node.dataset.id));
+    if (!clip) continue;
+    const from = clip.from === state.id ? state.name : peers().find((p) => p.id === clip.from)?.name;
+    node.querySelector(".soft").textContent = [from, ago(clip.at)].filter(Boolean).join(", ");
+  }
+}
+setInterval(() => state && page === "copied" && tellTime(), 20000);
+
+async function copyAgain(id) {
+  try {
+    await send("copy_again", { id });
+    toast(peers().some((p) => p.online) ? "Copied. Paste it on any of your computers." : "Copied.");
+  } catch (e) {
+    toast(e.message);
+  }
+  refresh();
+}
+
 /* Settings */
+
+const SWITCHES = ["clipboard", "keep_awake", "lock_together", "stay_full_screen", "ignore_corners"];
+
+function renderShortcuts() {
+  const keys = state.os === "macos" ? ["Ctrl", "Option"] : ["Ctrl", "Alt"];
+  const lines = [[state.name, "1"], ...state.devices.slice(0, 8).map((d, i) => [d.name, String(i + 2)]),
+    ["Bring the cursor back", "Esc"], ["Lock the cursor where it is", "0"]];
+  keep($("shortcuts"), [keys, lines], () => lines.map(([name, key]) => el("div", { className: "line-row" },
+    el("span", { textContent: name }), el("span", { className: "keys" }, ...[...keys, key].map((k) => el("kbd", { textContent: k }))))));
+}
+
+function renderUpdate() {
+  const u = state.update, others = peers().filter((p) => p.online), busy = u.status !== "idle";
+  const names = others.map((p) => p.name).join(" and ");
+  const behind = others.filter((p) => p.version !== u.version);
+  document.querySelector("[data-page=settings]").classList.toggle("news", Boolean(u.latest));
+  say($("update-title"), { downloading: `Getting version ${u.latest}`, installing: `Installing version ${u.latest}` }[u.status]
+    || (u.latest ? `Version ${u.latest} is ready` : `Version ${u.version}`));
+  say($("update-more"), u.status === "installing" ? "Sidestep restarts in a moment."
+    : u.status === "downloading" ? "You can keep working."
+    : u.error ? u.error
+    : u.latest ? (names ? `Also updates ${names}. Sidestep restarts by itself.` : "Sidestep restarts by itself.")
+    : behind.length ? `${behind[0].name} has ${behind[0].version ? "version " + behind[0].version : "an older version"}. Use the same one everywhere.`
+    : u.checked ? "This is the newest version." : u.able ? "Sidestep looks for a new one every day." : "");
+  $("update-more").classList.toggle("error", Boolean(u.error) && !busy);
+  const ready = Boolean(u.latest) && u.able;
+  $("update-go").textContent = ready ? "Update now" : u.status === "checking" ? "Checking" : "Check now";
+  $("update-go").className = ready ? "dark" : "white";
+  $("update-go").disabled = u.status === "checking";
+  $("update-go").hidden = u.status === "downloading" || u.status === "installing";
+  $("update-go").onclick = () => run(ready ? "update" : "check_updates");
+  $("update-progress").hidden = u.status !== "downloading";
+  $("update-progress").value = u.progress;
+}
 
 function renderSettings() {
   if (document.activeElement !== $("name")) $("name").value = state.name;
   $("appearance").value = state.appearance;
   if (!$("own-look").firstChild) $("own-look").append(lookPicker(null));
+  for (const node of document.querySelectorAll(".for-host")) node.hidden = state.role !== "host";
   $("look-row").hidden = state.role !== "host" && !state.hosts.some((h) => h.online);
   showLooks($("own-look").firstChild, state.look);
   $("autostart").checked = state.autostart;
-  $("clipboard").checked = state.clipboard;
-  $("delay-card").hidden = state.role !== "host";
+  for (const key of SWITCHES) $(key).checked = state[key];
+  if (state.role === "host") renderShortcuts();
+  renderUpdate();
   if (document.activeElement !== $("delay")) $("delay").value = state.edge_delay_ms;
   drawDelay();
 }
@@ -1054,7 +1192,7 @@ const setting = (key, value) => run("set_setting", { key, value });
 $("name").onchange = (e) => run("set_name", { name: e.target.value });
 $("appearance").onchange = (e) => setting("appearance", e.target.value);
 $("autostart").onchange = (e) => setting("autostart", e.target.checked);
-$("clipboard").onchange = (e) => setting("clipboard", e.target.checked);
+for (const key of SWITCHES) $(key).onchange = (e) => setting(key, e.target.checked);
 $("delay").oninput = drawDelay;
 $("delay").onchange = (e) => setting("edge_delay_ms", Number(e.target.value));
 $("change-role").onclick = () => {
@@ -1081,7 +1219,14 @@ $("pairing").oncancel = () => run("cancel_pairing");
 $("confirm-no").onclick = () => closeDialog($("confirm"));
 $("fix-problem").onclick = () => run("fix_problem");
 $("clear-transfers").onclick = () => run("clear_transfers");
+$("clear-copied").onclick = () => run("clear_copied");
 $("picker").onchange = (e) => sendFiles(pickFor, [...e.target.files]);
+$("folder-picker").onchange = (e) => {
+  const files = [...e.target.files].filter((f) => f.name !== ".DS_Store");
+  if (files.length > MAX_FILES) return toast("That folder has too many files. Compress it first.");
+  const inside = (f) => f.webkitRelativePath.split("/");
+  if (files.length) sendFiles(pickFor, [{ name: inside(files[0])[0], files: files.map((f) => [inside(f).slice(1).join("/"), f]) }]);
+};
 // A file dropped anywhere else must not replace the window with its contents.
 addEventListener("dragover", (e) => e.preventDefault());
 addEventListener("drop", (e) => e.preventDefault());

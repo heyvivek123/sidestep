@@ -411,3 +411,135 @@ def test_images_go_both_ways(pair):
     wait(lambda: paste(GUEST) == first)
     copy(GUEST, second)
     wait(lambda: paste(HOST) == second)
+
+
+def send_folder(engine, group, folder):
+    reader = transfers.FolderReader(folder)
+    engine.send_file(peer(engine, group), reader.name, reader.size, reader.read, reader.files)
+
+
+def contents(folder):
+    return {p.relative_to(folder).as_posix(): p.read_bytes() if p.is_file() else None for p in folder.rglob("*")}
+
+
+def test_folders_go_both_ways(pair, downloads, tmp_path):
+    host, guest = pair
+    folder = tmp_path / "Holiday clips"
+    (folder / "day 1" / "raw").mkdir(parents=True)
+    (folder / "empty").mkdir()
+    (folder / "day 1" / "a.bin").write_bytes(os.urandom(700_000))
+    (folder / "day 1" / "raw" / "nothing.txt").touch()
+    (folder / "z.txt").write_bytes(b"last")
+    for i in range(200):
+        (folder / "day 1" / f"{i}.txt").write_text(str(i))
+    send_folder(host, "devices", folder)
+    send_folder(guest, "hosts", folder)
+    assert contents(downloads / "Holiday clips") == contents(folder) == contents(downloads / "Holiday clips (2)")
+    assert len(list(downloads.iterdir())) == 2
+    sent = host.do("state", {})["transfers"][-1]
+    assert (sent["name"], sent["files"], sent["status"]) == ("Holiday clips", 203, "done")
+
+
+def test_folder_cannot_write_outside_downloads(pair, downloads):
+    host, _ = pair
+    files = [["../../up.txt", 1], ["/etc/root.txt", 1], ["a\\..\\b.txt", 1], ["same", 1], ["same", 1]]
+    host.send_file(peer(host, "devices"), "..", 5, io.BytesIO(b"12345").read, files)
+    saved = contents(downloads)
+    assert sorted(v for v in saved.values() if v) == [b"1", b"2", b"3", b"4", b"5"]
+    assert not any((downloads.parent / name).exists() for name in ("up.txt", "root.txt"))
+
+
+def test_interrupted_folder_leaves_nothing_behind(pair, downloads):
+    host, _ = pair
+    chunks = iter([b"x" * 1000, b""])
+    with pytest.raises(UserError):
+        host.send_file(peer(host, "devices"), "half", 2000, lambda n: next(chunks), [["a", 1000], ["b/c", 1000]])
+    wait(lambda: not list(downloads.iterdir()))
+
+
+def test_folder_list_must_add_up(pair, downloads):
+    host, _ = pair
+    for files in ([["a", 1]], [["a", -1], ["b", 3]], [["a"]], "a", [["a", True], ["b", 1]]):
+        with pytest.raises(protocol.ProtocolError):
+            host.send_file(peer(host, "devices"), "bad", 2, io.BytesIO(b"ab").read, files)
+
+
+def test_copied_things_are_listed_and_can_be_copied_again(pair):
+    host, guest = pair
+    time.sleep(1)  # what was there at the start is not taken
+    for screen, text in ((HOST, "first"), (GUEST, "second")):
+        subprocess.run(["xclip", "-selection", "clipboard"], input=text.encode(),
+                       env={**os.environ, "DISPLAY": screen}, check=True)
+        for engine in pair:
+            wait(lambda: (engine.do("state", {})["copied"] or [{}])[0].get("text") == text)
+    listed = host.do("state", {})["copied"]
+    assert [c["text"] for c in listed] == ["second", "first"]
+    assert [c["from"] for c in listed] == [guest.config["id"], host.config["id"]]
+    host.do("copy_again", {"id": listed[1]["id"]})
+    wait(lambda: guest.backend.get_clipboard() == "first")
+    assert host.backend.get_clipboard() == "first"
+    assert [c["text"] for c in host.do("state", {})["copied"]] == ["first", "second"]
+    host.do("set_setting", {"key": "clipboard", "value": False})
+    assert host.do("state", {})["copied"] == []
+
+
+def test_shortcuts(pair):
+    host, _ = pair
+    tool(HOST, "key", "ctrl+alt+2")
+    wait(lambda: active(host))
+    tool(HOST, "key", "ctrl+alt+1")
+    wait(lambda: not active(host))
+    tool(HOST, "key", "ctrl+alt+3")  # no such computer
+    tool(HOST, "key", "ctrl+alt+0")
+    wait(lambda: host.do("state", {})["locked"])
+    assert not active(host)
+    tool(HOST, "key", "ctrl+alt+0")
+    wait(lambda: not host.do("state", {})["locked"])
+
+
+def test_corners_and_full_screen_apps_can_keep_the_cursor(pair, monkeypatch):
+    host, _ = pair
+    host.do("set_setting", {"key": "ignore_corners", "value": True})
+    tool(HOST, "mousemove", 999, 20)
+    time.sleep(0.4)
+    assert not active(host)
+    full = [True]
+    monkeypatch.setattr(host.backend, "full_screen", lambda: full[0])
+    host.do("set_setting", {"key": "stay_full_screen", "value": True})
+    tool(HOST, "mousemove", 999, 400)
+    time.sleep(0.4)
+    assert not active(host)
+    full[0] = False
+    wait(lambda: active(host))
+
+
+def test_computers_stay_awake_and_lock_together(pair, monkeypatch):
+    host, guest = pair
+    awake, locked, asked = {}, [False], []
+    for engine in pair:
+        monkeypatch.setattr(engine.backend, "keep_awake", lambda on, engine=engine: awake.update({engine: on}))
+    monkeypatch.setattr(host.backend, "locked", lambda: locked[0])
+    monkeypatch.setattr(guest.backend, "lock", lambda: asked.append(1))
+    host.do("set_setting", {"key": "keep_awake", "value": True})
+    wait(lambda: awake == {host: True, guest: True})
+    host.do("set_setting", {"key": "lock_together", "value": True})
+    time.sleep(1.2)
+    assert not asked
+    locked[0] = True
+    wait(lambda: asked == [1])
+    time.sleep(1.2)
+    assert asked == [1]
+    host.do("forget_device", {"id": guest.config["id"]})
+    wait(lambda: awake == {host: False, guest: False})
+
+
+def test_an_update_reaches_every_computer(pair, monkeypatch):
+    begun = []
+    for engine in pair:
+        async def install(engine=engine):
+            begun.append(engine)
+        monkeypatch.setattr(engine.updates, "install", install)
+    pair[1].do("update", {})
+    wait(lambda: set(begun) == set(pair))
+    assert pair[0].do("state", {})["devices"][0]["version"] == pair[0].do("state", {})["update"]["version"]
+    assert pair[1].do("state", {})["hosts"][0]["version"]

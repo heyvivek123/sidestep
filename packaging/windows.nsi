@@ -1,6 +1,7 @@
 ; Per-user installer: no administrator rights needed.
 Unicode true
 !include MUI2.nsh
+!include FileFunc.nsh
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Sidestep"
 
 Name "Sidestep"
@@ -23,6 +24,15 @@ Section
   ; Stop a running copy so its files can be replaced.
   IfFileExists "$INSTDIR\Sidestep.exe" 0 +2
     ExecWait '"$INSTDIR\Sidestep.exe" --quit'
+  ; Its program file stays locked for a moment longer.
+  StrCpy $0 0
+  wait:
+    Delete "$INSTDIR\Sidestep.exe"
+    IfFileExists "$INSTDIR\Sidestep.exe" 0 gone
+    IntOp $0 $0 + 1
+    Sleep 250
+    IntCmp $0 60 gone wait gone
+  gone:
   RMDir /r "$INSTDIR\_internal"
   SetOutPath "$INSTDIR"
   File /r "..\dist\Sidestep\*.*"
@@ -35,6 +45,19 @@ Section
   WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKCU "${KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${KEY}" "NoRepair" 1
+  ; Started by the app itself to update: open the new version again.
+  ${GetParameters} $1
+  ClearErrors
+  ${GetOptions} $1 "/UPDATE" $2
+  IfErrors done
+  ClearErrors
+  ${GetOptions} $1 "/HIDDEN" $2
+  IfErrors shown
+    Exec '"$INSTDIR\Sidestep.exe" --hidden'
+    Goto done
+  shown:
+    Exec '"$INSTDIR\Sidestep.exe"'
+  done:
 SectionEnd
 
 Section Uninstall

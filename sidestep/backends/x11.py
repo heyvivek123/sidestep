@@ -74,6 +74,27 @@ class X11Backend:
     def still_grabbed(self):
         return True  # X11 keeps a grab until it is given up
 
+    def keep_awake(self, on):
+        pass  # not on Linux yet
+
+    def full_screen(self):
+        atom = self._display.get_atom
+        active = self._root.get_full_property(atom("_NET_ACTIVE_WINDOW"), X.AnyPropertyType)
+        if not active or not active.value[0]:
+            return False
+        state = self._display.create_resource_object("window", active.value[0]).get_full_property(
+            atom("_NET_WM_STATE"), X.AnyPropertyType)
+        return bool(state) and atom("_NET_WM_STATE_FULLSCREEN") in state.value
+
+    def locked(self):
+        return False
+
+    def lock(self):
+        subprocess.Popen(["loginctl", "lock-session"])
+
+    def watch_shortcuts(self, emit):
+        return _Shortcuts(emit, self._names).stop
+
     def _fake(self, kind, detail=0, **kw):
         xtest.fake_input(self._display, kind, detail, **kw)
         self._display.flush()
@@ -146,6 +167,39 @@ class X11Backend:
             )
         except (OSError, subprocess.TimeoutExpired):
             pass
+
+
+class _Shortcuts:
+    def __init__(self, emit, names):
+        self.emit, self.d = emit, display.Display()
+        self.digits = {code: int(name[-1]) for code, name in names.items() if name.startswith("Digit")}
+        for code in self.digits:
+            for locks in (0, X.LockMask, X.Mod2Mask, X.LockMask | X.Mod2Mask):  # Caps Lock and Num Lock
+                self.d.screen().root.grab_key(
+                    code, X.ControlMask | X.Mod1Mask | locks, False, X.GrabModeAsync, X.GrabModeAsync)
+        self.d.sync()
+        self.stop_read, self.stop_write = os.pipe()
+        self.thread = threading.Thread(target=self._run, daemon=True)
+        self.thread.start()
+
+    def stop(self):
+        os.write(self.stop_write, b"x")
+        self.thread.join(2)
+
+    def _run(self):
+        while True:
+            while self.d.pending_events():
+                event = self.d.next_event()
+                if event.type == X.KeyPress and event.detail in self.digits:
+                    self.d.ungrab_keyboard(X.CurrentTime)  # so that a grab of our own can follow
+                    self.d.sync()
+                    self.emit(self.digits[event.detail])
+            ready, _, _ = select.select([self.d.fileno(), self.stop_read], [], [])
+            if self.stop_read in ready:
+                self.d.close()
+                os.close(self.stop_read)
+                os.close(self.stop_write)
+                return
 
 
 class _Grabber:

@@ -73,7 +73,10 @@ class App:
         self.done = threading.Event()
         self.engine = Engine(config, backends.load())
         self.engine.start()
-        self.server, self.url = window.serve(self.engine, self.show, self.hide, self.quit)
+        self.server, self.url = window.serve(
+            self.engine, self.show, self.hide, self.quit, self.choose_folder)
+        self.engine.updates.quit = self.quit
+        self.engine.updates.hidden = lambda: self.hidden or not self.window
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         address = config.dir / "address"
         address.unlink(missing_ok=True)
@@ -92,6 +95,13 @@ class App:
                 self.page_freed = False
             self.window.show()
             self.window.restore()
+
+    def choose_folder(self):
+        if not self.window:
+            raise LookupError
+        import webview
+        chosen = self.window.create_file_dialog(webview.FileDialog.FOLDER)
+        return chosen[0] if chosen else None
 
     def hide(self):
         """Close the window but keep running in the background."""

@@ -16,12 +16,14 @@ import time
 import webbrowser
 from collections import deque
 
-from . import audio, autostart, network, protocol, security
+from . import __version__, audio, autostart, network, protocol, security
 from .config import LOOKS, pick_look
+from .copied import Copied
 from .keymap import SWAP_CTRL_META
 from .protocol import Connection, ProtocolError
 from .sound import ROUTES, GuestSound, HostSound
-from .transfers import MAX_IMAGE, Offer, Transfers
+from .transfers import MAX_IMAGE, Offer, Transfers, check_files
+from .updates import Updates, number
 
 NETWORK_ERRORS = (OSError, EOFError, TimeoutError, ProtocolError)
 PAIRING_SECONDS = 300
@@ -29,6 +31,8 @@ PAIRING_ATTEMPTS = 5
 DIRECTIONS = {"left": (-1, 0), "right": (1, 0), "up": (0, -1), "down": (0, 1)}
 GRID = 3  # computers sit on a grid from -3 to 3 around this one
 MODIFIER_KEYS = {side + end for side in ("Control", "Shift", "Alt", "Meta") for end in ("Left", "Right")}
+CORNER = 48  # pixels
+SWITCHES = ("clipboard", "keep_awake", "lock_together", "stay_full_screen", "ignore_corners")
 DEVICE_OPTIONS = {
     "speed": lambda v: min(3.0, max(0.25, float(v))),
     "swap_ctrl_meta": bool,
@@ -68,6 +72,9 @@ class Engine:
         self.on_appearance = lambda mode: None  # set by the window
         self._tasks = []
         self.transfers = Transfers(self)
+        self.updates = Updates(self)
+        self.copied = Copied()
+        self._awake = False
         self._last_clip = None  # ("text", str) or ("image", png bytes)
         self._clip_token = object()
         self._clip_lock = None
@@ -77,6 +84,8 @@ class Engine:
     def start(self):
         threading.Thread(target=self._run, daemon=True).start()
         asyncio.run_coroutine_threadsafe(self._start_role(), self.loop).result(10)
+        if self.updates.app:
+            asyncio.run_coroutine_threadsafe(self.updates.watch(), self.loop)
 
     def _run(self):
         asyncio.set_event_loop(self.loop)
@@ -120,6 +129,12 @@ class Engine:
         if self.role:
             await self.role.stop()
         self.role = None
+        self.keep_awake(False)
+
+    def keep_awake(self, on):
+        if on != self._awake:
+            self._awake = on
+            self.backend.keep_awake(on)
 
     # Commands and state
 
@@ -134,11 +149,13 @@ class Engine:
             "fixable": hasattr(self.backend, "fix_problem"),
             "address": lan_address(),
             "port": self.config["port"],
-            "clipboard": self.config["clipboard"],
+            **{key: self.config[key] for key in SWITCHES},
             "appearance": self.config["appearance"],
             "autostart": autostart.is_enabled(),
             "edge_delay_ms": self.config["edge_delay_ms"],
             "transfers": self.transfers.state(),
+            "copied": self.copied.state(),
+            "update": self.updates.state(),
             "cable": audio.CABLES,
             "sound": self.role.sound.view() if self.role else None,
             **(self.role.state() if self.role else {}),
@@ -183,8 +200,12 @@ class Engine:
         self.config["name"] = name
 
     def do_set_setting(self, key, value):
-        if key == "clipboard":
+        if key in SWITCHES:
             self.config[key] = bool(value)
+            if key == "clipboard" and not value:
+                self.copied.clear()
+            if isinstance(self.role, Host):
+                self.role.settings_changed()
         elif key == "appearance":
             if value not in ("light", "dark", "system"):
                 raise UserError("Unknown setting.")
@@ -197,6 +218,27 @@ class Engine:
         else:
             raise UserError("Unknown setting.")
 
+    # Updates
+
+    async def do_check_updates(self):
+        if self.updates.status == "idle":
+            try:
+                await self.updates.check()
+            except Exception as e:
+                if not self.updates.error:
+                    raise UserError("Sidestep could not look for updates. Try again.") from e
+
+    def do_update(self):
+        """Update every connected computer along with this one, as they have to match."""
+        if self.role:
+            for connection in self.role.connections().values():
+                connection.send("update")
+        self.updating()
+
+    def updating(self):
+        """Begin, here or because another computer did."""
+        self._update = self.loop.create_task(self.updates.install())  # goes on if the role changes
+
     def waves(self):
         """What the sound routes have just carried, for the window to draw. Call from any thread."""
         role = self.role
@@ -206,15 +248,19 @@ class Engine:
 
     # Files
 
-    def send_file(self, target, name, size, read):
-        """Send a file read with the blocking function read(n). Call from any thread."""
+    def send_file(self, target, name, size, read, files=None):
+        """Send a file read with the blocking function read(n), or a folder of files. Call from any thread."""
         async def send():
             if not self.role:
                 raise UserError("Choose what this computer does first.")
             peer = self.role.peer_name(target)
             if not peer:
                 raise UserError("That computer is not connected.")
-            transfer = self.transfers.add("file", name, size, peer, False)
+            if files is not None:
+                check_files(files, size)
+                if number(self.role.version(target)) < (0, 9):
+                    raise UserError(f"Update Sidestep on {peer} first. Its version cannot receive folders.")
+            transfer = self.transfers.add("file" if files is None else "folder", name, size, peer, False, files)
             await self._deliver(transfer, target, read)
             if transfer.error:
                 raise UserError(transfer.error)
@@ -277,6 +323,7 @@ class Engine:
                         # whatever was on the clipboard before we started.
                         secret = await asyncio.to_thread(self.backend.clipboard_is_secret)
                         if not first and not secret:
+                            self.copied.add(clip, self.config["id"])
                             self.share_clip(clip)
                 first = False
             await asyncio.sleep(0.6)
@@ -305,8 +352,29 @@ class Engine:
             self._last_clip = (kind, content.replace("\r\n", "\n")) if kind == "text" else clip
             put = self.backend.set_clipboard if kind == "text" else self.backend.set_image
             await asyncio.to_thread(put, content)
+            self.copied.add(self._last_clip, sender)
         if self.config["role"] == "host":
             self.share_clip(clip, skip=sender)
+
+    async def do_copy_again(self, id):
+        clip = self.copied.find(id)
+        if not clip:
+            raise UserError("That is no longer in the list.")
+        async with self._clip_lock:
+            self._last_clip = clip
+            put = self.backend.set_clipboard if clip[0] == "text" else self.backend.set_image
+            await asyncio.to_thread(put, clip[1])
+            self.copied.add(clip, self.config["id"])
+        if self.role:
+            self.share_clip(clip)
+
+    def do_clear_copied(self):
+        self.copied.clear()
+
+    def copied_image(self, id_):
+        """The picture with that number in the list. Call from any thread."""
+        clip = self.copied.find(id_)
+        return clip[1] if clip and clip[0] == "image" else None
 
     def spawn(self, coroutine):
         """Run something in the background until it ends or the role changes."""
@@ -318,9 +386,10 @@ class Engine:
 class Link:
     """Host side: one connected guest."""
 
-    def __init__(self, connection, device_id, options, screen):
+    def __init__(self, connection, device_id, options, screen, version):
         self.connection, self.id, self.options = connection, device_id, options
         self.width, self.height = screen
+        self.version = version
         self.sound = None  # what its window last heard about sound
         self.delays = deque(maxlen=60)  # milliseconds there and back, newest last
 
@@ -355,6 +424,7 @@ class Host:
         self._crossing = None  # (direction, timer) while pushing against an edge
         self._tasks = []
         self._handlers = set()
+        self._stop_shortcuts = lambda: None
 
     async def start(self):
         try:
@@ -366,12 +436,16 @@ class Host:
                 f"Port {self.config['port']} is in use. Close the other program using it, "
                 "then restart Sidestep.")
             return
-        self._tasks = [asyncio.create_task(self._watch_edges()), asyncio.create_task(self._announce())]
+        self._tasks = [asyncio.create_task(self._watch_edges()), asyncio.create_task(self._announce()),
+                       asyncio.create_task(self._watch_lock())]
+        self._stop_shortcuts = self.backend.watch_shortcuts(
+            lambda digit: self.engine.loop.call_soon_threadsafe(self._shortcut, digit))
         self.sound.start()
 
     async def stop(self):
         self._go_local()
         self._cancel_crossing()
+        self._stop_shortcuts()
         await self.sound.stop()
         for task in [*self._tasks, *self._handlers]:
             task.cancel()
@@ -389,6 +463,7 @@ class Host:
                 {
                     "id": id_, "name": d["name"], "os": d["os"], "x": d["x"], "y": d["y"],
                     "look": d["look"], "online": id_ in self.links,
+                    "version": self.version(id_),
                     "delays": list(self.links[id_].delays) if id_ in self.links else [],
                     **{key: d[key] for key in DEVICE_OPTIONS},
                 }
@@ -457,6 +532,33 @@ class Host:
     def do_set_locked(self, locked):
         self.locked = bool(locked)
 
+    def _shortcut(self, digit):
+        """Ctrl+Alt and 0 locks the cursor where it is, 1 is this computer, and the others follow."""
+        others = list(self.config["devices"])
+        if digit == 0:
+            self.locked = not self.locked
+        elif digit == 1:
+            self._go_local()
+        elif digit - 2 < len(others) and (link := self.links.get(others[digit - 2])):
+            self._go_to(link, link.width / 2, link.height / 2)
+
+    # Together with the other computers
+
+    def settings_changed(self):
+        self.engine.keep_awake(self.config["keep_awake"] and bool(self.links))
+        for link in self.links.values():
+            link.connection.send("awake", on=self.config["keep_awake"])
+
+    async def _watch_lock(self):
+        was = False
+        while True:
+            await asyncio.sleep(1)
+            locked = self.config["lock_together"] and await asyncio.to_thread(self.backend.locked)
+            if locked and not was:
+                for link in self.links.values():
+                    link.connection.send("lock")
+            was = locked
+
     # Connections
 
     async def _announce(self):
@@ -483,7 +585,7 @@ class Host:
         connection = Connection(reader, writer)
         link = None
         try:
-            id_, channel = await self._handshake(connection)
+            id_, channel, version = await self._handshake(connection)
             if channel == "files":
                 await self._serve_files(connection, id_)
             elif channel == "sound":
@@ -491,7 +593,7 @@ class Host:
                 await self.sound.serve(connection, id_)
             else:
                 await self.engine.hurry(connection)
-                link = await self._connect_link(connection, id_)
+                link = await self._connect_link(connection, id_, version)
                 await self._serve(link)
         except ProtocolError as e:
             connection.send("error", message=str(e))
@@ -522,21 +624,23 @@ class Host:
         parts = (nonce, str(answer.get("nonce")), self.engine.fingerprint)
         if not security.same(answer.get("proof"), security.prove(device["token"], "guest", *parts)):
             raise ProtocolError("not paired")
-        connection.send("welcome", proof=security.prove(device["token"], "host", *parts), look=self.config["look"])
+        connection.send("welcome", proof=security.prove(device["token"], "host", *parts), look=self.config["look"],
+                        app=__version__)
         connection.limit = protocol.MAX_MESSAGE
         device["name"], device["os"] = name or device["name"], os_name
         self.config.save()
-        return id_, hello.get("channel")
+        return id_, hello.get("channel"), str(hello.get("app", ""))[:20]
 
-    async def _connect_link(self, connection, id_):
+    async def _connect_link(self, connection, id_, version):
         screen = read_screen(await connection.expect("screen"))
         device = self.config["devices"].get(id_)
         if not device:
             raise ProtocolError("not paired")
         if id_ in self.links:  # a reconnect replaces the stale link
             await self._drop(self.links[id_])
-        link = self.links[id_] = Link(connection, id_, device, screen)
+        link = self.links[id_] = Link(connection, id_, device, screen, version)
         self.sound.update()
+        self.settings_changed()
         return link
 
     async def _pair(self, connection, id_, name, os_name):
@@ -600,6 +704,8 @@ class Host:
                     self.sound.heard_of(link.id, message.get("names"), message.get("outputs"))
                 elif message["t"] == "output":
                     self.engine.spawn(self._set_output(message.get("id"), message.get("name")))
+                elif message["t"] == "update":
+                    self.engine.updating()
                 elif message["t"] == "stream_failed":
                     self.sound.failed(link, message)
         finally:
@@ -623,6 +729,7 @@ class Host:
         if self.links.get(link.id) is link:
             del self.links[link.id]
             self.sound.dropped(link)
+            self.engine.keep_awake(self.config["keep_awake"] and bool(self.links))
         if self.active is link:
             self._go_local()  # never strand the user on a computer that is gone
         await link.connection.close()
@@ -634,6 +741,9 @@ class Host:
 
     def peer_name(self, id_):
         return self.config["devices"][id_]["name"] if id_ in self.links else None
+
+    def version(self, id_):
+        return self.links[id_].version if id_ in self.links else None
 
     async def deliver(self, transfer, target, read):
         """Offer something to a guest and wait until it has collected it."""
@@ -660,7 +770,7 @@ class Host:
             raise ProtocolError("That file is no longer available.")
         offer.taken = True
         t = offer.transfer
-        connection.send("file", purpose=t.purpose, name=t.name, size=t.size)
+        connection.send("file", **t.header())
         try:
             await self.engine.transfers.send(connection, t, offer.read)
             offer.finished.set_result(None)
@@ -713,7 +823,7 @@ class Host:
             return None
         x, y = cursor[0] - left, cursor[1] - top
         self._room = min(x, y, width - x, height - y)
-        return self._edge(cursor[0] - left, cursor[1] - top, width, height)
+        return self._way_out(x, y, width, height)
 
     def _pace(self):
         """How long until the cursor needs another look: often only where it could cross soon."""
@@ -764,6 +874,14 @@ class Host:
             return "down"
         return None
 
+    def _way_out(self, x, y, width, height):
+        """The edge the cursor is pressing, unless it is in a corner and those are ignored."""
+        edge = self._edge(x, y, width, height)
+        along, length = (y, height) if edge in ("left", "right") else (x, width)
+        if edge and self.config["ignore_corners"] and not CORNER <= along < length - CORNER:
+            return None
+        return edge
+
     def _push(self, direction):
         """Cross over once the cursor has pressed the same edge for the set delay."""
         if self._crossing and self._crossing[0] == direction:
@@ -790,6 +908,8 @@ class Host:
         else:
             if self._local_edge() != direction:
                 return
+            if self.config["stay_full_screen"] and self.backend.full_screen():
+                return  # the next look at the edge asks again
             left, top, width, height = self.backend.screen()
             x, y = self.backend.cursor()
             fx, fy = (x - left) / width, (y - top) / height
@@ -848,7 +968,7 @@ class Host:
         x, y = self.x + dx * speed, self.y + dy * speed
         self.x, self.y = clamp(x, 0, link.width - 1), clamp(y, 0, link.height - 1)
         link.connection.send_motion(int(self.x), int(self.y))
-        self._push(None if self.buttons else self._edge(x, y, link.width, link.height))
+        self._push(None if self.buttons else self._way_out(x, y, link.width, link.height))
 
     def _on_button(self, link, name, down):
         (self.buttons.add if down else self.buttons.discard)(name)
@@ -864,6 +984,9 @@ class Host:
         (self.keys.add if down else self.keys.discard)(name)
         if name == "Escape" and down and self._holding("Control") and self._holding("Alt"):
             self._go_local()
+            return
+        if name.startswith("Digit") and down and self._holding("Control") and self._holding("Alt"):
+            self._shortcut(int(name[-1]))
             return
         if link.options["swap_ctrl_meta"]:
             name = SWAP_CTRL_META.get(name, name)
@@ -881,6 +1004,8 @@ class Guest:
         self.sound = GuestSound(self)
         self.found = {}  # id -> name, address, port, seen
         self.sessions = {}  # host id -> Connection
+        self.versions = {}  # host id -> which Sidestep it runs
+        self.awake = set()  # hosts that ask this computer not to sleep
         self.status = {}  # host id -> message explaining why it is not connected
         self.controlled_by = None
         self.keys, self.buttons = set(), set()
@@ -914,6 +1039,7 @@ class Guest:
             "controlled": self.controlled_by is not None,
             "hosts": [
                 {"id": id_, "name": h["name"], "look": h["look"], "online": id_ in self.sessions,
+                 "version": self.version(id_),
                  "status": self.status.get(id_)}
                 for id_, h in self.config["hosts"].items()
             ],
@@ -991,7 +1117,7 @@ class Guest:
 
     def _hello(self, connection, pair=False, channel="input"):
         connection.send("hello", v=protocol.VERSION, id=self.config["id"],
-                        name=self.config["name"], os=self.backend.os_name, pair=pair, channel=channel)
+                        name=self.config["name"], os=self.backend.os_name, pair=pair, channel=channel, app=__version__)
 
     async def _stay_connected(self, id_):
         while True:
@@ -1024,6 +1150,8 @@ class Guest:
         if not security.same(welcome.get("proof"), security.prove(host["token"], "host", *parts)):
             raise ProtocolError("The other computer could not prove its identity.")
         connection.limit = protocol.MAX_MESSAGE
+        host_id = next((id_ for id_, h in self.config["hosts"].items() if h is host), None)
+        self.versions[host_id] = str(welcome.get("app", ""))[:20]
         look = self._host_look(welcome, host)
         if look != host["look"]:
             host["look"] = look
@@ -1081,6 +1209,7 @@ class Guest:
             if self.sessions.get(id_) is connection:
                 del self.sessions[id_]
                 await self.sound.closed(id_)
+                self._stay_up(id_, False)
             if self.controlled_by is connection:
                 self._release()
             await connection.close()
@@ -1110,6 +1239,13 @@ class Guest:
     def peer_name(self, id_):
         return self.config["hosts"][id_]["name"] if id_ in self.sessions else None
 
+    def version(self, id_):
+        return self.versions.get(id_) if id_ in self.sessions else None
+
+    def _stay_up(self, id_, on):
+        (self.awake.add if on else self.awake.discard)(id_)
+        self.engine.keep_awake(bool(self.awake))
+
     async def open_channel(self, id_, channel):
         host = self.config["hosts"][id_]
         connection = await self._connect(host["address"], host["port"])
@@ -1125,7 +1261,7 @@ class Guest:
     async def deliver(self, transfer, target, read):
         connection = await self.open_channel(target, "files")
         try:
-            connection.send("put", purpose=transfer.purpose, name=transfer.name, size=transfer.size)
+            connection.send("put", **transfer.header())
             await self.engine.transfers.send(connection, transfer, read)
         finally:
             await connection.close()
@@ -1171,6 +1307,12 @@ class Guest:
                 if kind == "sound":
                     self._take_looks(id_, m["view"]["computers"])
                 self.sound.handle(id_, connection, m)
+            elif kind == "awake":
+                self._stay_up(id_, bool(m["on"]))
+            elif kind == "lock":
+                self.backend.lock()
+            elif kind == "update":
+                self.engine.updating()
             elif kind == "echo":
                 connection.send("echo", at=m["at"])
             elif kind == "error":

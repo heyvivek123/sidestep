@@ -15,10 +15,11 @@ The apps are not signed with a paid developer certificate, so each system asks o
 
 - **macOS:** open Sidestep, dismiss the warning, then choose **Open Anyway** under System Settings,
   Privacy & Security. Next, switch on Sidestep under Privacy & Security, Accessibility, and reopen it.
-  macOS asks for Accessibility again after each update; remove the old entry and add the new one.
+  If the switch is on but macOS still blocks Sidestep, remove its entry from the list and add it again.
 - **Windows:** choose **More info**, **Run anyway**. Allow private networks when the firewall asks.
 
-Every computer needs the same version of Sidestep.
+Every computer needs the same version of Sidestep. The installed app looks for a new one on GitHub once a day.
+**Update now** under **Settings** installs it on all connected computers and restarts Sidestep.
 
 ## Use
 
@@ -29,8 +30,11 @@ Every computer needs the same version of Sidestep.
 Closing the window keeps Sidestep running in the menu bar (macOS) or notification area (Windows).
 Quit from there. Turn on **Start Sidestep when I log in** under **Settings** to never think about it again.
 
-**Send files** by dropping them on a computer in the window, or from the **Files** page.
+**Send files and folders** by dropping them on a computer in the window, or from the **Files** page.
 They arrive in Downloads. Copied text and images can be pasted on any connected computer.
+
+The clipboard button next to **Settings** lists **what you copied lately** on any of them. The list is kept in
+memory only and is empty again when Sidestep closes. It leaves out what password managers mark as private.
 
 **Hear one computer on another** from the **Sound** page: choose where it plays and where you hear it.
 The first computer goes quiet meanwhile, unless you keep it playing there too. Sharing a Mac's sound needs
@@ -43,13 +47,16 @@ whichever microphone that computer has selected; pick one by name to always use 
 as the microphone in your call or recording program.
 
 **Ctrl+Alt+Esc** always brings the mouse and keyboard back (Ctrl+Option+Esc on a Mac keyboard).
+Ctrl+Alt+1 is the computer with the mouse and keyboard, 2 and up are the others, and 0 locks the cursor where it is.
+These are left out on keyboards where AltGr types something with that digit.
 
 ## Limits in this version
 
 - Linux on Wayland is not supported; use an X11 session.
 - Copy and paste covers text up to 1 MB and images up to 64 MB. Send files from the window instead.
 - Sound goes one way at a time, plus one microphone. It cannot be shared from or to Linux.
-- Folders have to be compressed before sending.
+- A folder can hold up to 20,000 files. Links and file permissions inside it are not kept, so compress Mac apps first.
+- Keeping computers awake, and noticing that this one was locked, do not work on Linux yet.
 - Each computer applies its own keyboard layout, so set the same one everywhere.
 - On Windows, windows running as administrator ignore input unless Sidestep also runs as administrator.
   The login screen and permission prompts cannot be controlled.

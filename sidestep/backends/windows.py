@@ -75,6 +75,20 @@ GlobalFree = _declare(kernel32, "GlobalFree", w.HGLOBAL, w.HGLOBAL)
 GlobalSize = _declare(kernel32, "GlobalSize", ctypes.c_size_t, w.HGLOBAL)
 GetCurrentThread = _declare(kernel32, "GetCurrentThread", w.HANDLE)
 SetThreadPriority = _declare(kernel32, "SetThreadPriority", w.BOOL, w.HANDLE, ctypes.c_int)
+ForegroundWindow = _declare(user32, "GetForegroundWindow", w.HWND)
+MonitorFromWindow = _declare(user32, "MonitorFromWindow", w.HMONITOR, w.HWND, w.DWORD)
+MonitorInfo = _declare(user32, "GetMonitorInfoW", w.BOOL, w.HMONITOR, w.LPVOID)
+WindowRect = _declare(user32, "GetWindowRect", w.BOOL, w.HWND, ctypes.POINTER(w.RECT))
+WindowLong = _declare(user32, "GetWindowLongW", w.LONG, w.HWND, ctypes.c_int)
+ClassName = _declare(user32, "GetClassNameW", ctypes.c_int, w.HWND, w.LPWSTR, ctypes.c_int)
+RegisterHotKey = _declare(user32, "RegisterHotKey", w.BOOL, w.HWND, ctypes.c_int, w.UINT, w.UINT)
+KeyboardLayout = _declare(user32, "GetKeyboardLayout", w.HKL, w.DWORD)
+ToUnicode = _declare(user32, "ToUnicodeEx", ctypes.c_int, w.UINT, w.UINT, ctypes.c_char_p, w.LPWSTR,
+                     ctypes.c_int, w.UINT, w.HKL)
+ExecutionState = _declare(kernel32, "SetThreadExecutionState", w.DWORD, w.DWORD)
+QuerySession = _declare(ctypes.WinDLL("wtsapi32"), "WTSQuerySessionInformationW", w.BOOL, w.HANDLE, w.DWORD,
+                        ctypes.c_int, ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(w.DWORD))
+FreeSession = _declare(ctypes.WinDLL("wtsapi32"), "WTSFreeMemory", None, ctypes.c_void_p)
 GetModuleHandle = _declare(kernel32, "GetModuleHandleW", w.HMODULE, w.LPCWSTR)
 
 CF_UNICODETEXT = 13
@@ -212,6 +226,37 @@ class WindowsBackend:
             return
         SendInput(1, ctypes.byref(event), ctypes.sizeof(INPUT))
 
+    def keep_awake(self, on):
+        ExecutionState(0x80000000 | (0x1 | 0x2 if on else 0))  # until further notice: system, display
+
+    def full_screen(self):
+        window = ForegroundWindow()
+        name = ctypes.create_unicode_buffer(64)
+        ClassName(window, name, 64)
+        rect, info = w.RECT(), (w.DWORD * 10)(40)  # MONITORINFO: size, bounds, work area, flags
+        if (name.value in ("", "Progman", "WorkerW") or not WindowRect(window, ctypes.byref(rect))
+                or not MonitorInfo(MonitorFromWindow(window, 2), info)):
+            return False
+        titled = WindowLong(window, -16) & 0xC00000 == 0xC00000  # a maximised window still has its title
+        return not titled and (rect.left, rect.top, rect.right, rect.bottom) == tuple(
+            ctypes.c_long(v).value for v in info[1:5])
+
+    def locked(self):
+        found, size = ctypes.c_void_p(), w.DWORD()
+        if not QuerySession(None, 0xFFFFFFFF, 25, ctypes.byref(found), ctypes.byref(size)):
+            return False
+        try:  # WTSINFOEX: level, padding, session, state, then 0 for locked and 1 for not
+            return size.value >= 20 and ctypes.cast(found, ctypes.POINTER(ctypes.c_long))[4] == 0
+        finally:
+            FreeSession(found)
+
+    def lock(self):
+        user32.LockWorkStation()
+
+    def watch_shortcuts(self, emit):
+        shortcuts = _Shortcuts(emit)
+        return shortcuts.stop
+
     def clipboard_token(self):
         return user32.GetClipboardSequenceNumber()
 
@@ -298,6 +343,37 @@ class WindowsBackend:
         flat.paste(image, mask=image.getchannel("A"))
         flat.save(out, "DIB")
         self._set({self._png_format: png, CF_DIB: out.getvalue()})
+
+
+class _Shortcuts:
+    def __init__(self, emit):
+        self.emit, self.ready = emit, threading.Event()
+        self.thread = threading.Thread(target=self._run, daemon=True)
+        self.thread.start()
+        self.ready.wait(2)
+
+    def stop(self):
+        PostThreadMessage(self.tid, WM_QUIT, 0, 0)
+        self.thread.join(2)
+
+    @staticmethod
+    def _types_something(vk):
+        """AltGr counts as Ctrl+Alt, and on many keyboards it types a character with a digit."""
+        held, typed = bytearray(256), ctypes.create_unicode_buffer(8)
+        held[0x11] = held[0x12] = 0x80
+        return ToUnicode(vk, MapVirtualKey(vk, 0), bytes(held), typed, 8, 4, KeyboardLayout(0)) != 0
+
+    def _run(self):
+        self.tid = kernel32.GetCurrentThreadId()
+        message = w.MSG()
+        user32.PeekMessageW(ctypes.byref(message), None, 0, 0, 0)  # creates the queue
+        for digit in range(10):
+            if not self._types_something(0x30 + digit):
+                RegisterHotKey(None, digit, 0x0001 | 0x0002 | 0x4000, 0x30 + digit)  # Alt, Ctrl, no repeat
+        self.ready.set()
+        while GetMessage(ctypes.byref(message), None, 0, 0) > 0:
+            if message.message == 0x0312:
+                self.emit(message.wParam)
 
 
 class _Hooks:
