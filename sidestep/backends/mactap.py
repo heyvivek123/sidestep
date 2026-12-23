@@ -12,6 +12,7 @@ from ..audio import SoundError
 NAME = "Sidestep sound"
 SYSTEM = 1  # kAudioObjectSystemObject
 core = ctypes.CDLL("/System/Library/Frameworks/CoreAudio.framework/CoreAudio")
+foundation = ctypes.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
 
 
 class _Address(ctypes.Structure):
@@ -20,11 +21,13 @@ class _Address(ctypes.Structure):
 
 def make_main(uid):
     """Make the playback device with this identifier the main one."""
-    wanted, device, size = objc.lookUpClass("NSString").stringWithString_(uid), ctypes.c_uint32(), ctypes.c_uint32(4)
-    text = ctypes.c_void_p(objc.pyobjc_id(wanted))
+    device, size = ctypes.c_uint32(), ctypes.c_uint32(4)
+    foundation.CFStringCreateWithCString.restype = ctypes.c_void_p
+    text = ctypes.c_void_p(foundation.CFStringCreateWithCString(None, uid.encode(), 0x08000100))  # UTF-8
     address = _Address(*(int.from_bytes(code, "big") for code in (b"uidd", b"glob")), 0)
     status = core.AudioObjectGetPropertyData(
         SYSTEM, ctypes.byref(address), 8, ctypes.byref(text), ctypes.byref(size), ctypes.byref(device))
+    foundation.CFRelease(text)
     if not status and device.value:
         address = _Address(*(int.from_bytes(code, "big") for code in (b"dOut", b"glob")), 0)
         status = core.AudioObjectSetPropertyData(

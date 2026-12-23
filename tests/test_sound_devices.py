@@ -33,6 +33,18 @@ d.start(g); print("playing", flush=True); time.sleep(30)
 """
 
 
+@pytest.fixture(scope="module", autouse=True)
+def cable_is_main():
+    """As it is after installing VB-CABLE. The second output of the test machine took its place."""
+    if sys.platform == "win32":
+        from sidestep.backends import volume
+        ma = audio._library()
+        audio.play_through(next(n for n, _, _ in audio._outputs(ma) if audio.CABLE[1] in n))
+        id_ = next(d["id"] for d in ma.Devices().get_captures() if audio.CABLE[1] in d["name"])
+        volume.make_main(ma.ffi.string(ma.ffi.cast("wchar_t*", id_)))
+        time.sleep(1)
+
+
 def level(data):
     a = array.array("h", bytes(data))[::7]
     return math.sqrt(sum(v * v for v in a) / max(1, len(a)))
