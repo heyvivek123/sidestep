@@ -131,12 +131,12 @@ def sound():
             if hit: clicks.append(clock())
             buffer.push(loud if hit else quiet)
             if i > 100 and buffer._ran_dry and buffer._ran_dry != was: dry += 1; was = buffer._ran_dry
-        time.sleep(.2); out.close(); cap.close()
+        time.sleep(.2); o, c = out._device.playback, cap._device.capture; sizes = f"out {o.internalPeriodSizeInFrames}x{o.internalPeriods} @{o.internalSampleRate} in {c.internalPeriodSizeInFrames}x{c.internalPeriods}"; out.close(); cap.close()
         d = []
         for c in clicks:
             t = next((t for t, l in heard if t > c and l > 4000), None)
             if t and t - c < .22: d.append((t - c) * 1000)
-        print(f"DELAY sound {label:34} mean {statistics.mean(d) if d else 0:6.1f} worst {max(d, default=0):6.1f} ms, clicks {len(d)}/{len(clicks)}, ran dry {dry}, reserve {buffer._reserve:.0f}, out {out._device.playback.internalPeriodSizeInFrames}x{out._device.playback.internalPeriods} @{out._device.playback.internalSampleRate} in {cap._device.capture.internalPeriodSizeInFrames}x{cap._device.capture.internalPeriods}", flush=True)
+        print(f"DELAY sound {label:34} mean {statistics.mean(d) if d else 0:6.1f} worst {max(d, default=0):6.1f} ms, clicks {len(d)}/{len(clicks)}, ran dry {dry}, reserve {buffer._reserve:.0f}, {sizes}", flush=True)
     now = (10, 0, 0, 0)
     for label, *v in [
         ("as now", 15, now, now), ("reserve 5", 5, now, now),
