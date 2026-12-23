@@ -50,7 +50,7 @@ function drawDots(node, text, label = text) {
     const rows = (GLYPHS[character] || "").split(" ");
     const glyph = svg("svg", { viewBox: rows.length > 1 ? "0 0 50 70" : "0 0 14 70" });
     rows.forEach((row, y) => [...row].forEach((dot, x) => {
-      if (dot === "1") glyph.append(svg("circle", { cx: x * 10 + 5, cy: y * 10 + 5, r: 4.1 }));
+      if (dot === "1") glyph.append(svg("circle", { cx: x * 10 + 5, cy: y * 10 + 5, r: 3.7 }));
     }));
     return glyph;
   }));
