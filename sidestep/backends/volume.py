@@ -15,6 +15,8 @@ def _guid(text):
 
 ENUMERATOR = _guid("BCDE0395-E52F-467C-8E3D-C4579291692E")
 IENUMERATOR = _guid("A95664D2-9614-4F35-A746-DE8DB63617E6")
+POLICY = _guid("870AF99C-171D-4F9E-AF0D-E63DF40C2BC9")
+IPOLICY = _guid("F8679F50-850A-41CF-9C72-430F290290C8")
 IVOLUME = _guid("5CDF2C82-841E-4546-9722-0CF74078229A")
 
 
@@ -75,6 +77,21 @@ class _Speakers:
         if self._ready:
             ctypes.windll.ole32.CoUninitialize()
             self._ready = False
+
+
+def make_main(id_):
+    """Make a playback device the main one for all uses. Windows has no documented call for
+    this, but its own sound settings and many programs use this one."""
+    ready = ctypes.windll.ole32.CoInitializeEx(None, 0) >= 0
+    policy = ctypes.c_void_p()
+    try:
+        ole32.CoCreateInstance(POLICY, None, 23, IPOLICY, ctypes.byref(policy))
+        for use in range(3):
+            _call(policy, 13, w.LPCWSTR(id_), ctypes.c_int(use))
+    finally:
+        _release(policy)
+        if ready:
+            ctypes.windll.ole32.CoUninitialize()
 
 
 def _note():

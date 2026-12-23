@@ -9,7 +9,7 @@ import time
 
 import pytest
 
-from sidestep import audio, protocol
+from sidestep import audio, protocol, sound
 from sidestep.audio import FRAME, MS, Buffer, SoundError
 from sidestep.config import LOOKS, Config
 from sidestep.engine import Engine, UserError
@@ -72,6 +72,7 @@ def devices(monkeypatch):
     monkeypatch.setattr(audio, "Player", Player)
     monkeypatch.setattr(audio, "Capture", Capture)
     monkeypatch.setattr(audio, "microphones", lambda: ["Built-in", "Earphones"])
+    monkeypatch.setattr(audio, "outputs", lambda: {"leaks": False, "others": []})
     opened_now = lambda kind: [d for d in opened if isinstance(d, kind) and not d.closed]
     return type("Devices", (), {"Player": Player, "Capture": Capture, "open": staticmethod(opened_now)})
 
@@ -199,6 +200,34 @@ def test_choosing_a_microphone(three, devices):
     assert route(host, "mic")["device"] == ""
     host.do("set_sound", {"name": "mic", "changes": {"device": "Earphones"}})
     wait(lambda: any(c.microphone == "Earphones" for c in devices.open(devices.Capture)))
+
+
+def test_a_cable_as_main_output_is_noticed_and_changed(three, devices, monkeypatch):
+    host, one, _ = three
+    through = []
+
+    def choose(name):
+        if name != "Speakers":
+            raise SoundError(f"{name} is not connected.")
+        through.append(name)
+    monkeypatch.setattr(audio, "outputs", lambda: {"leaks": not through, "others": ["Speakers"]})
+    monkeypatch.setattr(audio, "play_through", choose)
+    monkeypatch.setattr(sound, "LOOK", 0.1)
+    leaks = lambda e, of: {c["id"]: c["outputs"]["leaks"] for c in e.do("state", {})["sound"]["computers"]}[ident(of)]
+    wait(lambda: one.do("state", {})["sound"] and leaks(one, host) and leaks(host, one), 8)
+    host.do("set_sound", {"name": "sound", "changes": {"on": True}})
+    capture, _ = check_flow(devices, "system")
+    with pytest.raises(UserError, match="Old is not connected"):
+        host.do("set_output", {"id": ident(host), "name": "Old"})
+    assert not capture.closed
+    one.do("set_output", {"id": ident(host), "name": "Speakers"})  # the host's, from a guest
+    wait(lambda: not leaks(host, host) and not leaks(host, one))  # the made-up devices are shared
+    wait(lambda: capture.closed)  # what is muted depends on it
+    wait(lambda: route(host)["status"] == "live")
+    check_flow(devices, "system")
+    through.clear()
+    host.do("set_output", {"id": ident(one), "name": "Speakers"})  # a guest's
+    wait(lambda: through == ["Speakers"])
 
 
 def test_controlled_from_the_guest(three, devices):

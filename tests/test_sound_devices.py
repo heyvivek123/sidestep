@@ -1,6 +1,7 @@
 """Real sound through a virtual cable. Run by .github/workflows/sound.yml."""
 
 import array
+import contextlib
 import math
 import os
 import subprocess
@@ -14,7 +15,7 @@ if not os.environ.get("SIDESTEP_SOUND_TEST"):
 
 import faulthandler
 
-faulthandler.dump_traceback_later(60, exit=True)
+faulthandler.dump_traceback_later(150, exit=True)
 
 from sidestep import audio
 from sidestep.audio import MS
@@ -33,6 +34,20 @@ d.start(g); print("playing", flush=True); time.sleep(30)
 """
 
 
+@pytest.fixture(autouse=True)
+def cable_is_main():
+    """As it is after installing VB-CABLE, whatever the test before did."""
+    ma = audio._library()
+    name = next(n for n, _, _ in audio._outputs(ma) if audio.CABLE[1] in n)
+    if not audio.outputs()["leaks"]:
+        audio.play_through(name)
+    if sys.platform == "win32":
+        from sidestep.backends import volume
+        id_ = next(d["id"] for d in ma.Devices().get_captures() if audio.CABLE[1] in d["name"])
+        volume.make_main(ma.ffi.string(ma.ffi.cast("wchar_t*", id_)))
+        time.sleep(1)
+
+
 def level(data):
     a = array.array("h", bytes(data))[::7]
     return math.sqrt(sum(v * v for v in a) / max(1, len(a)))
@@ -40,6 +55,13 @@ def level(data):
 
 @pytest.fixture
 def tone(tmp_path):
+    with playing(tmp_path):
+        yield
+
+
+@contextlib.contextmanager
+def playing(tmp_path):
+    """Another program that plays a tone."""
     if sys.platform == "win32":  # not as our child, because what those play is left out too
         script = tmp_path / "tone.py"
         script.write_text(TONE)
@@ -56,9 +78,9 @@ def tone(tmp_path):
     p.wait()
 
 
-def record(what, keep, seconds=1.5):
+def record(what, keep, device="", seconds=1.5):
     heard = bytearray()
-    capture = audio.Capture(what, keep, "", heard.extend)
+    capture = audio.Capture(what, keep, device, heard.extend)
     try:
         time.sleep(seconds)
     finally:
@@ -111,6 +133,7 @@ def test_a_shared_microphone_does_not_come_back(left_out, monkeypatch):
         if sys.platform != "win32":
             pytest.skip("the Mac always leaves us out")
         monkeypatch.setattr(audio.Capture, "_without_us", lambda *args: False)
+    monkeypatch.setattr(audio, "_keep_private", lambda: None)
     loud = array.array("h", (int(9000 * math.sin(i * 0.06)) for i in range(480) for _ in "LR")).tobytes()
     player = audio.Player("mic")
     heard, came = bytearray(), bytearray()
@@ -164,3 +187,28 @@ def test_a_missing_microphone_is_named():
     print("microphones", audio.microphones())
     with pytest.raises(audio.SoundError, match="Old headset is not connected"):
         audio.Capture("mic", False, "Old headset", lambda data: None)
+
+
+def test_callers_do_not_hear_what_the_computer_plays(tmp_path):
+    before = audio.outputs()
+    print("outputs", before)
+    assert before["leaks"]
+    with pytest.raises(audio.SoundError):
+        audio.play_through("Old speakers")
+    if not before["others"]:
+        pytest.skip("there is nothing else to play through")
+    with playing(tmp_path):
+        leaked = level(record("mic", False)[-500 * MS:])
+    # By name, so that this stays the cable's end and not whatever is the main one by then.
+    cable = next(d["name"] for d in audio._library().Devices().get_captures() if audio.CABLE[1] in d["name"])
+    player = audio.Player("mic")  # sharing a microphone is all it takes
+    try:
+        time.sleep(1)
+        with playing(tmp_path):
+            now = level(record("mic", False, cable)[-500 * MS:])
+            still = level(record("system", True)[-500 * MS:])
+    finally:
+        player.close()
+    print("in the microphone before", leaked, "and after", now, "still heard by Listen", still)
+    assert leaked > 1000 and now < 5 and still > 1000
+    assert not audio.outputs()["leaks"]
