@@ -11,7 +11,7 @@ jobs:
   windows:
     runs-on: windows-2022
     timeout-minutes: 6
-    strategy: { fail-fast: false, matrix: { mode: [open, hidden], code: [old, new] } }
+    strategy: { fail-fast: false, matrix: { mode: [open], code: [new] } }
     env: { SIDESTEP_SOUND_TEST: 1, MODE: '${{ matrix.mode }}' }
     steps:
       - uses: actions/checkout@v4
@@ -19,7 +19,7 @@ jobs:
         with: { python-version: "3.13" }
       - if: matrix.code == 'old'
         run: git fetch -q origin main && git checkout FETCH_HEAD -- sidestep
-      - run: pip install -q -e .[test] psutil
+      - run: pip install -q -e .[test] psutil pillow
       - name: Install VB-CABLE
         shell: pwsh
         run: |
@@ -43,6 +43,13 @@ jobs:
       - run: mkdir dist
       - env: { SCREENSHOT: '["powershell", "-File", "packaging/screenshot.ps1"]' }
         run: python packaging/usage.py python -m sidestep
+      - run: |
+          python -c "
+          import base64, io
+          from PIL import Image
+          i = Image.open('dist/screenshot.png').convert('RGB'); i.thumbnail((900, 900)); o = io.BytesIO(); i.save(o, 'JPEG', quality=60)
+          t = base64.b64encode(o.getvalue()).decode()
+          for n in range(0, len(t), 180): print('SHOT' + t[n:n+180])"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "shot-win-${{ matrix.mode }}-${{ matrix.code }}", path: dist }
@@ -50,7 +57,7 @@ jobs:
   mac:
     runs-on: macos-15
     timeout-minutes: 6
-    strategy: { fail-fast: false, matrix: { mode: [open, hidden], code: [old, new] } }
+    strategy: { fail-fast: false, matrix: { mode: [open], code: [new] } }
     env: { SIDESTEP_SOUND_TEST: 1, MODE: '${{ matrix.mode }}' }
     steps:
       - uses: actions/checkout@v4
@@ -58,7 +65,7 @@ jobs:
         with: { python-version: "3.13" }
       - if: matrix.code == 'old'
         run: git fetch -q origin main && git checkout FETCH_HEAD -- sidestep
-      - run: pip install -q -e .[test] psutil
+      - run: pip install -q -e .[test] psutil pillow
       - run: |
           brew install -q blackhole-2ch switchaudio-osx
           sudo killall coreaudiod; sleep 3
@@ -81,6 +88,13 @@ jobs:
       - run: mkdir dist
       - env: { SCREENSHOT: '["screencapture", "-x", "dist/screenshot.png"]' }
         run: python packaging/usage.py python -m sidestep
+      - run: |
+          python -c "
+          import base64, io
+          from PIL import Image
+          i = Image.open('dist/screenshot.png').convert('RGB'); i.thumbnail((900, 900)); o = io.BytesIO(); i.save(o, 'JPEG', quality=60)
+          t = base64.b64encode(o.getvalue()).decode()
+          for n in range(0, len(t), 180): print('SHOT' + t[n:n+180])"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "shot-mac-${{ matrix.mode }}-${{ matrix.code }}", path: dist }

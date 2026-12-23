@@ -80,6 +80,24 @@ try:
         subprocess.run([program], env=env, timeout=30, check=True)
         time.sleep(1)
         assert process.poll() is None, f"{home.name} stopped"
+
+    # A closed window gives its memory back after a while, and must return when asked.
+    def opened(home):
+        return (home / "sidestep.log").read_text("utf-8").count("Window opened")
+
+    before = [opened(home) for home, _, _ in copies]
+    for url in (host, guest):
+        call(url, "hide")
+    time.sleep(12)
+    for url in (host, guest):
+        call(url, "show")
+    for _ in range(100):
+        if all(opened(home) > n for (home, _, _), n in zip(copies, before)):
+            break
+        time.sleep(0.1)
+    else:
+        raise SystemExit("a window did not come back")
+    time.sleep(2)
     print("host state:", call(host, "state"))
     if os.environ.get("SCREENSHOT"):
         subprocess.run(json.loads(os.environ["SCREENSHOT"]), check=False)
