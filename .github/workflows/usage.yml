@@ -10,8 +10,9 @@ permissions:
 jobs:
   windows:
     runs-on: windows-2022
-    timeout-minutes: 10
-    env: { SIDESTEP_SOUND_TEST: 1 }
+    timeout-minutes: 6
+    strategy: { fail-fast: false, matrix: { mode: [open, hidden] } }
+    env: { SIDESTEP_SOUND_TEST: 1, MODE: '${{ matrix.mode }}' }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -37,12 +38,18 @@ jobs:
           }
           Start-Sleep 5
           Get-CimInstance Win32_SoundDevice | Format-Table Name, Status
-      - run: python packaging/usage.py python -m sidestep
+      - run: mkdir dist
+      - env: { SCREENSHOT: '["powershell", "-File", "packaging/screenshot.ps1"]' }
+        run: python packaging/usage.py python -m sidestep
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shot-win-${{ matrix.mode }}, path: dist }
 
   mac:
     runs-on: macos-15
-    timeout-minutes: 10
-    env: { SIDESTEP_SOUND_TEST: 1 }
+    timeout-minutes: 6
+    strategy: { fail-fast: false, matrix: { mode: [open, hidden] } }
+    env: { SIDESTEP_SOUND_TEST: 1, MODE: '${{ matrix.mode }}' }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -67,4 +74,9 @@ jobs:
             done
           done
           sudo killall tccd || true
-      - run: python packaging/usage.py python -m sidestep
+      - run: mkdir dist
+      - env: { SCREENSHOT: '["screencapture", "-x", "dist/screenshot.png"]' }
+        run: python packaging/usage.py python -m sidestep
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shot-mac-${{ matrix.mode }}, path: dist }

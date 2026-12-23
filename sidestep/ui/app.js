@@ -146,14 +146,20 @@ function confirmAction(title, text, action, then) {
 }
 
 async function refresh() {
+  if (document.hidden) return; // nobody is looking
   try {
     state = await request("state");
   } catch (e) {
     $("summary").textContent = e.message;
     return;
   }
-  const next = JSON.stringify(state);
-  if (next === shown || dragging) return;
+  // Response times change every second. They have a graph of their own, so the rest can stay.
+  const next = JSON.stringify(state, (key, value) => (key === "delays" ? value.length > 0 : value));
+  if (dragging) return;
+  if (next === shown) {
+    if (page === "desk" && state.role === "host") renderPace(state.devices.find((d) => d.id === selected));
+    return;
+  }
   shown = next;
   render();
 }
@@ -957,3 +963,4 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => stat
 
 refresh();
 setInterval(refresh, 500);
+document.addEventListener("visibilitychange", refresh);

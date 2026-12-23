@@ -10,6 +10,7 @@ import io
 import itertools
 import re
 import shutil
+import time
 from pathlib import Path
 
 from .protocol import ProtocolError
@@ -79,6 +80,7 @@ class Transfers:
     def __init__(self, engine):
         self.engine = engine
         self.all = []
+        self.latest = 0.0  # when the window last finished handing us a file
 
     def add(self, *args):
         transfer = Transfer(*args)
@@ -90,6 +92,10 @@ class Transfers:
 
     def state(self):
         return [t.state() for t in reversed(self.all) if t.purpose == "file"]
+
+    def busy(self):
+        """Whether the window may still be reading files. Several go one after another."""
+        return any(t.status == "active" for t in self.all) or time.monotonic() - self.latest < 5
 
     def clear(self):
         self.all = [t for t in self.all if t.status == "active"]
