@@ -100,10 +100,12 @@ def level(d):
 def sound():
     from sidestep import audio
     ma = audio._library(); MS = audio.MS; lib = ma.lib
+    direct = sys.platform == 'win32'
     def quick(kind, fixed, auto):
         class Q(kind):
             def _make_context(self, *a):
                 self._devconfig.noFixedSizedCallback = fixed
+                if kind is ma.CaptureDevice and direct: self._devconfig.deviceType = lib.ma_device_type_loopback
                 self._devconfig.wasapi.noAutoConvertSRC = auto
                 return super()._make_context(*a)
         return Q
@@ -120,7 +122,7 @@ def sound():
                 d = yield; gives.add(len(d) // 2)
                 heard.append((clock(), max(map(abs, d))))
         out = quick(ma.PlaybackDevice, *play[2:])(ma.SampleFormat.SIGNED16, 2, 48000, play[0], audio._cable(ma), play[1])
-        cap = quick(ma.CaptureDevice, *take[2:])(ma.SampleFormat.SIGNED16, 2, 48000, take[0], source, take[1])
+        cap = quick(ma.CaptureDevice, *take[2:])(ma.SampleFormat.SIGNED16, 2, 48000, take[0], None if direct else source, take[1])
         out.start(audio._started(feed())); cap.start(audio._started(drain()))
         quiet = array.array("h", (40 for _ in range(960))).tobytes()
         loud = array.array("h", (9000 for _ in range(960))).tobytes()
@@ -139,15 +141,12 @@ def sound():
         print(f"DELAY sound {label:34} mean {statistics.mean(d) if d else 0:6.1f} worst {max(d, default=0):6.1f} ms, clicks {len(d)}/{len(clicks)}, ran dry {dry}, reserve {buffer._reserve:.0f}, {sizes}", flush=True)
     now = (10, 0, 0, 0)
     for label, *v in [
-        ("as now", 15, now, now), ("reserve 5", 5, now, now),
-        ("5, no fixed", 5, (10, 0, 1, 0), (10, 0, 1, 0)),
-        ("5, play 10x2", 5, (10, 2, 1, 0), (10, 0, 1, 0)),
-        ("5, play 5x2", 5, (5, 2, 1, 0), (10, 0, 1, 0)),
-        ("5, play 5x2, take 5", 5, (5, 2, 1, 0), (5, 0, 1, 0)),
-        ("5, play 5x2, take 5, native", 5, (5, 2, 1, 1), (5, 0, 1, 1)),
-        ("5, play 5x3, take 5", 5, (5, 3, 1, 0), (5, 0, 1, 0)),
-        ("5, play 10x2, take 10, native", 5, (10, 2, 1, 1), (10, 0, 1, 1)),
-        ("as now again", 15, now, now)]:
+("as now", 15, now, now)] + [v for _ in range(2) for v in [
+        ("reserve 5", 5, now, now),
+        ("5, play 10x2", 5, (10, 2, 1, 0), now),
+        ("5, play 10x1", 5, (10, 1, 1, 0), now),
+        ("5, play 5x2", 5, (5, 2, 1, 0), now),
+        ("5, play 10x2 native", 5, (10, 2, 1, 1), now)]] + [("as now again", 15, now, now)]:
         try: trial(label, *v)
         except Exception as e: print("DELAY sound", label, repr(e), flush=True)
 

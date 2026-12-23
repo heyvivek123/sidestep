@@ -43,6 +43,7 @@ jobs:
         env: { PYTHONPATH: . }
 
   mac:
+    if: false
     runs-on: macos-15
     timeout-minutes: 5
     env: { SIDESTEP_SOUND_TEST: 1 }
