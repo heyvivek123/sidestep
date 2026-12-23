@@ -152,18 +152,29 @@ function show(name) {
 
 function renderSide() {
   const host = state.role === "host";
+  if (host && !peers().some((d) => d.id === selected)) selected = peers()[0]?.id ?? null;
   const active = host && state.devices.find((d) => d.id === state.active);
   const pills = [el("div", { className: "pill row" },
     icon("screen"), el("span", { className: "name", textContent: state.name }), badge("Here"))];
   for (const p of peers()) {
     const status = p.id === state.active ? "In control" : p.online ? "Online" : "Offline";
+    const picked = host && page === "desk" && p.id === selected;
     const pill = el("button", {
       id: "pill-" + p.id, className: "pill", title: p.name,
       onclick: () => { selected = p.id; show("desk"); },
-    }, icon("screen"), el("span", { className: "name", textContent: p.name }), badge(status, p.id === state.active));
-    if (host) pill.setAttribute("aria-pressed", page === "desk" && p.id === selected);
+    }, icon("screen"), el("span", { className: "name", textContent: p.name }), picked && p.online ? null : badge(status, p.id === state.active));
+    if (host) pill.setAttribute("aria-pressed", picked);
     if (p.online) acceptFiles(pill, p.id);
-    pills.push(pill);
+    if (picked && p.online) {
+      const active = p.id === state.active;
+      const title = active ? "Bring cursor back" : `Switch to ${p.name}`;
+      pills.push(el("div", { className: "picked" }, pill, el("button", {
+        id: "go", className: "round", title, ariaLabel: title,
+        onclick: () => run("switch", { id: active ? null : p.id }),
+      }, icon(active ? "close" : "right"))));
+    } else {
+      pills.push(pill);
+    }
   }
   if (host) {
     pills.push(el("button", { id: "add", className: "pill", onclick: () => run("start_pairing") },
@@ -228,7 +239,6 @@ const tiles = new Map(); // kept between draws so that moves animate
 
 function renderHost() {
   const { devices } = state;
-  if (!devices.some((d) => d.id === selected)) selected = devices[0]?.id ?? null;
   $("desk-hint").textContent = devices.length
     ? "Drag each screen to where it sits on your desk. With the keyboard, select one and press the arrow keys."
     : "Add your first computer and its screen will appear next to this one.";

@@ -111,7 +111,7 @@ class App:
         import webview
 
         self.window = webview.create_window(
-            "Sidestep", self.url, width=1180, height=780, min_size=(420, 560), hidden=hidden,
+            "Sidestep", self.url, width=1280, height=800, min_size=(420, 560), hidden=hidden,
             background_color="#111215" if self.config["appearance"] == "dark" else "#ECEEF0")
         self.window.events.closing += self._closing
         self.window.events.loaded += self._loaded

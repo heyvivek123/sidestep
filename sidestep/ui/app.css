@@ -11,7 +11,8 @@
   --raised: #fff;
   --sunk: #e4e7ea;
   --ink: #1a1d21;
-  --soft: #626973;
+  --soft: #6b7280;
+  --pill: rgb(246 247 248 / .78);
   --faint: #a5abb4;
   --line: rgb(26 29 33 / .14);
   --strong: #16181c;
@@ -28,6 +29,7 @@
   --sunk: #34383f;
   --ink: #f2f4f6;
   --soft: #a3aab4;
+  --pill: rgb(26 28 32 / .78);
   --faint: #6d747f;
   --line: rgb(242 244 246 / .16);
   --strong: #f2f4f6;
@@ -54,7 +56,7 @@ svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; s
 .soft { color: var(--soft); font-size: 13px; max-width: 76ch; }
 .error { color: var(--danger); }
 .error:empty { display: none; }
-.card { background: var(--card); border-radius: 24px; }
+.card { background: var(--card); border-radius: 29px; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .row.start { justify-content: flex-start; }
 .row.end { justify-content: flex-end; }
@@ -151,7 +153,7 @@ input[type="range"]::-moz-range-thumb {
   flex: none;
   padding: 4px 11px;
   border-radius: 999px;
-  background: var(--sunk);
+  background: var(--ground);
   color: var(--soft);
   font-size: 12px;
   line-height: 1.35;
@@ -164,7 +166,7 @@ input[type="range"]::-moz-range-thumb {
 .dots svg { width: auto; height: 100%; fill: currentColor; stroke: none; }
 
 /* The computers' wallpapers. The colour is strongest in the middle, so the text is centred there. */
-.aura { border-radius: 24px; color: #fff; text-align: center; text-shadow: 0 0 14px rgb(60 25 15 / .3); }
+.aura { border-radius: 29px; color: #fff; text-align: center; text-shadow: 0 0 14px rgb(60 25 15 / .3); }
 .green { background: linear-gradient(180deg, #e5b882 0%, #70c254 36%, #30a63b 74%, #59ad70 100%); }
 .sunset { background: linear-gradient(173.5deg, #b8ada6 0%, #d6825e 31%, #738fa3 71%, #5c758a 86%); }
 .teal { background: linear-gradient(170deg, #bdccde 0%, #5794a6 36%, #38707a 80%); }
@@ -204,40 +206,47 @@ input[type="range"]::-moz-range-thumb {
 
 /* Shell */
 .brand { font-weight: 600; font-size: 19px; letter-spacing: -.02em; }
-.app { height: 100%; display: grid; grid-template-columns: 276px minmax(0, 1fr); }
-.side { display: flex; flex-direction: column; gap: 14px; padding: 24px 0 24px 24px; min-height: 0; }
-.side nav { display: flex; gap: 14px; margin-bottom: 8px; }
+.app { height: 100%; display: grid; grid-template-columns: 337px minmax(0, 1fr); }
+.side { display: flex; flex-direction: column; gap: 18px; padding: 24px 0 24px 24px; min-height: 0; }
+.side nav { display: flex; gap: 19px; margin-bottom: 6px; }
 .side nav button {
   min-height: 36px;
   padding: 0;
   border-radius: 6px;
-  color: var(--soft);
-  font-size: 28px;
+  color: var(--faint);
+  font-size: 33px;
+  line-height: 1.12;
   font-weight: 400;
   letter-spacing: -.025em;
 }
 .side nav button:hover, .side nav [aria-current] { color: var(--ink); }
-.side nav button:not([aria-current]) { opacity: .75; }
 .pills { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-.side .pills { overflow: auto; align-content: start; flex: 1; min-height: 52px; margin: -3px; padding: 3px; }
+.side .pills { gap: 11px; overflow: auto; align-content: start; flex: 1; min-height: 58px; margin: -3px; padding: 3px; }
 .pill {
   width: 100%;
-  min-height: 46px;
-  padding: 0 10px 0 16px;
-  gap: 10px;
+  min-height: 52px;
+  padding: 0 15px 0 19px;
+  gap: 12px;
   justify-content: flex-start;
   border-radius: 999px;
-  background: var(--card);
+  background: var(--pill);
   font-size: 15px;
   font-weight: 400;
   text-align: left;
 }
-.pill[aria-pressed="true"] { font-weight: 500; }
-.pill:hover, .pill[aria-pressed="true"] { background: var(--raised); }
+.pill svg { width: 17px; height: 17px; }
+/* Only the selected row is white. A round button for it sits beside it. */
+.picked { display: flex; gap: 8px; }
+.picked .pill { flex: 1; min-width: 0; font-weight: 500; }
+.round { flex: none; width: 52px; min-height: 52px; padding: 0; background: var(--pill); }
+.round svg { width: 17px; height: 17px; }
+.round:hover { background: var(--raised); }
+button.pill:hover { background: var(--card); }
+.pill[aria-pressed="true"], .pill[aria-pressed="true"]:hover { background: var(--raised); }
 .pill .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dock { flex: none; display: grid; gap: 14px; justify-items: start; padding: 18px; border-radius: 24px; background: var(--card); }
+.dock { flex: none; display: grid; gap: 14px; justify-items: start; padding: 19px 20px; border-radius: 29px; background: var(--card); }
 .dock b { overflow-wrap: anywhere; }
-.dock button { width: 100%; }
+.dock button { width: 100%; border-radius: 18px; }
 
 .page { min-width: 0; padding: 24px; overflow: auto; display: flex; flex-direction: column; gap: 20px; }
 .page > section { display: grid; gap: 20px; align-content: start; }
@@ -363,7 +372,7 @@ dialog ol { padding-left: 20px; display: grid; gap: 4px; }
 .code-card .dots { height: 42px; gap: 9px; }
 #toast { position: fixed; left: 50%; bottom: 24px; translate: -50% 0; max-width: calc(100% - 32px); padding: 14px 22px; border-radius: 24px; background: var(--strong); color: var(--on-strong); z-index: 10; }
 
-@media (max-width: 1000px) {
+@media (max-width: 1080px) {
   .page > .desk-page { grid-template-columns: minmax(0, 1fr); }
   .desk { flex: none; height: 340px; }
   .panel { display: grid; grid-template-columns: 1fr 1fr; align-items: start; }
