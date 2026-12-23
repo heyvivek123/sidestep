@@ -1,7 +1,7 @@
 """Sound between two engines, with made-up devices in place of real ones."""
 
 import array
-import asyncio
+import base64
 import math
 import random
 import threading
@@ -131,6 +131,24 @@ def test_every_direction(three, devices):
         host.do("set_sound", {"name": "sound", "changes": {"on": False}})
         wait(lambda: not devices.open(devices.Capture) and not devices.open(devices.Player))
     assert route(host)["status"] == "off"
+
+
+def test_both_ends_can_draw_the_sound(three, devices):
+    host, one, two = three
+    host.do("set_sound", {"name": "sound", "changes": {"on": True}})
+    capture, _ = check_flow(devices, "system")
+    capture.emit(b"abcd" * 5000)
+    ends = base64.b64encode(b"abcd" * 2048).decode()
+    wait(lambda: host.waves() == one.waves() == {"sound": ends, "mic": ""})
+    assert two.waves() == {"sound": "", "mic": ""}
+    wait(lambda: host.waves()["sound"] == "")  # quiet again
+
+
+def test_response_times(three):
+    host, one, _ = three
+    delays = lambda: next(d["delays"] for d in host.do("state", {})["devices"] if d["id"] == ident(one))
+    wait(lambda: len(delays()) >= 2)
+    assert all(0 <= v < 1000 for v in delays())
 
 
 def test_microphone_and_sound_together(three, devices):

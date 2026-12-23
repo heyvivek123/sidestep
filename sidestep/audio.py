@@ -31,6 +31,23 @@ class SoundError(Exception):
         self.code = code
 
 
+class Scope:
+    """Remembers the last moments of a stream, for the window to draw."""
+
+    KEEP = 2048 * FRAME
+
+    def __init__(self):
+        self._data, self._heard = b"", 0.0
+
+    def add(self, data):
+        self._data = (self._data + data)[-self.KEEP:]
+        self._heard = time.monotonic()
+
+    def recent(self):
+        """Empty once it has gone quiet; some systems send nothing then."""
+        return self._data if time.monotonic() - self._heard < 0.25 else b""
+
+
 class Buffer:
     """Evens out the uneven arrival of sound, with as little delay as the network allows."""
 

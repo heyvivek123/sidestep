@@ -17,6 +17,7 @@ UI = Path(__file__).parent / "ui"
 FILES = {
     "": ("index.html", "text/html"),
     "app.css": ("app.css", "text/css"),
+    "graphs.js": ("graphs.js", "text/javascript"),
     "app.js": ("app.js", "text/javascript"),
     "icon.png": ("icon.png", "image/png"),
     "urbanist.woff2": ("urbanist.woff2", "font/woff2"),
@@ -78,6 +79,8 @@ def serve(engine, on_show, on_quit):
             name = self.path.removeprefix(prefix) if self.path.startswith(prefix) else None
             if name == "state":
                 self._run("state", {})
+            elif name == "waves":
+                self._reply(200, json.dumps(engine.waves()).encode())
             elif name in FILES:
                 file, kind = FILES[name]
                 if name == "app.js":

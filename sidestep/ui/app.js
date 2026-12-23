@@ -318,6 +318,7 @@ function renderHost() {
     ? "Drag each screen to where it sits on your desk. With the keyboard, select one and press the arrow keys."
     : "Add your first computer and its screen will appear next to this one.";
   renderPanel(devices.find((d) => d.id === selected));
+  renderPace(devices.find((d) => d.id === selected));
   if (!$("page-desk").hidden) drawDesk();
 
   if (state.code) {
@@ -480,6 +481,19 @@ function renderPanel(d) {
   for (const [key, box] of Object.entries(panel.options)) box.checked = d[key];
 }
 
+/** How quickly the selected computer answers. */
+function renderPace(d) {
+  const delays = d?.delays || [], was = $("pace").hidden;
+  $("pace").hidden = !delays.length;
+  if (!delays.length) return;
+  const ms = (v) => (v < 10 ? Number(v.toFixed(1)) : Math.round(v));
+  $("pace-now").textContent = ms(delays.at(-1)) + " ms";
+  say($("pace-name"), d.name);
+  $("pace-range").textContent = `${ms(Math.min(...delays))} to ${ms(Math.max(...delays))} ms`;
+  drawTrend($("pace-graph"), delays, Math.max(12, delays.length));
+  if (was && entered) reveal([$("pace")]);
+}
+
 function buildPanel(d) {
   const set = (key, value) => run("set_device", { id: d.id, key, value });
   const option = (key) => el("input", { type: "checkbox", className: "switch", id: key, onchange: (e) => set(key, e.target.checked) });
@@ -536,6 +550,8 @@ function renderGuest() {
   for (const tile of $("hosts").children) tile.classList.toggle("selected", tile.dataset.id === selected);
   $("pair-title").textContent = state.hosts.length ? "Connect to another computer" : "Connect to your main computer";
   $("found").hidden = !state.found.length;
+  $("searching").hidden = state.hosts.some((h) => h.online);
+  say($("searching-text"), state.found.length ? `Found ${state.found[0].name}` : "Looking for your main computer");
   keep($("found-list"), state.found, () => state.found.map((f) => {
     const found = el("button", {
       type: "button", id: "use-" + f.id, className: "pill",
@@ -609,6 +625,49 @@ function acceptFiles(node, id) {
   };
 }
 
+const flows = new Map(); // transfer id -> { moved, time, speeds }
+let flowing; // the transfer whose graphs are shown
+
+/** Follow the newest running transfer, and keep its graphs once it has finished. */
+function renderFlow() {
+  const now = performance.now();
+  for (const t of state.transfers) {
+    const seen = flows.get(t.id);
+    if (!seen) {
+      if (t.status === "active") flows.set(t.id, { moved: t.moved, time: now, speeds: [] });
+    } else if (now - seen.time > 400 && t.moved > seen.moved) {
+      seen.speeds.push(((t.moved - seen.moved) / (now - seen.time)) * 1000);
+      if (seen.speeds.length > 40) seen.speeds.shift();
+      Object.assign(seen, { moved: t.moved, time: now });
+    }
+  }
+  const find = (id) => state.transfers.find((t) => t.id === id);
+  if (find(flowing)?.status !== "active") {
+    flowing = (state.transfers.find((t) => t.status === "active") || find(flowing))?.id;
+  }
+  const t = find(flowing), seen = flows.get(flowing), was = $("flow").hidden;
+  $("flow").hidden = !t || !seen;
+  if (!t || !seen) return;
+  const done = t.status === "done" ? 1 : t.size ? t.moved / t.size : 0, speeds = seen.speeds;
+  const speed = t.status === "active" ? speeds.at(-1) || 0 : speeds.reduce((a, b) => a + b, 0) / (speeds.length || 1);
+  const [amount, unit] = fileSize(speed).split(" ");
+  drawDots($("flow-done"), Math.floor(done * 100) + "%");
+  drawDots($("flow-speed"), String(Math.round(amount)));
+  $("flow-left").textContent = t.status === "failed" ? "Stopped" : t.status === "done" ? "Finished"
+    : speed ? timeLeft((t.size - t.moved) / speed) : "Starting";
+  $("flow-unit").textContent = `${unit} a second${t.status === "active" ? "" : ", on average"}`;
+  say($("flow-name"), t.name);
+  say($("flow-status"), t.status === "active" ? `${t.incoming ? "From" : "To"} ${t.peer}` : t.status === "done" ? "Done" : "Failed");
+  $("flow-status").classList.toggle("on", t.status === "active");
+  drawBurst($("burst"), done);
+  drawSteps($("steps"), speeds);
+  if (was && entered) reveal([$("flow")]);
+}
+
+function timeLeft(seconds) {
+  return seconds < 60 ? `${Math.max(1, Math.round(seconds))} s left` : `${Math.round(seconds / 60)} min left`;
+}
+
 function fileSize(bytes) {
   const units = ["bytes", "KB", "MB", "GB", "TB"];
   let n = 0;
@@ -628,6 +687,7 @@ function renderFiles() {
     return tile;
   }) : [el("p", { className: "soft", textContent: "Connect a computer first. It will show up here." })]);
 
+  renderFlow();
   const list = state.transfers;
   $("transfers").hidden = $("clear-transfers").hidden = !list.length;
   $("no-transfers").hidden = Boolean(list.length);
@@ -661,15 +721,51 @@ const ROUTES = {
 };
 const cards = {};
 
+const WAVES_EVERY = 60; // milliseconds between looks at the sound
+const heard = { sound: new Sound(), mic: new Sound() };
+let drawing = false;
+
+/** Draw both routes. Goes on by itself for as long as sound is live and this page is open. */
+function drawSound(time = performance.now()) {
+  for (const [name, sound] of Object.entries(heard)) {
+    const card = cards[name];
+    if (!card) continue;
+    sound.ease();
+    (name === "mic" ? drawPulse : drawBars)(card.from.graph, sound, time, WAVES_EVERY);
+    drawWaves(card.to.graph, sound, time, card.route.volume);
+  }
+}
+
+async function followSound() {
+  if (drawing) return;
+  drawing = true;
+  let asked = 0, asking = false;
+  const listen = async () => {
+    asking = true;
+    try {
+      const waves = await request("waves");
+      for (const name of Object.keys(heard)) if (heard[name].playing) heard[name].hear(waves[name]);
+    } catch { /* refresh() reports it */ }
+    asking = false;
+  };
+  const frame = (time) => {
+    drawing = page === "sound" && Object.values(heard).some((sound) => sound.playing);
+    if (!asking && drawing && time - asked >= WAVES_EVERY) { asked = time; listen(); }
+    drawSound(time);
+    if (drawing) requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+
 /** One route: a tile for each end, a button between them that swaps them, and its settings. */
 function routeCard(name) {
   const text = ROUTES[name];
   const change = (changes) => run("set_sound", { name, changes });
   const end = (side) => {
-    const label = el("b"), pick = el("select", { ariaLabel: text[side], onchange: (e) => change({ [side]: e.target.value }) });
+    const label = el("b"), graph = el("canvas", { ariaHidden: "true" }), pick = el("select", { ariaLabel: text[side], onchange: (e) => change({ [side]: e.target.value }) });
     const tile = el("div", { className: "tile end" },
-      el("div", { className: "label" }, el("span", { textContent: text[side] }), label), icon("down"), pick);
-    return { tile, label, pick };
+      el("div", { className: "label" }, el("span", { textContent: text[side] }), label), icon("down"), graph, pick);
+    return { tile, label, pick, graph };
   };
   const card = { from: end("from"), to: end("to"), status: badge(""), number: el("span", { className: "dots" }) };
   card.on = el("input", { type: "checkbox", className: "switch", id: name + "-on", onchange: (e) => change({ on: e.target.checked }) });
@@ -733,7 +829,13 @@ function renderSound() {
     if (document.activeElement !== card.volume) card.volume.value = route.volume;
     card.showVolume();
     renderTrouble(card, name, route, from, to);
+    if (heard[name].playing !== live) {
+      heard[name] = new Sound();
+      heard[name].playing = live;
+    }
   }
+  if (Object.values(heard).some((sound) => sound.playing)) followSound();
+  else drawSound();
 }
 
 function keepOptions(pick, computers, chosen) {
@@ -821,6 +923,7 @@ $("picker").onchange = (e) => sendFiles(pickFor, [...e.target.files]);
 // A file dropped anywhere else must not replace the window with its contents.
 addEventListener("dragover", (e) => e.preventDefault());
 addEventListener("drop", (e) => e.preventDefault());
+addEventListener("resize", () => state && render());
 new ResizeObserver(() => state?.role === "host" && !$("page-desk").hidden && !dragging && drawDesk()).observe($("desk"));
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => state && render());
 

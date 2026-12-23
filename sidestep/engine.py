@@ -5,6 +5,7 @@ call_soon_threadsafe (captured input) and Engine.do (commands from the window).
 """
 
 import asyncio
+import base64
 import io
 import json
 import socket
@@ -13,12 +14,13 @@ import sys
 import threading
 import time
 import webbrowser
+from collections import deque
 
 from . import audio, autostart, protocol, security
 from .config import LOOKS, pick_look
 from .keymap import SWAP_CTRL_META
 from .protocol import Connection, ProtocolError
-from .sound import GuestSound, HostSound
+from .sound import ROUTES, GuestSound, HostSound
 from .transfers import MAX_IMAGE, Offer, Transfers
 
 NETWORK_ERRORS = (OSError, EOFError, TimeoutError, ProtocolError)
@@ -184,6 +186,13 @@ class Engine:
         else:
             raise UserError("Unknown setting.")
 
+    def waves(self):
+        """What the sound routes have just carried, for the window to draw. Call from any thread."""
+        role = self.role
+        if not role:
+            return {}
+        return {name: base64.b64encode(role.sound.scopes[what].recent()).decode() for name, what in ROUTES.items()}
+
     # Files
 
     def send_file(self, target, name, size, read):
@@ -299,6 +308,7 @@ class Link:
         self.connection, self.id, self.options = connection, device_id, options
         self.width, self.height = screen
         self.sound = None  # what its window last heard about sound
+        self.delays = deque(maxlen=60)  # milliseconds there and back, newest last
 
 
 def read_screen(message):
@@ -362,6 +372,7 @@ class Host:
                 {
                     "id": id_, "name": d["name"], "os": d["os"], "x": d["x"], "y": d["y"],
                     "look": d["look"], "online": id_ in self.links,
+                    "delays": list(self.links[id_].delays) if id_ in self.links else [],
                     **{key: d[key] for key in DEVICE_OPTIONS},
                 }
                 for id_, d in self.config["devices"].items()
@@ -533,6 +544,7 @@ class Host:
 
     async def _serve(self, link):
         pinger = asyncio.create_task(protocol.keep_alive(link.connection))
+        timer = asyncio.create_task(self._time(link))
         try:
             while True:
                 message = await link.connection.receive()
@@ -545,12 +557,23 @@ class Host:
                         self.sound.set_route(message.get("name"), message.get("changes"))
                     except (TypeError, ValueError) as e:
                         raise ProtocolError("malformed message") from e
+                elif message["t"] == "echo":
+                    sent = message.get("at")
+                    if isinstance(sent, float):
+                        link.delays.append(round(max(0.0, time.monotonic() - sent) * 1000, 1))
                 elif message["t"] == "microphones":
                     self.sound.heard_of(link.id, message.get("names"))
                 elif message["t"] == "stream_failed":
                     self.sound.failed(link, message)
         finally:
             pinger.cancel()
+            timer.cancel()
+
+    async def _time(self, link):
+        """Measure how quickly the other computer answers."""
+        while True:
+            await asyncio.sleep(1)
+            link.connection.send("echo", at=time.monotonic())
 
     async def _drop(self, link):
         if self.links.get(link.id) is link:
@@ -1048,6 +1071,8 @@ class Guest:
                 self.engine.spawn(self._collect(id_, m["id"]))
             elif kind in ("sound", "volume", "stream"):
                 self.sound.handle(id_, connection, m)
+            elif kind == "echo":
+                connection.send("echo", at=m["at"])
             elif kind == "error":
                 raise ProtocolError(str(m.get("message"))[:200])
             elif self.controlled_by is not connection:

@@ -43,6 +43,18 @@ async def watch_microphones(tell):
         await asyncio.sleep(LOOK)
 
 
+def _scopes():
+    return {what: audio.Scope() for what in ROUTES.values()}
+
+
+def _heard_by(scope, sink):
+    """The sink, with everything that goes into it also drawn."""
+    def both(data):
+        scope.add(data)
+        sink(data)
+    return both
+
+
 async def _open(kind, *args):
     """Open a Player or Capture whose end can be awaited, without holding up the loop."""
     loop = asyncio.get_running_loop()
@@ -98,6 +110,7 @@ class HostSound:
     def __init__(self, host):
         self.host, self.config = host, host.config
         self.runs = {}
+        self.scopes = _scopes()
         self._tasks = []
         self.microphones = {}  # computer id -> names
 
@@ -244,6 +257,7 @@ class HostSound:
             else:
                 far = await self._ask(run, "play", "to")
                 sink, waits = lambda data: write(far, data), [_hush(far)]
+            sink = _heard_by(self.scopes[run.what], sink)
             if run.route["from"] == self.config["id"]:
                 capture, gone = await _open(
                     audio.Capture, run.what, run.route["keep"], run.route["device"],
@@ -293,6 +307,7 @@ class HostSound:
 class GuestSound:
     def __init__(self, guest):
         self.guest = guest
+        self.scopes = _scopes()
         self.views = {}  # host id -> what it last said
         self._tasks = {}  # host id -> tasks
         self._players = {}  # stream id -> Player
@@ -342,11 +357,12 @@ class GuestSound:
             connection = await self.guest.open_channel(id_, "sound")
             connection.send("stream", id=m["id"], do=m["do"])
             if m["do"] == "play":
-                await _first(_pump(connection, device.push), gone)
+                await _first(_pump(connection, _heard_by(self.scopes[m["what"]], device.push)), gone)
             else:
+                sink = _heard_by(self.scopes[m["what"]], lambda data: write(connection, data))
                 device, gone = await _open(
                     audio.Capture, m["what"], bool(m["keep"]), str(m.get("device") or ""),
-                    lambda data: loop.call_soon_threadsafe(write, connection, data))
+                    lambda data: loop.call_soon_threadsafe(sink, data))
                 await _first(_hush(connection), gone)
         except SoundError as e:
             link.send("stream_failed", id=m["id"], code=e.code, detail=str(e))

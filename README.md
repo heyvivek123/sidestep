@@ -74,6 +74,7 @@ Settings and pairing keys are stored in `%APPDATA%\Sidestep`,
 | `sidestep/protocol.py`, `security.py` | Messages, encryption and identity |
 | `sidestep/transfers.py` | Files and clipboard images, on a connection of their own |
 | `sidestep/sound.py`, `audio.py` | Carrying sound between computers; recording and playing it |
+| `sidestep/ui/graphs.js` | The live waveforms and graphs |
 | `sidestep/ui/` | The window, in plain HTML, CSS and JavaScript. The typeface is Urbanist (SIL Open Font License) |
 | `packaging/` | Icon, app and installer recipes, and a test of the built app |
 
