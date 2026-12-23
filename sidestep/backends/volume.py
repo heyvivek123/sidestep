@@ -86,6 +86,7 @@ def mute():
         return
     try:
         if not speakers.muted:
+            _note().parent.mkdir(parents=True, exist_ok=True)
             _note().write_text(speakers.id, "utf-8")
             speakers.muted = True
     finally:

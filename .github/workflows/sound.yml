@@ -33,9 +33,16 @@ jobs:
           }
           Start-Process cable/VBCABLE_Setup_x64.exe -ArgumentList '-i','-h' -Wait
           Start-Service audiosrv
+          foreach ($key in 'HKLM:', 'HKCU:') {
+            foreach ($part in 'microphone', 'microphone\NonPackaged') {
+              $path = "$key\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\$part"
+              New-Item $path -Force | Out-Null
+              Set-ItemProperty $path Value Allow
+            }
+          }
           Start-Sleep 5
           Get-CimInstance Win32_SoundDevice | Format-Table Name, Status
-      - run: pytest -q -rs -rP tests/test_sound_devices.py
+      - run: pytest -v -s tests/test_sound_devices.py
 
   mac:
     runs-on: macos-15
@@ -51,4 +58,18 @@ jobs:
           sudo killall coreaudiod; sleep 3
           SwitchAudioSource -a
           SwitchAudioSource -t output -s "BlackHole 2ch"; SwitchAudioSource -t input -s "BlackHole 2ch"
-      - run: pytest -q -rs -rP tests/test_sound_devices.py
+      - name: Allow recording
+        run: |
+          csrutil status
+          python=$(python -c "import os, sys; print(os.path.realpath(sys.executable))")
+          for db in "/Library/Application Support/com.apple.TCC/TCC.db" "$HOME/Library/Application Support/com.apple.TCC/TCC.db"; do
+            sudo sqlite3 "$db" "select service, client, auth_value from access where service like '%Micro%' or service like '%Audio%' or service like '%Screen%'"
+            clients=$(sudo sqlite3 "$db" "select distinct client from access where client_type = 1")
+            for service in kTCCServiceMicrophone kTCCServiceAudioCapture; do
+              for client in $clients "$python" /bin/bash; do
+                sudo sqlite3 "$db" "insert or replace into access (service, client, client_type, auth_value, auth_reason, auth_version, flags) values ('$service', '$client', 1, 2, 0, 1, 0)"
+              done
+            done
+          done
+          sudo killall tccd || true
+      - run: pytest -v -s tests/test_sound_devices.py

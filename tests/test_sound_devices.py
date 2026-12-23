@@ -12,6 +12,10 @@ import pytest
 if not os.environ.get("SIDESTEP_SOUND_TEST"):
     pytest.skip("needs a virtual sound cable as the default device", allow_module_level=True)
 
+import faulthandler
+
+faulthandler.dump_traceback_later(60, exit=True)
+
 from sidestep import audio
 from sidestep.audio import MS
 

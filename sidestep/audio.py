@@ -186,6 +186,9 @@ class Capture:
                 self._undo.append(volume.unmute)
         except BaseException as e:
             self.close()
+            if isinstance(e, ma.MiniaudioError) and what == "mic" and e.args[-1] == ma.lib.MA_ACCESS_DENIED:
+                raise SoundError("Windows is blocking the microphone. Allow desktop apps to use it under "
+                                 "Settings, Privacy & security, Microphone.") from e
             if isinstance(e, ma.MiniaudioError):
                 raise SoundError("No microphone was found." if what == "mic"
                                  else "This computer's sound could not be recorded.") from e
