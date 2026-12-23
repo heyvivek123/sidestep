@@ -141,8 +141,8 @@ class HostSound:
             before, leaks = self.outputs.get(id_), bool(outputs.get("leaks"))
             self.outputs[id_] = {"leaks": leaks, "others": [str(name)[:200] for name in outputs["others"][:50]]}
             run = self.runs.get("sound")
-            if before and before["leaks"] != leaks and run and run.route["from"] == id_:
-                # What to mute there depends on the main output, so start again.
+            if before and before["leaks"] != leaks and run and id_ in (run.route["from"], run.route["to"]):
+                # Which device to play through or mute there has changed, so start again.
                 del self.runs["sound"]
                 run.task.cancel()
                 self.update()

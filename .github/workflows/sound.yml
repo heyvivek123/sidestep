@@ -58,10 +58,9 @@ jobs:
           $p = Start-Process $setup.FullName -ArgumentList '-i','-h' -PassThru
           if (-not $p.WaitForExit(30000)) { $p.Kill() }
           Get-CimInstance Win32_SoundDevice | Format-Table Name, Status
-      - run: pytest -v -s tests/test_sound_devices.py -k "diag or callers"
+      - run: pytest -v -s tests/test_sound_devices.py
 
   mac:
-    if: false
     runs-on: macos-15
     timeout-minutes: 10
     env: { SIDESTEP_SOUND_TEST: 1 }
@@ -89,4 +88,4 @@ jobs:
             done
           done
           sudo killall tccd || true
-      - run: pytest -v -s tests/test_sound_devices.py -k "diag or callers"
+      - run: pytest -v -s tests/test_sound_devices.py

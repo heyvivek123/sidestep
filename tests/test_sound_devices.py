@@ -1,6 +1,7 @@
 """Real sound through a virtual cable. Run by .github/workflows/sound.yml."""
 
 import array
+import contextlib
 import math
 import os
 import subprocess
@@ -54,6 +55,13 @@ def level(data):
 
 @pytest.fixture
 def tone(tmp_path):
+    with playing(tmp_path):
+        yield
+
+
+@contextlib.contextmanager
+def playing(tmp_path):
+    """Another program that plays a tone."""
     if sys.platform == "win32":  # not as our child, because what those play is left out too
         script = tmp_path / "tone.py"
         script.write_text(TONE)
@@ -181,7 +189,7 @@ def test_a_missing_microphone_is_named():
         audio.Capture("mic", False, "Old headset", lambda data: None)
 
 
-def test_callers_do_not_hear_what_the_computer_plays(tone):
+def test_callers_do_not_hear_what_the_computer_plays(tmp_path):
     before = audio.outputs()
     print("outputs", before)
     assert before["leaks"]
@@ -189,31 +197,18 @@ def test_callers_do_not_hear_what_the_computer_plays(tone):
         audio.play_through("Old speakers")
     if not before["others"]:
         pytest.skip("there is nothing else to play through")
-    leaked = level(record("mic", False)[-500 * MS:])
+    with playing(tmp_path):
+        leaked = level(record("mic", False)[-500 * MS:])
+    # By name, so that this stays the cable's end and not whatever is the main one by then.
+    cable = next(d["name"] for d in audio._library().Devices().get_captures() if audio.CABLE[1] in d["name"])
     player = audio.Player("mic")  # sharing a microphone is all it takes
     try:
         time.sleep(1)
-        now = level(record("mic", False)[-500 * MS:])
-        still = level(record("system", True)[-500 * MS:])
+        with playing(tmp_path):
+            now = level(record("mic", False, cable)[-500 * MS:])
+            still = level(record("system", True)[-500 * MS:])
     finally:
         player.close()
     print("in the microphone before", leaked, "and after", now, "still heard by Listen", still)
     assert leaked > 1000 and now < 5 and still > 1000
     assert not audio.outputs()["leaks"]
-
-
-@pytest.mark.parametrize("case", ["running", "started after"])
-def test_diag(case, request, monkeypatch):
-    other = audio.outputs()["others"][0]
-    if case == "running":
-        request.getfixturevalue("tone")
-        audio.play_through(other); time.sleep(1)
-    else:
-        audio.play_through(other); time.sleep(1)
-        request.getfixturevalue("tone")
-    a = level(record("system", True)[-500 * MS:])
-    monkeypatch.setattr(audio.Capture, "_without_us", lambda *args: False)
-    b = level(record("system", True)[-500 * MS:])
-    ma = audio._library(); id_ = [d["name"] for d in ma.Devices().get_captures()]
-    c = level(record("mic", False, "Hi-Fi Cable Output (VB-Audio Hi-Fi Cable)")[-500 * MS:])
-    print("in the microphone DIAG", case, "process loopback", a, "plain loopback", b, "hifi capture", c)
