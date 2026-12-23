@@ -18,6 +18,7 @@ FILES = {
     "": ("index.html", "text/html"),
     "app.css": ("app.css", "text/css"),
     "graphs.js": ("graphs.js", "text/javascript"),
+    "devices.js": ("devices.js", "text/javascript"),
     "app.js": ("app.js", "text/javascript"),
     "icon.png": ("icon.png", "image/png"),
     "urbanist.woff2": ("urbanist.woff2", "font/woff2"),

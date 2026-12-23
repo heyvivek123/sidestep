@@ -284,15 +284,15 @@ function renderSide() {
 
 /* Host: the desk */
 
-const GAP = 12;
+const GAP = 12, SHAPE = .92; // around each computer, and how wide its place is for its height
 
 /** Tile size and origin that fit every computer, with room around them for drop targets. */
 function layout() {
   const xs = [0, ...state.devices.map((d) => d.x)], ys = [0, ...state.devices.map((d) => d.y)];
   const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
   const { clientWidth, clientHeight } = $("desk");
-  const w = Math.min(230, clientWidth / (right - left + 1.6), (clientHeight / (bottom - top + 2)) * 1.55);
-  const h = w / 1.55;
+  const w = Math.min(280, clientWidth / (right - left + 1.35), (clientHeight / (bottom - top + 1.3)) * SHAPE);
+  const h = w / SHAPE;
   return {
     w: w - GAP, h: h - GAP, small: w < 135,
     at: (x, y) => [
@@ -317,6 +317,7 @@ function where(d) {
 }
 
 const tiles = new Map(); // kept between draws so that moves animate
+const isLaptop = (d) => (d.os === "macos" ? !/mini|imac|studio|mac pro/i.test(d.name) : /laptop|book/i.test(d.name));
 
 function renderHost() {
   const { devices } = state;
@@ -353,7 +354,7 @@ function drawDesk() {
       desk.prepend(spot);
     }
   }
-  const here = { id: "here", name: state.name, look: state.look, x: 0, y: 0 };
+  const here = { id: "here", name: state.name, os: state.os, look: state.look, x: 0, y: 0 };
   const wanted = [here, ...state.devices];
   for (const [id, tile] of tiles) {
     if (!wanted.some((d) => d.id === id)) { tile.remove(); tiles.delete(id); }
@@ -364,24 +365,41 @@ function drawDesk() {
       tile = el(d === here ? "div" : "button", { id: "tile-" + d.id });
       tiles.set(d.id, tile);
       desk.append(tile);
+      tile.device = new Device(tile, el("span"));
+      tile.append(el("span", { className: "label" }));
+      turnWithPointer(tile);
       reveal([tile], 24, tiles.size * 60);
     }
     const active = d === here ? !state.active : d.id === state.active;
     const status = d === here ? "This computer" : active ? "In control" : d.online ? "Connected" : "Offline";
     const lit = d === here || d.online;
-    tile.className = ["screen aura", d.look,
-      !lit && "offline", d.id === selected && "selected"].filter(Boolean).join(" ");
+    tile.className = ["screen", !lit && "offline", d.id === selected && "selected"].filter(Boolean).join(" ");
+    tile.device.face.className = `face aura ${lit ? d.look : "offline"}`;
     const shows = [d.name, status, active && lit].join();
     if (tile.dataset.shows !== shows) {
       const beacon = active && lit ? el("span", { className: "beacon" }) : null;
       if (beacon) reveal([beacon], 0);
       tile.dataset.shows = shows;
-      tile.replaceChildren(...(beacon ? [beacon] : []),
-        el("span", { className: "label" }, el("b", { textContent: d.name }), el("span", { textContent: status })));
+      tile.device.face.replaceChildren(...(beacon ? [beacon] : []));
+      tile.querySelector(".label").replaceChildren(el("b", { textContent: d.name }), el("span", { textContent: status }));
     }
     place(tile, d.x, d.y, box);
+    // Those at the sides are turned a little towards the middle.
+    tile.device.set({ laptop: isLaptop(d), yaw: d.x ? -.32 * Math.sign(d.x) : .12, faint: !lit });
     if (d !== here) wireTile(tile, d, status);
   }
+}
+
+/** Turn a computer after the pointer while it is over it. */
+function turnWithPointer(tile) {
+  const { device } = tile;
+  tile.addEventListener("pointermove", (e) => {
+    if (dragging || still.matches || e.pointerType === "touch") return;
+    const r = tile.getBoundingClientRect(), way = (at, from, size) => Math.min(1, Math.max(-1, ((at - from) / size) * 2 - 1));
+    device.goal = { yaw: way(e.clientX, r.x, r.width) * .75, pitch: device.rest.pitch + way(e.clientY, r.y, r.height) * .22 };
+    device.move();
+  });
+  tile.addEventListener("pointerleave", () => { device.goal = null; device.move(); });
 }
 
 function wireTile(tile, d, status) {
@@ -404,7 +422,7 @@ function wireTile(tile, d, status) {
 function startDrag(start, d, tile) {
   if (start.button) return;
   tile.setPointerCapture(start.pointerId);
-  let target = null;
+  let target = null, last = [start.clientX, start.clientY];
   tile.onpointermove = (e) => {
     const [dx, dy] = [e.clientX - start.clientX, e.clientY - start.clientY];
     if (!dragging && Math.hypot(dx, dy) < 5) return;
@@ -413,6 +431,14 @@ function startDrag(start, d, tile) {
     $("desk").classList.add("dragging");
     tile.classList.add("lifted");
     tile.style.translate = `${dx}px ${dy}px`;
+    // It swings with the hand that moves it.
+    const { device } = tile, swing = (now, by) => Math.min(.7, Math.max(-.7, now + by * .012));
+    device.goal = null;
+    if (!still.matches) {
+      device.push = { yaw: swing(device.push.yaw, e.clientX - last[0]), pitch: swing(device.push.pitch, e.clientY - last[1]) * .7 };
+      device.move();
+    }
+    last = [e.clientX, e.clientY];
     // The nearest place to the middle of the screen being dragged.
     const r = tile.getBoundingClientRect();
     const distance = (spot) => {
