@@ -193,6 +193,7 @@ class App:
 
 
 def main():
+    sys.setswitchinterval(0.001)  # so that the mouse never waits long for other work
     parser = argparse.ArgumentParser(
         prog="sidestep", description="One mouse and keyboard for all your computers.")
     parser.add_argument("--hidden", action="store_true", help="start in the background")

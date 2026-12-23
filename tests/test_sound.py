@@ -292,9 +292,9 @@ def test_steady_sound_has_little_delay():
     assert loudest_step(out[10:]) < 400  # an unbroken tone; no clicks
 
 
-@pytest.mark.parametrize("ppm", [-300, 300])
+@pytest.mark.parametrize("ppm", [-300, -100, 100, 300])
 def test_clocks_that_differ(ppm):
-    buffer, out = play(lambda ms: 10, 60, ppm)
+    buffer, out = play(lambda ms: 10, 120, ppm)
     assert buffer.waiting < 45
     assert loudest_step(out[10:]) < 700
     assert not any(block == bytes(10 * MS) for block in out[10:])

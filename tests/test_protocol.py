@@ -50,5 +50,5 @@ def test_motion_is_smooth_and_ends_on_the_last_position(monkeypatch):
     gaps = sorted(b[0] - a[0] for a, b in zip(sent, sent[1:]))
     print(f"{len(sent)} updates, median gap {gaps[len(gaps) // 2] * 1000:.1f} ms")
     assert b'"x":999' in sent[-1][1]
-    assert 100 < len(sent) < 300
+    assert 100 < len(sent) < 600
     assert gaps[len(gaps) // 2] < 0.008

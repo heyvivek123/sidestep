@@ -16,7 +16,7 @@ import time
 import webbrowser
 from collections import deque
 
-from . import audio, autostart, protocol, security
+from . import audio, autostart, network, protocol, security
 from .config import LOOKS, pick_look
 from .keymap import SWAP_CTRL_META
 from .protocol import Connection, ProtocolError
@@ -81,6 +81,9 @@ class Engine:
     def _run(self):
         asyncio.set_event_loop(self.loop)
         self.loop.run_forever()
+
+    async def hurry(self, connection):
+        await asyncio.to_thread(network.hurry, connection.writer.get_extra_info("socket"))
 
     def stop(self):
         asyncio.run_coroutine_threadsafe(self._stop_role(), self.loop).result(10)
@@ -476,8 +479,10 @@ class Host:
             if channel == "files":
                 await self._serve_files(connection, id_)
             elif channel == "sound":
+                await self.engine.hurry(connection)
                 await self.sound.serve(connection, id_)
             else:
+                await self.engine.hurry(connection)
                 link = await self._connect_link(connection, id_)
                 await self._serve(link)
         except ProtocolError as e:
@@ -561,6 +566,7 @@ class Host:
         return min(free, key=lambda c: (abs(c[0]) + abs(c[1]), abs(c[1]), -c[0]))
 
     async def _serve(self, link):
+        wifi = await asyncio.to_thread(network.CalmWifi)
         pinger = asyncio.create_task(protocol.keep_alive(link.connection))
         timer = asyncio.create_task(self._time(link))
         try:
@@ -589,6 +595,7 @@ class Host:
         finally:
             pinger.cancel()
             timer.cancel()
+            wifi.close()
 
     async def _time(self, link):
         """Measure how quickly the other computer answers."""
@@ -861,6 +868,9 @@ class Guest:
         self.status = {}  # host id -> message explaining why it is not connected
         self.controlled_by = None
         self.keys, self.buttons = set(), set()
+        self._target = None  # where the cursor goes next
+        self._last_input = 0.0
+        self._screen, self._measured = None, 0.0
         self._repeat = None
         self._transport = None
         self._tasks = {}
@@ -1031,28 +1041,41 @@ class Guest:
 
     async def _session(self, id_, host, place):
         connection = await self._connect(*place)
-        tasks = []
+        tasks, wifi = [], None
         try:
             await self._authenticate(connection, host, "input")
+            await self.engine.hurry(connection)
+            wifi = await asyncio.to_thread(network.CalmWifi)
             if (host["address"], host["port"]) != place:
                 host["address"], host["port"] = place
                 self.config.save()
             self.sessions[id_] = connection
             self.status.pop(id_, None)
             tasks = [asyncio.create_task(protocol.keep_alive(connection)),
-                     asyncio.create_task(self._report_screen(connection))]
+                     asyncio.create_task(self._report_screen(connection)),
+                     asyncio.create_task(self._stay_awake(connection))]
             self.sound.opened(id_, connection)
             while True:
                 await self._handle(id_, connection, await connection.receive())
         finally:
             for task in tasks:
                 task.cancel()
+            if wifi:
+                wifi.close()
             if self.sessions.get(id_) is connection:
                 del self.sessions[id_]
                 await self.sound.closed(id_)
             if self.controlled_by is connection:
                 self._release()
             await connection.close()
+
+    async def _stay_awake(self, connection):
+        """Wi-Fi dozes between messages to save power, which delays the next movement by up
+        to 100 ms. Saying something often keeps it awake while this computer is in use."""
+        while True:
+            if self.controlled_by is connection and time.monotonic() - self._last_input < 30:
+                connection.send("ping")
+            await asyncio.sleep(0.05 if self.controlled_by is connection else 0.25)
 
     async def _report_screen(self, connection):
         last = None
@@ -1076,6 +1099,8 @@ class Guest:
         connection = await self._connect(host["address"], host["port"])
         try:
             await self._authenticate(connection, host, channel)
+            if channel == "sound":
+                await self.engine.hurry(connection)
         except BaseException:
             await connection.close()
             raise
@@ -1113,7 +1138,12 @@ class Guest:
     async def _handle(self, id_, connection, m):
         kind = m["t"]
         try:
+            if kind != "move":
+                self._arrive()  # keep the order
+            if self.controlled_by is connection and kind in ("move", "button", "scroll", "key"):
+                self._last_input = time.monotonic()
             if kind == "enter":
+                self._last_input = time.monotonic()
                 self._release()
                 self.controlled_by = connection
                 self._move(m)
@@ -1132,7 +1162,14 @@ class Guest:
             elif self.controlled_by is not connection:
                 return  # ping, or input from a host that is not in control
             elif kind == "move":
-                self._move(m)
+                if self.buttons:  # a drag may be a drawing, so follow it exactly
+                    self._move(m)
+                    return
+                # Several arrive at once after a delay on the network. All that are here are
+                # read before the loop gets to _arrive, so only the latest is used.
+                if self._target is None:
+                    self.engine.loop.call_soon(self._arrive)
+                self._target = int(m["x"]), int(m["y"])
             elif kind == "button":
                 self._button(m["name"], bool(m["down"]))
             elif kind == "scroll":
@@ -1144,8 +1181,16 @@ class Guest:
         except (KeyError, TypeError, ValueError) as e:
             raise ProtocolError("malformed message") from e
 
+    def _arrive(self):
+        if self._target:
+            (x, y), self._target = self._target, None
+            self._move({"x": x, "y": y})
+
     def _move(self, m):
-        left, top, _, _ = self.backend.screen()
+        now = time.monotonic()
+        if now - self._measured > 0.5:  # asking every time is slow
+            self._screen, self._measured = self.backend.screen(), now
+        left, top, _, _ = self._screen
         self.backend.move(left + m["x"], top + m["y"])
 
     def _button(self, name, down):
