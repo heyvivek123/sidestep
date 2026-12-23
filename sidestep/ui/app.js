@@ -56,37 +56,32 @@ function drawDots(node, text, label = text) {
   return node;
 }
 
-/* Motion. Everything that appears or moves uses the one spring set in app.css. */
+/* Motion. Things that are pressed, dragged or switched spring (see app.css).
+   Things that arrive are revealed: one by one, from right to left, out of a soft blur. */
 
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 
-/** Spring node in from the given look, for example { scale: ".9", opacity: 0 }. */
-function spring(node, from, delay = 0) {
-  if (still.matches || !node?.animate) return;
-  const easing = getComputedStyle(document.documentElement).getPropertyValue("--ease").trim();
-  const options = { duration: 700, delay, fill: "backwards" };
-  const { opacity, ...moves } = from;
-  const to = { scale: "1", translate: "0px 0px", rotate: "0deg" };
-  node.animate([moves, Object.fromEntries(Object.keys(moves).map((key) => [key, to[key]]))], { ...options, easing });
-  if (opacity !== undefined) node.animate([{ opacity }, { opacity: 1 }], { ...options, duration: 220 });
+/** Reveal nodes one after another, each coming in from the right by this many pixels. */
+function reveal(nodes, distance = 24, delay = 0) {
+  if (still.matches) return;
+  [...nodes].filter((node) => !node.hidden).forEach((node, i) => node.animate(
+    [{ translate: `${distance}px 0px`, filter: "blur(6px)", opacity: 0 }, { translate: "0px 0px", filter: "blur(0px)", opacity: 1 }],
+    { duration: 520, delay: delay + i * 60, easing: "cubic-bezier(.22, 1, .36, 1)", fill: "backwards" }));
 }
 
-const rise = (nodes, delay = 0) => [...nodes].filter((n) => !n.hidden).forEach((node, i) =>
-  spring(node, { translate: "0px 22px", scale: ".97", opacity: 0 }, delay + i * 45));
-const pop = (node, delay) => spring(node, { scale: ".6", opacity: 0 }, delay);
-
-/** Set text, with a small hop when it changes. */
+/** Set text, revealing it when it changes. */
 function say(node, text) {
   if (node.textContent === text) return;
   const first = !node.textContent;
   node.textContent = text;
-  if (!first) spring(node, { translate: "0px 8px", opacity: 0 });
+  if (!first) reveal([node], 10);
 }
 
 function openDialog(dialog) {
   if (dialog.open) return;
   dialog.showModal();
-  spring(dialog, { scale: ".85", translate: "0px 24px", opacity: 0 });
+  reveal([dialog], 0);
+  reveal(dialog.children, 24, 60);
 }
 
 function closeDialog(dialog) {
@@ -103,7 +98,7 @@ function keep(node, shows, build) {
   const had = new Set([...node.children].map((child) => child.dataset.id));
   node.dataset.drawn = drawn;
   node.replaceChildren(...build());
-  [...node.children].filter((child) => !had.has(child.dataset.id)).forEach((child, i) => pop(child, i * 45));
+  reveal([...node.children].filter((child) => !had.has(child.dataset.id)));
 }
 
 /* Talking to the app */
@@ -135,7 +130,7 @@ async function run(command, args) {
 function toast(message) {
   $("toast").textContent = message;
   $("toast").hidden = false;
-  spring($("toast"), { translate: "0px 70px", scale: ".8", opacity: 0 });
+  reveal([$("toast")]);
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => ($("toast").hidden = true), 6000);
 }
@@ -178,7 +173,7 @@ function render() {
   $("app").hidden = !state.role;
   if (state.role) {
     const problem = state.error || state.problem;
-    if (problem && $("problem").hidden) requestAnimationFrame(() => pop($("problem")));
+    if (problem && $("problem").hidden) requestAnimationFrame(() => reveal([$("problem")]));
     $("problem").hidden = !problem;
     $("problem-text").textContent = problem || "";
     $("fix-problem").hidden = Boolean(state.error) || !state.fixable;
@@ -198,9 +193,9 @@ function render() {
   }
   const now = state.role ? `${state.role} ${page}` : "choose";
   if (now !== entered) {
-    if (!entered || entered === "choose") rise(document.querySelectorAll(".choose:not([hidden]) > *, .side:not([hidden]) > *"));
+    if (!entered || entered === "choose") reveal(document.querySelectorAll(".choose:not([hidden]) > *, .side:not([hidden]) > *"));
     const section = document.querySelector(".page > section:not([hidden])");
-    if (state.role) rise(section.children);
+    if (state.role) reveal(section.children);
     entered = now;
   }
   if (focus && document.activeElement?.id !== focus) $(focus)?.focus();
@@ -221,13 +216,12 @@ function row(id, name, status, peer) {
       el(peer ? "button" : "div", { className: "pill" }, icon("screen"), el("span", { className: "name" }), badge("")),
       peer ? el("div", { className: "slot" }, el("button", { className: "round" }, icon("close"))) : null);
     rows.set(id, node);
-    if (entered) pop(node);
+    if (entered) reveal([node]);
   }
   const pill = node.firstChild;
   pill.querySelector(".name").textContent = pill.title = name;
   const tag = pill.querySelector(".badge");
-  if (tag.textContent && tag.textContent !== status) spring(tag, { scale: ".6" });
-  tag.textContent = status;
+  say(tag, status);
   tag.classList.toggle("on", status === "In control");
   if (peer) {
     const picked = page === "desk" && id === selected;
@@ -328,7 +322,7 @@ function renderHost() {
     $("pairing-address").textContent = state.address
       ? "Address " + state.address : "Connect this computer to your network first";
     openDialog($("pairing"));
-    if (fresh) [...$("pairing-code").children].forEach((digit, i) => spring(digit, { translate: "0px 26px", scale: ".4", opacity: 0 }, 120 + i * 55));
+    if (fresh) reveal($("pairing-code").children, 24, 160);
   } else {
     closeDialog($("pairing"));
   }
@@ -359,7 +353,7 @@ function drawDesk() {
       tile = el(d === here ? "div" : "button", { id: "tile-" + d.id });
       tiles.set(d.id, tile);
       desk.append(tile);
-      pop(tile, tiles.size * 50);
+      reveal([tile], 24, tiles.size * 60);
     }
     const active = d === here ? !state.active : d.id === state.active;
     const status = d === here ? "This computer" : active ? "In control" : d.online ? "Connected" : "Offline";
@@ -369,7 +363,7 @@ function drawDesk() {
     const shows = [d.name, status, active && lit].join();
     if (tile.dataset.shows !== shows) {
       const beacon = active && lit ? el("span", { className: "beacon" }) : null;
-      if (beacon) spring(beacon, { scale: "0" });
+      if (beacon) reveal([beacon], 0);
       tile.dataset.shows = shows;
       tile.replaceChildren(...(beacon ? [beacon] : []),
         el("span", { className: "label" }, el("b", { textContent: d.name }), el("span", { textContent: status })));
@@ -440,7 +434,9 @@ function startDrag(start, d, tile) {
     tile.style.transition = "";
     const middle = (r) => [r.x + r.width / 2, r.y + r.height / 2];
     const [a, b] = [middle(from), middle(to)];
-    spring(tile, { translate: `${a[0] - b[0]}px ${a[1] - b[1]}px`, scale: "1.06" });
+    if (!still.matches) tile.animate(
+      [{ translate: `${a[0] - b[0]}px ${a[1] - b[1]}px`, scale: "1.06" }, { translate: "0px 0px", scale: "1" }],
+      { duration: 700, easing: getComputedStyle(tile).getPropertyValue("--ease").trim() });
   };
 }
 
@@ -464,13 +460,13 @@ function renderPanel(d) {
   }
   if (panel?.id !== d.id) {
     buildPanel(d);
-    if (entered) [...$("panel").children].forEach((part, i) =>
-      spring(part, { translate: hidden ? "60px 0px" : "0px 14px", scale: ".95", opacity: 0 }, i * 40));
+    if (entered) reveal($("panel").children);
   }
   const active = d.id === state.active;
   panel.hero.className = `hero aura ${d.look}`;
-  if (active && panel.tag.hidden) pop(panel.tag);
+  const arrived = active && panel.tag.hidden;
   panel.tag.hidden = !active;
+  if (arrived) reveal([panel.tag], 10);
   say(panel.name, d.name);
   say(panel.about, d.online ? (OS[d.os] ? OS[d.os] + ", connected" : "Connected") : "Offline. Open Sidestep there to reconnect.");
   panel.jump.hidden = panel.send.hidden = !d.online;
@@ -639,7 +635,7 @@ function renderFiles() {
         ? el("button", { id: "reveal-" + t.id, className: "plain", onclick: () => run("reveal", { id: t.id }) }, "Show file", icon("out"))
         : badge({ active: t.incoming ? "Receiving" : "Sending", done: "Sent", failed: "Failed" }[t.status], t.status === "active"));
     item.dataset.id = t.id;
-    if (t.status !== "active") spring(item.lastChild, { scale: ".6" });
+    if (t.status !== "active") reveal([item.lastChild], 10);
     return item;
   }));
   list.forEach((t, i) => {

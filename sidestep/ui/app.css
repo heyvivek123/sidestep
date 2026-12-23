@@ -6,7 +6,8 @@
 
 :root {
   color-scheme: light;
-  --ease: cubic-bezier(.3, 1.5, .5, 1); /* one spring for the whole app */
+  --ease: cubic-bezier(.3, 1.5, .5, 1); /* for what is pressed, dragged or switched */
+  --glide: .5s cubic-bezier(.22, 1, .36, 1); /* for everything else that moves */
   --spring: .7s var(--ease);
   --ground: #eceef0;
   --card: #f7f8f9;
@@ -254,9 +255,9 @@ input[type="range"]::-moz-range-thumb {
 .line { display: flex; }
 .line .pill { flex: 1; min-width: 0; transition: background-color .25s, scale var(--spring); }
 .line .pill:active:is(button) { scale: .97; }
-.line .badge { transition: opacity .2s, scale var(--spring); }
+.line .badge { transition: opacity .2s; }
 .picked .pill { font-weight: 500; }
-.picked .badge { position: absolute; right: 15px; opacity: 0; scale: .6; }
+.picked .badge { position: absolute; right: 15px; opacity: 0; }
 .slot { flex: none; position: relative; width: 0; transition: width var(--spring); }
 .picked .slot { width: 60px; }
 .round {
@@ -288,7 +289,7 @@ button.pill:hover { background: var(--card); }
 .dock b { overflow-wrap: anywhere; }
 .dock button { width: 100%; border-radius: 18px; }
 
-.page { min-width: 0; padding: 24px; overflow: auto; display: flex; flex-direction: column; gap: 20px; }
+.page { min-width: 0; padding: 24px; overflow: hidden auto; display: flex; flex-direction: column; gap: 20px; }
 .page > section { display: grid; gap: 20px; align-content: start; }
 .page header { display: grid; gap: 6px; }
 .notice { display: flex; align-items: center; gap: 16px; padding: 14px 14px 14px 22px; box-shadow: inset 0 0 0 1px var(--danger); }
@@ -311,7 +312,7 @@ button.pill:hover { background: var(--card); }
   min-height: 0;
   padding: 22px 10px 0;
   touch-action: none;
-  transition: left var(--spring), top var(--spring), width var(--spring), height var(--spring), scale var(--spring), box-shadow .25s;
+  transition: left var(--glide), top var(--glide), width var(--glide), height var(--glide), scale var(--spring), box-shadow .25s;
 }
 button.screen { cursor: grab; }
 .screen.selected { box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--ink); }
@@ -413,9 +414,9 @@ progress::-moz-progress-bar { background: var(--lime); }
 
 /* Overlays */
 dialog { width: min(440px, calc(100% - 32px)); padding: 22px; border: 0; border-radius: 28px; background: var(--card); color: inherit; }
-dialog[open] { display: grid; gap: 16px; }
+dialog[open] { overflow: hidden auto; display: grid; gap: 16px; }
 dialog::backdrop { background: rgb(17 18 21 / .5); animation: appear .25s; }
-dialog.closing { opacity: 0; scale: .92; transition: opacity .15s, scale .16s ease-in; }
+dialog.closing { opacity: 0; filter: blur(6px); transition: opacity .15s, filter .15s; }
 dialog.closing::backdrop { opacity: 0; transition: opacity .15s; }
 @keyframes appear { from { opacity: 0; } }
 dialog ol { padding-left: 20px; display: grid; gap: 4px; }
@@ -432,7 +433,7 @@ dialog ol { padding-left: 20px; display: grid; gap: 4px; }
   .app { display: flex; flex-direction: column; height: auto; }
   .side { padding: 20px 16px 0; }
   .side .pills { flex: none; overflow: visible; }
-  .page { padding: 20px 16px; overflow: visible; }
+  .page { padding: 20px 16px; overflow: clip visible; }
   .choices, .panel, .fields { grid-template-columns: minmax(0, 1fr); }
   .choices button { height: 200px; }
   .desk { height: 260px; min-height: 0; }
