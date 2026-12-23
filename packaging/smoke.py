@@ -1,0 +1,83 @@
+"""Starts two copies of a built app, pairs them and sends a file between them.
+
+Usage: python packaging/smoke.py <path to the program>
+"""
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+program = sys.argv[1]
+root = Path(tempfile.mkdtemp())
+
+
+def start(name, *args):
+    home = root / name
+    home.mkdir()
+    (home / "config.json").write_text(json.dumps({"port": 25900, "name": name}))
+    env = {**os.environ, "SIDESTEP_HOME": str(home)}
+    return home, env, subprocess.Popen([program, *args], env=env)
+
+
+def address(home):
+    for _ in range(300):
+        try:
+            return (home / "address").read_text()
+        except OSError:
+            time.sleep(0.1)
+    raise SystemExit(f"{home.name} did not start")
+
+
+def call(url, path, body=None, **args):
+    data = body if body is not None else json.dumps(args).encode() if path != "state" else None
+    request = urllib.request.Request(url + path, data=data)
+    try:
+        return json.load(urllib.request.urlopen(request, timeout=30))
+    except urllib.error.HTTPError as e:
+        raise SystemExit(f"{path}: {e.read().decode()}")
+
+
+copies = [start("host"), start("guest", "--hidden")]
+try:
+    host, guest = (address(home) for home, _, _ in copies)
+    call(host, "do/set_role", role="host")
+    call(guest, "do/set_role", role="guest")
+    call(host, "do/start_pairing")
+    call(guest, "do/pair", address="127.0.0.1", code=call(host, "state")["code"])
+    for _ in range(100):
+        devices = call(host, "state")["devices"]
+        if devices and devices[0]["online"]:
+            break
+        time.sleep(0.1)
+    else:
+        raise SystemExit("the guest never connected")
+    call(host, f"send?to={devices[0]['id']}&name=smoke-test.txt", body=b"hello")
+    received = Path.home() / "Downloads" / "smoke-test.txt"
+    assert received.read_bytes() == b"hello"
+    received.unlink()
+    time.sleep(5)  # long enough for a window or tray problem to show up
+
+    # Opening the app again must hand over to the running copy.
+    home, env, process = copies[0]
+    subprocess.run([program], env=env, timeout=30, check=True)
+    assert process.poll() is None, "the running copy stopped"
+    print("host state:", call(host, "state"))
+    if os.environ.get("SCREENSHOT"):
+        subprocess.run(json.loads(os.environ["SCREENSHOT"]), check=False)
+    for home, env, process in copies:
+        subprocess.run([program, "--quit"], env=env, timeout=30, check=True)
+        assert process.wait(20) == 0, f"{home.name} exited with {process.returncode}"
+finally:
+    for home, _, process in copies:
+        log = home / "sidestep.log"
+        print(f"--- {home.name} log\n" + (log.read_text("utf-8") if log.exists() else "(none)"))
+        if process.poll() is None:
+            process.kill()
+logs = "".join(log.read_text("utf-8") for log in root.glob("*/sidestep.log"))
+assert "Traceback" not in logs and "No native window" not in logs, "the app window failed to open"
+print("Smoke test passed")

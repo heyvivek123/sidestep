@@ -1,0 +1,92 @@
+"""Checks the macOS and Windows backends on the real system."""
+
+import io
+import sys
+import time
+
+import pytest
+
+if sys.platform not in ("win32", "darwin"):
+    pytest.skip("only for macOS and Windows", allow_module_level=True)
+
+from sidestep import autostart, backends
+
+
+@pytest.fixture(scope="module")
+def backend():
+    return backends.load()
+
+
+def test_text_clipboard(backend):
+    before = backend.clipboard_token()
+    backend.set_clipboard("héllo\nworld ✓")
+    assert backend.get_clipboard() == "héllo\nworld ✓"
+    assert backend.clipboard_token() != before
+    assert not backend.clipboard_is_secret()
+
+
+def test_image_clipboard(backend):
+    from PIL import Image
+    out = io.BytesIO()
+    Image.new("RGB", (40, 30), (200, 30, 60)).save(out, "PNG")
+    backend.set_image(out.getvalue())
+    assert not backend.get_clipboard()
+    image = Image.open(io.BytesIO(backend.get_image())).convert("RGB")
+    assert image.size == (40, 30) and image.getpixel((5, 5)) == (200, 30, 60)
+
+
+def test_image_copied_by_another_program(backend):
+    from PIL import Image
+    picture = Image.new("RGB", (40, 30), (10, 200, 60))
+    if sys.platform == "win32":
+        from sidestep.backends.windows import CF_DIB
+        out = io.BytesIO()
+        picture.save(out, "DIB")
+        backend._set({CF_DIB: out.getvalue()})
+    else:
+        from AppKit import NSPasteboard, NSPasteboardTypeTIFF
+        from Foundation import NSData
+        out = io.BytesIO()
+        picture.save(out, "TIFF")
+        board = NSPasteboard.generalPasteboard()
+        board.clearContents()
+        raw = out.getvalue()
+        board.setData_forType_(NSData.dataWithBytes_length_(raw, len(raw)), NSPasteboardTypeTIFF)
+    image = Image.open(io.BytesIO(backend.get_image())).convert("RGB")
+    assert image.size == (40, 30)
+    assert all(abs(a - b) < 40 for a, b in zip(image.getpixel((5, 5)), (10, 200, 60)))
+
+
+def test_autostart():
+    assert not autostart.is_enabled()
+    autostart.set_enabled(True)
+    assert autostart.is_enabled()
+    autostart.set_enabled(False)
+    assert not autostart.is_enabled()
+
+
+def test_input(backend):
+    if backend.problem():
+        pytest.skip(backend.problem())
+    left, top, width, height = backend.screen()
+    assert width > 0 and height > 0
+    backend.move(left + 200, top + 150)
+    time.sleep(0.2)
+    assert [round(v) for v in backend.cursor()] == [left + 200, top + 150]
+
+    seen = []
+    assert backend.grab(lambda *event: seen.append(event))
+    try:
+        time.sleep(0.2)
+        for name in ("KeyA", "ShiftLeft"):
+            backend.key(name, True)
+            backend.key(name, False)
+        backend.button("left", True)
+        backend.button("left", False)
+        time.sleep(0.5)
+    finally:
+        backend.ungrab()
+    assert [e for e in seen if e[0] != "motion"] == [
+        ("key", "KeyA", True), ("key", "KeyA", False),
+        ("key", "ShiftLeft", True), ("key", "ShiftLeft", False),
+        ("button", "left", True), ("button", "left", False)]

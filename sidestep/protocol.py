@@ -1,0 +1,96 @@
+"""Length-prefixed JSON messages over TLS, plus LAN discovery packets."""
+
+import asyncio
+import json
+import struct
+
+VERSION = 2
+MAX_MESSAGE = 8 * 1024 * 1024
+MAX_HANDSHAKE = 16 * 1024
+MAX_CLIPBOARD = 1024 * 1024
+PING_EVERY = 2.0
+DEAD_AFTER = 6.0
+DISCOVERY_PORT = 24851
+MOTION_INTERVAL = 0.004
+CONGESTED = 64 * 1024
+
+
+class ProtocolError(Exception):
+    pass
+
+
+class Connection:
+    def __init__(self, reader, writer):
+        self.reader, self.writer = reader, writer
+        self._motion = None
+        self._timer = None
+        self.limit = MAX_HANDSHAKE
+
+    def send(self, kind, **fields):
+        """Queue a message. Pending mouse motion always goes out first."""
+        self._flush_motion()
+        self._write({"t": kind, **fields})
+
+    def send_motion(self, x, y):
+        """Queue a mouse position. Bursts collapse into the newest position."""
+        self._motion = (x, y)
+        if self._timer is None:
+            loop = asyncio.get_running_loop()
+            self._timer = loop.call_later(MOTION_INTERVAL, self._motion_due)
+
+    def _motion_due(self):
+        self._timer = None
+        if self._motion and self.writer.transport.get_write_buffer_size() > CONGESTED:
+            self._timer = asyncio.get_running_loop().call_later(0.05, self._motion_due)
+            return
+        self._flush_motion()
+
+    def _flush_motion(self):
+        if self._motion:
+            x, y = self._motion
+            self._motion = None
+            self._write({"t": "move", "x": x, "y": y})
+
+    def _write(self, message):
+        if not self.writer.is_closing():
+            raw = json.dumps(message, separators=(",", ":")).encode()
+            self.writer.write(struct.pack(">I", len(raw)) + raw)
+
+    async def receive(self, timeout=DEAD_AFTER):
+        async with asyncio.timeout(timeout):
+            size = struct.unpack(">I", await self.reader.readexactly(4))[0]
+            if size > self.limit:
+                raise ProtocolError("message too large")
+            raw = await self.reader.readexactly(size)
+        try:
+            message = json.loads(raw)
+        except ValueError as e:
+            raise ProtocolError("malformed message") from e
+        if not isinstance(message, dict) or not isinstance(message.get("t"), str):
+            raise ProtocolError("malformed message")
+        return message
+
+    async def expect(self, kind, timeout=10):
+        message = await self.receive(timeout)
+        if message["t"] == "error":
+            raise ProtocolError(str(message.get("message", "refused"))[:200])
+        if message["t"] != kind:
+            raise ProtocolError(f"expected {kind}, got {message['t']}")
+        return message
+
+    async def close(self):
+        if self._timer:
+            self._timer.cancel()
+            self._timer = None
+        self.writer.close()
+        try:
+            async with asyncio.timeout(1):
+                await self.writer.wait_closed()
+        except (OSError, TimeoutError):
+            pass
+
+
+async def keep_alive(connection):
+    while True:
+        await asyncio.sleep(PING_EVERY)
+        connection.send("ping")

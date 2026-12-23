@@ -1,1 +1,70 @@
-# sidestep
+# Sidestep
+
+One mouse and keyboard for all your computers. Move the cursor off the edge of one
+screen and it carries on to the next computer. Copied text follows you.
+
+## Install
+
+| System | How |
+| --- | --- |
+| macOS 11 or newer | Open the `.dmg` and drag Sidestep into Applications. |
+| Windows 10/11 | Run `Sidestep-Setup.exe`. No administrator rights needed. |
+| Linux (X11) | Run `run.sh` from this folder. Needs Python 3.11 or newer and `xclip`. |
+
+The apps are not signed with a paid developer certificate, so each system asks once:
+
+- **macOS:** open Sidestep, dismiss the warning, then choose **Open Anyway** under System Settings,
+  Privacy & Security. Next, switch on Sidestep under Privacy & Security, Accessibility, and reopen it.
+  macOS asks for Accessibility again after each update; remove the old entry and add the new one.
+- **Windows:** choose **More info**, **Run anyway**. Allow private networks when the firewall asks.
+
+Every computer needs the same version of Sidestep.
+
+## Use
+
+1. On the computer with the mouse and keyboard, choose **It has my mouse and keyboard**, then **Add computer**.
+2. On the other computer, choose **I want to control it from another computer** and enter the code.
+3. Drag the computers in the window to match your desk.
+
+Closing the window keeps Sidestep running in the menu bar (macOS) or notification area (Windows).
+Quit from there. Turn on **Start Sidestep when I log in** in the settings to never think about it again.
+
+**Send files** by dropping them on a computer's screen in the window, or with **Send files**.
+They arrive in Downloads. Copied text and images can be pasted on any connected computer.
+
+**Ctrl+Alt+Esc** always brings the mouse and keyboard back (Ctrl+Option+Esc on a Mac keyboard).
+
+## Limits in this version
+
+- Linux on Wayland is not supported; use an X11 session.
+- Copy and paste covers text up to 1 MB and images up to 64 MB. Send files from the window instead.
+- Folders have to be compressed before sending.
+- Each computer applies its own keyboard layout, so set the same one everywhere.
+- On Windows, windows running as administrator ignore input unless Sidestep also runs as administrator.
+  The login screen and permission prompts cannot be controlled.
+- Several monitors on one computer are treated as one large screen.
+
+## Security
+
+All traffic is encrypted with TLS 1.3. Pairing uses SPAKE2, so the 6-digit code cannot be
+read or guessed offline, and it stops working after five wrong tries. After pairing, each
+computer only accepts the exact computer it paired with. Sidestep uses TCP port 24850, and
+UDP port 24851 to find computers on the local network. There is no cloud service.
+
+Settings and pairing keys are stored in `%APPDATA%\Sidestep`,
+`~/Library/Application Support/Sidestep` or `~/.config/sidestep`.
+
+## Code
+
+| File | Purpose |
+| --- | --- |
+| `sidestep/engine.py` | Host and guest logic: edges, layout, pairing, clipboard |
+| `sidestep/backends/` | Input capture and injection for each system |
+| `sidestep/protocol.py`, `security.py` | Messages, encryption and identity |
+| `sidestep/transfers.py` | Files and clipboard images, on a connection of their own |
+| `sidestep/ui/` | The window, in plain HTML, CSS and JavaScript |
+| `packaging/` | Icon, app and installer recipes, and a test of the built app |
+
+Run the tests on Linux with `pip install -e .[test]` and `pytest`. They need `xvfb xdotool xclip xterm`.
+
+Every push to `main` builds and tests the apps on GitHub. Pushing a tag such as `v0.2.0` publishes them as a release.

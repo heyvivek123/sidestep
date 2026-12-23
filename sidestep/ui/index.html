@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sidestep</title>
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="bar">
+  <strong class="brand">Sidestep</strong>
+  <span id="summary" role="status"></span>
+  <button id="open-settings" class="quiet" hidden>Open settings</button>
+</header>
+
+<p id="problem" class="notice" role="alert" hidden></p>
+
+<section id="transfers" class="transfers" aria-label="File transfers" hidden><ul id="transfer-list" class="list"></ul></section>
+<input id="picker" type="file" multiple hidden>
+
+<main id="choose" class="choose" hidden>
+  <h1>Which computer is this?</h1>
+  <p class="lead">Install Sidestep on each computer. Start with the one your mouse and keyboard are plugged into.</p>
+  <div class="choices">
+    <button data-role="host">
+      <strong>It has my mouse and keyboard</strong>
+      <span>Move the cursor off the edge of this screen to control the others.</span>
+    </button>
+    <button data-role="guest">
+      <strong>I want to control it from another computer</strong>
+      <span>Connect it using a code shown on the computer with the mouse and keyboard.</span>
+    </button>
+  </div>
+</main>
+
+<main id="host" class="host" hidden>
+  <section class="desk-area" aria-labelledby="desk-title">
+    <div class="row">
+      <h1 id="desk-title">Your desk</h1>
+      <button id="lock" class="quiet" aria-pressed="false">Lock cursor here</button>
+      <button id="add" class="primary">Add computer</button>
+    </div>
+    <div id="desk" class="desk"></div>
+    <p id="desk-hint" class="hint"></p>
+  </section>
+  <aside id="panel" class="panel" aria-label="Selected computer"></aside>
+</main>
+
+<main id="guest" class="guest" hidden>
+  <section id="connected" hidden>
+    <h1>Connected computers</h1>
+    <ul id="hosts" class="list"></ul>
+  </section>
+  <section>
+    <h1 id="pair-title">Connect to your main computer</h1>
+    <p class="lead">On the computer with the mouse and keyboard, choose Add computer. Then enter what it shows.</p>
+    <div id="found" hidden>
+      <h2>Found on this network</h2>
+      <ul id="found-list" class="list"></ul>
+    </div>
+    <form id="pair" class="pair" novalidate>
+      <label>Address
+        <input id="address" autocomplete="off" spellcheck="false" placeholder="192.168.1.20">
+      </label>
+      <label>6-digit code
+        <input id="code" class="code" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="000 000">
+      </label>
+      <button class="primary">Connect</button>
+    </form>
+    <p id="pair-error" class="error" role="alert"></p>
+  </section>
+</main>
+
+<dialog id="pairing" aria-labelledby="pairing-title">
+  <h2 id="pairing-title">Add a computer</h2>
+  <ol>
+    <li>Open Sidestep on the other computer.</li>
+    <li>Choose <b>I want to control it from another computer</b>.</li>
+    <li>Pick this computer, or enter its address, then enter the code.</li>
+  </ol>
+  <dl>
+    <div><dt>Code</dt><dd id="pairing-code" class="big-code"></dd></div>
+    <div><dt>Address</dt><dd id="pairing-address"></dd></div>
+  </dl>
+  <p class="hint">The code works once and expires after 5 minutes.</p>
+  <button id="stop-pairing">Stop adding</button>
+</dialog>
+
+<dialog id="settings" aria-labelledby="settings-title">
+  <h2 id="settings-title">Settings</h2>
+  <label>Name of this computer <input id="name" maxlength="40"></label>
+  <label class="switch"><input type="checkbox" id="autostart"> Start Sidestep when I log in</label>
+  <label class="switch"><input type="checkbox" id="clipboard"> Share copied text and images between computers</label>
+  <label id="delay-row">Time at the edge before switching <output id="delay-value"></output>
+    <input type="range" id="delay" min="0" max="500" step="10">
+  </label>
+  <p id="delay-hint" class="hint">Raise this if the cursor switches when you do not want it to.</p>
+  <div class="row">
+    <button id="change-role" class="quiet">Change role</button>
+    <button id="quit" class="quiet">Quit Sidestep</button>
+    <button id="close-settings" class="primary">Close settings</button>
+  </div>
+</dialog>
+
+<dialog id="confirm" aria-labelledby="confirm-title">
+  <h2 id="confirm-title"></h2>
+  <p id="confirm-text"></p>
+  <div class="row">
+    <button id="confirm-no">Cancel</button>
+    <button id="confirm-yes" class="danger"></button>
+  </div>
+</dialog>
+
+<p id="toast" role="alert" hidden></p>
+<script src="app.js"></script>
+</body>
+</html>

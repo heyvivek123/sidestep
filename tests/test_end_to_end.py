@@ -1,0 +1,353 @@
+"""Two real Sidestep engines on two virtual X11 screens.
+
+xdotool plays the user's hand on the host's screen; the guest's screen is
+inspected directly. Needs Xvfb, xdotool, xclip and xterm.
+"""
+
+import io
+import os
+import shutil
+import subprocess
+import sys
+import threading
+import time
+
+import pytest
+
+from sidestep import protocol, transfers
+from sidestep.config import Config
+from sidestep.engine import Engine, UserError
+
+pytestmark = pytest.mark.skipif(
+    not sys.platform.startswith("linux") or not all(map(shutil.which, ("Xvfb", "xdotool", "xclip", "xterm"))),
+    reason="needs Xvfb, xdotool, xclip and xterm")
+
+HOST, GUEST = ":91", ":92"
+CLIPBOARD = threading.Lock()
+
+
+def wait(check, timeout=5):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        value = check()
+        if value:
+            return value
+        time.sleep(0.02)
+    raise AssertionError("timed out waiting for " + getattr(check, "__name__", "condition"))
+
+
+def tool(screen, *args):
+    return subprocess.run(["xdotool", *map(str, args)], env={**os.environ, "DISPLAY": screen},
+                          capture_output=True, text=True, check=True).stdout
+
+
+def cursor(screen):
+    out = dict(p.split("=") for p in tool(screen, "getmouselocation", "--shell").split())
+    return int(out["X"]), int(out["Y"])
+
+
+@pytest.fixture(scope="module")
+def screens():
+    servers = [
+        subprocess.Popen(["Xvfb", HOST, "-screen", "0", "1000x800x24"], stderr=subprocess.DEVNULL),
+        subprocess.Popen(["Xvfb", GUEST, "-screen", "0", "1600x1200x24"], stderr=subprocess.DEVNULL),
+    ]
+    time.sleep(1)
+    yield
+    for s in servers:
+        s.terminate()
+
+
+def make_engine(directory, screen, monkeypatch, **settings):
+    from sidestep.backends.x11 import X11Backend
+    monkeypatch.setenv("DISPLAY", screen)
+    config = Config(directory)
+    config.data.update(settings)
+    backend = X11Backend()
+
+    # Both computers share this process, so give each its own clipboard display.
+    def on_screen(function):
+        def wrapped(*args):
+            real = subprocess.run
+            env = {**os.environ, "DISPLAY": screen}
+            import sidestep.backends.x11 as module
+            module.subprocess = type("S", (), {
+                "run": staticmethod(lambda *a, **k: real(*a, env=env, **k)),
+                "TimeoutExpired": subprocess.TimeoutExpired,
+                "DEVNULL": subprocess.DEVNULL,
+            })
+            return function(*args)
+        return wrapped
+
+    for name in ("get_clipboard", "set_clipboard", "get_image", "set_image", "clipboard_is_secret"):
+        inner = on_screen(getattr(backend, name))
+
+        def locked(*args, _inner=inner):
+            with CLIPBOARD:
+                return _inner(*args)
+        setattr(backend, name, locked)
+    # The capture connection is opened later; pin it to the right screen.
+    grab = backend.grab
+
+    def grab_here(emit):
+        os.environ["DISPLAY"] = screen
+        return grab(emit)
+    backend.grab = grab_here
+    engine = Engine(config, backend)
+    engine.start()
+    return engine
+
+
+@pytest.fixture
+def pair(screens, tmp_path, monkeypatch):
+    monkeypatch.setattr(protocol, "DISCOVERY_PORT", 24951)
+    tool(HOST, "mousemove", 500, 400)
+    host = make_engine(tmp_path / "h", HOST, monkeypatch, role="host", port=24950, name="Host")
+    guest = make_engine(tmp_path / "g", GUEST, monkeypatch, role="guest", port=24950, name="Guest")
+    host.do("start_pairing", {})
+    guest.do("pair", {"address": "127.0.0.1", "code": host.do("state", {})["code"]})
+    wait(lambda: host.do("state", {})["devices"][0]["online"])
+    yield host, guest
+    guest.stop()
+    host.stop()
+
+
+def active(host):
+    return host.do("state", {})["active"]
+
+
+def cross(host):
+    tool(HOST, "mousemove", 999, 400)
+    wait(lambda: active(host))
+    wait(lambda: abs(cursor(GUEST)[1] - 600) < 5 and cursor(GUEST)[0] < 10)
+
+
+def push(dx, dy, steps=1):
+    for _ in range(steps):
+        tool(HOST, "mousemove_relative", "--", dx, dy)
+        time.sleep(0.01)
+
+
+def test_cross_move_and_return(pair):
+    host, _ = pair
+    cross(host)
+    push(50, -20, 10)
+    wait(lambda: abs(cursor(GUEST)[0] - 504) < 5 and abs(cursor(GUEST)[1] - 400) < 5)
+    push(-100, 0, 7)
+    wait(lambda: active(host) is None)
+    x, y = wait(lambda: cursor(HOST))
+    assert x > 980 and abs(y - 267) < 8  # 400/1200 of the way down, on an 800 pixel screen
+
+
+def test_typing_reaches_the_guest(pair, tmp_path):
+    host, _ = pair
+    out = tmp_path / "typed"
+    term = subprocess.Popen(["xterm", "-geometry", "80x20+0+400", "-e", f"head -n1 > {out}"],
+                            env={**os.environ, "DISPLAY": GUEST})
+    try:
+        time.sleep(1)
+        cross(host)
+        push(50, 0, 2)
+        tool(HOST, "type", "Hello, World 42!")
+        tool(HOST, "key", "Return")
+        wait(lambda: out.exists() and out.read_text().strip())
+        assert out.read_text().strip() == "Hello, World 42!"
+    finally:
+        term.kill()
+
+
+def test_clicks_and_scrolling_reach_the_guest(pair):
+    from Xlib import X, display
+    host, _ = pair
+    d = display.Display(GUEST)
+    window = d.screen().root.create_window(
+        0, 0, 1600, 1200, 0, X.CopyFromParent, event_mask=X.ButtonPressMask | X.ButtonReleaseMask)
+    window.map()
+    d.sync()
+    cross(host)
+    for button in (1, 2, 3, 4, 5, 8):
+        tool(HOST, "click", button)
+    time.sleep(0.3)
+    seen = [(e.type == X.ButtonPress, e.detail) for e in iter(
+        lambda: d.next_event() if d.pending_events() else None, None)]
+    d.close()
+    assert seen == [(down, b) for b in (1, 2, 3, 4, 5, 8) for down in (True, False)]
+
+
+def test_escape_hotkey_returns_and_releases_keys(pair):
+    host, guest = pair
+    cross(host)
+    tool(HOST, "keydown", "Control_L", "keydown", "Alt_L")
+    wait(lambda: guest.role.keys == {"ControlLeft", "AltLeft"})
+    tool(HOST, "key", "Escape")
+    wait(lambda: active(host) is None)
+    wait(lambda: not guest.role.keys)
+    tool(HOST, "keyup", "Control_L", "keyup", "Alt_L")
+
+
+def test_losing_the_guest_gives_input_back(pair):
+    host, guest = pair
+    cross(host)
+    guest.do("set_role", {"role": "host"})
+    wait(lambda: active(host) is None)
+    before = cursor(HOST)
+    push(-30, 0)
+    assert cursor(HOST)[0] < before[0]
+
+
+def test_reconnects_after_the_host_restarts(pair):
+    host, _ = pair
+    host.do("set_role", {"role": "host"})
+    wait(lambda: host.do("state", {})["devices"][0]["online"], 10)
+
+
+def test_no_crossing_while_dragging_or_locked(pair):
+    host, _ = pair
+    tool(HOST, "mousedown", 1)
+    tool(HOST, "mousemove", 999, 400)
+    time.sleep(0.4)
+    assert active(host) is None
+    tool(HOST, "mouseup", 1)
+    tool(HOST, "mousemove", 500, 400)
+    host.do("set_locked", {"locked": True})
+    tool(HOST, "mousemove", 999, 400)
+    time.sleep(0.4)
+    assert active(host) is None
+
+
+def test_options_apply(pair):
+    host, guest = pair
+    id_ = host.do("state", {})["devices"][0]["id"]
+    host.do("set_device", {"id": id_, "key": "speed", "value": 2})
+    host.do("set_device", {"id": id_, "key": "swap_ctrl_meta", "value": True})
+    host.do("move_device", {"id": id_, "x": 0, "y": -1})
+    tool(HOST, "mousemove", 500, 0)
+    wait(lambda: active(host))
+    wait(lambda: cursor(GUEST)[1] > 1190)
+    start = cursor(GUEST)
+    push(50, 0)
+    wait(lambda: abs(cursor(GUEST)[0] - start[0] - 100) < 3)
+    tool(HOST, "keydown", "Control_L")
+    wait(lambda: guest.role.keys == {"MetaLeft"})
+    tool(HOST, "keyup", "Control_L")
+
+
+def test_clipboard_goes_both_ways(pair):
+    def copy(screen, text):
+        subprocess.run(["xclip", "-selection", "clipboard"], input=text.encode(),
+                       env={**os.environ, "DISPLAY": screen}, stdout=subprocess.DEVNULL)
+
+    def paste(screen):
+        return subprocess.run(["xclip", "-selection", "clipboard", "-o"], capture_output=True,
+                              env={**os.environ, "DISPLAY": screen}).stdout.decode()
+
+    time.sleep(1)
+    copy(HOST, "from host: héllo ✓")
+    wait(lambda: paste(GUEST) == "from host: héllo ✓")
+    copy(GUEST, "from guest\nline 2")
+    wait(lambda: paste(HOST) == "from guest\nline 2")
+
+
+def test_wrong_code_is_refused_and_attempts_run_out(pair):
+    host, guest = pair
+    host.do("start_pairing", {})
+    code = host.do("state", {})["code"]
+    wrong = f"{(int(code) + 1) % 10**6:06d}"
+    for _ in range(5):
+        with pytest.raises(UserError, match="not right"):
+            guest.do("pair", {"address": "127.0.0.1", "code": wrong})
+    with pytest.raises(UserError):  # even the right code is dead now
+        guest.do("pair", {"address": "127.0.0.1", "code": code})
+
+
+def test_forgotten_guest_cannot_come_back(pair):
+    host, guest = pair
+    id_ = host.do("state", {})["devices"][0]["id"]
+    host.do("forget_device", {"id": id_})
+    wait(lambda: "removed" in (guest.do("state", {})["hosts"][0]["status"] or ""), 10)
+    assert not host.do("state", {})["devices"]
+
+
+def test_guest_refuses_an_impostor(pair):
+    host, guest = pair
+    id_ = next(iter(guest.config["hosts"]))
+    guest.config["hosts"][id_]["fingerprint"] = "0" * 64
+    host.do("set_role", {"role": "host"})
+    wait(lambda: "Another computer" in (guest.do("state", {})["hosts"][0]["status"] or ""), 10)
+    assert not host.do("state", {})["devices"][0]["online"]
+
+
+@pytest.fixture
+def downloads(tmp_path, monkeypatch):
+    folder = tmp_path / "downloads"
+    folder.mkdir()
+    monkeypatch.setattr(transfers, "downloads_folder", lambda: folder)
+    return folder
+
+
+def peer(engine, group):
+    return engine.do("state", {})[group][0]["id"]
+
+
+def test_files_go_both_ways(pair, downloads):
+    host, guest = pair
+    big = os.urandom(20_000_000)
+    host.send_file(peer(host, "devices"), "photo.bin", len(big), io.BytesIO(big).read)
+    assert (downloads / "photo.bin").read_bytes() == big
+    guest.send_file(peer(guest, "hosts"), "photo.bin", 5, io.BytesIO(b"small").read)
+    assert (downloads / "photo (2).bin").read_bytes() == b"small"
+    guest.send_file(peer(guest, "hosts"), "empty.txt", 0, io.BytesIO(b"").read)
+    assert (downloads / "empty.txt").read_bytes() == b""
+    assert len(list(downloads.iterdir())) == 3  # no leftovers
+    assert {t["status"] for e in pair for t in e.do("state", {})["transfers"]} == {"done"}
+
+
+def test_mouse_stays_responsive_during_a_transfer(pair, downloads):
+    host, _ = pair
+    size = 400_000_000
+    sender = threading.Thread(target=lambda: host.send_file(
+        peer(host, "devices"), "huge", size, lambda n: bytes(n)))
+    sender.start()
+    wait(lambda: any(t["status"] == "active" and t["moved"] for t in host.do("state", {})["transfers"]))
+    cross(host)
+    push(50, 0, 4)
+    wait(lambda: abs(cursor(GUEST)[0] - 204) < 5, 1)
+    assert sender.is_alive()
+    sender.join(60)
+    assert (downloads / "huge").stat().st_size == size
+
+
+def test_interrupted_file_leaves_nothing_behind(pair, downloads):
+    host, _ = pair
+    with pytest.raises(UserError):
+        host.send_file(peer(host, "devices"), "cut.bin", 1_000_000, io.BytesIO(b"x" * 1000).read)
+    wait(lambda: not list(downloads.iterdir()))
+
+
+@pytest.mark.parametrize("given, saved", [
+    ("../../.bashrc", "bashrc"), ("C:\\Windows\\evil.dll", "evil.dll"), ("a:b?.txt", "a_b_.txt"),
+    ("CON.txt", "_CON.txt"), ("..", "file"), ("", "file"), ("x" * 400 + ".pdf", "x" * 180 + ".pdf"),
+])
+def test_file_names_are_made_safe(given, saved):
+    assert transfers.safe_name(given) == saved
+
+
+def test_images_go_both_ways(pair):
+    def copy(screen, png):
+        subprocess.run(["xclip", "-selection", "clipboard", "-t", "image/png"], input=png,
+                       env={**os.environ, "DISPLAY": screen}, stdout=subprocess.DEVNULL)
+
+    def paste(screen):
+        time.sleep(0.5)  # xclip can stall when two programs read an image at once
+        try:
+            return subprocess.run(["xclip", "-selection", "clipboard", "-o", "-t", "image/png"],
+                                  capture_output=True, env={**os.environ, "DISPLAY": screen}, timeout=2).stdout
+        except subprocess.TimeoutExpired:
+            return b""
+
+    time.sleep(1)
+    first, second = (b"\x89PNG" + os.urandom(n) for n in (3_000_000, 2_000))
+    copy(HOST, first)
+    wait(lambda: paste(GUEST) == first)
+    copy(GUEST, second)
+    wait(lambda: paste(HOST) == second)

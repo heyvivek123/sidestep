@@ -1,0 +1,107 @@
+name: Build apps
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb xdotool xclip xterm
+      - run: pip install -q -e .[test]
+      - run: pytest -q
+
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-15, name: Sidestep-Mac-Apple-silicon }
+          - { runner: macos-15-intel, name: Sidestep-Mac-Intel }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install -q -e .[test] pyinstaller pillow
+      - run: pytest -q -rs
+      - run: pyinstaller --noconfirm packaging/sidestep.spec
+      - run: codesign --verify --deep --strict dist/Sidestep.app
+      - name: Try the built app
+        env:
+          SCREENSHOT: '["screencapture", "-x", "dist/screenshot.png"]'
+        run: python packaging/smoke.py dist/Sidestep.app/Contents/MacOS/Sidestep
+      - name: Make the disk image
+        run: |
+          mkdir dist/image
+          cp -R dist/Sidestep.app dist/image/
+          ln -s /Applications dist/image/Applications
+          hdiutil create -volname Sidestep -srcfolder dist/image -format UDZO -ov dist/${{ matrix.name }}.dmg
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            dist/*.dmg
+            dist/screenshot.png
+
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install -q -e .[test] pyinstaller pillow
+      - run: pytest -q -rs
+      - run: pyinstaller --noconfirm packaging/sidestep.spec
+      - name: Make the installer
+        shell: bash
+        run: |
+          command -v makensis || export PATH="$PATH:/c/Program Files (x86)/NSIS"
+          command -v makensis || choco install nsis -y --no-progress
+          version=$(python -c "import sidestep; print(sidestep.__version__)")
+          makensis -V2 -DVERSION="$version" packaging/windows.nsi
+      - name: Install it and try the installed app
+        shell: pwsh
+        env:
+          SCREENSHOT: '["powershell", "-File", "packaging/screenshot.ps1"]'
+        run: |
+          Start-Process dist/Sidestep-Setup.exe -ArgumentList '/S' -Wait
+          python packaging/smoke.py "$env:LOCALAPPDATA\Programs\Sidestep\Sidestep.exe"
+          if ($LASTEXITCODE) { exit 1 }
+          Start-Process "$env:LOCALAPPDATA\Programs\Sidestep\Uninstall.exe" -ArgumentList '/S' -Wait
+          Start-Sleep 5
+          if (Test-Path "$env:LOCALAPPDATA\Programs\Sidestep\Sidestep.exe") { throw "Uninstalling left files behind" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Sidestep-Windows
+          path: |
+            dist/Sidestep-Setup.exe
+            dist/screenshot.png
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, mac, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { merge-multiple: true }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" *.dmg *.exe --title "Sidestep ${GITHUB_REF_NAME#v}" --generate-notes
