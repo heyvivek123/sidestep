@@ -18,12 +18,15 @@ IENUMERATOR = _guid("A95664D2-9614-4F35-A746-DE8DB63617E6")
 IVOLUME = _guid("5CDF2C82-841E-4546-9722-0CF74078229A")
 
 
-def _call(this, index, *arguments):
-    """Call a COM method by its place in the interface. Raises OSError when it fails."""
+def _method(this, index, *kinds):
+    """A COM method, by its place in the interface. It raises OSError when it fails."""
     table = ctypes.cast(this, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
+    return ctypes.WINFUNCTYPE(ctypes.HRESULT, ctypes.c_void_p, *kinds)(table[index])
+
+
+def _call(this, index, *arguments):
     kinds = [type(a) if isinstance(a, ctypes._SimpleCData) else ctypes.c_void_p for a in arguments]
-    method = ctypes.WINFUNCTYPE(ctypes.HRESULT, ctypes.c_void_p, *kinds)(table[index])
-    return method(this, *arguments)
+    return _method(this, index, *kinds)(this, *arguments)
 
 
 def _release(this):

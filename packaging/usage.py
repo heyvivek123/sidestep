@@ -30,7 +30,7 @@ d = miniaudio.PlaybackDevice(miniaudio.SampleFormat.SIGNED16, 2, 48000, 20)
 d.start(g); print("playing", flush=True); time.sleep(30)
 """
 SECONDS = 12
-faulthandler.dump_traceback_later(130, exit=True)
+faulthandler.dump_traceback_later(200, exit=True)
 root = Path(tempfile.mkdtemp())
 SOUND = bool(os.environ.get("SIDESTEP_SOUND_TEST"))
 

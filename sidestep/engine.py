@@ -339,6 +339,7 @@ class Host:
         self.notice = None  # why the cursor last had to come back
         self._recaptures = []  # when capturing had to be started again
         self._cursor = self._cursor_was = None
+        self._measured = 0.0  # when the screen was last measured
         self._room = self._moved = 0  # pixels to the nearest edge; when the cursor last moved
         self._crossing = None  # (direction, timer) while pushing against an edge
         self._tasks = []
@@ -679,7 +680,10 @@ class Host:
             await asyncio.sleep(pause)
 
     def _local_edge(self):
-        left, top, width, height = self.backend.screen()
+        now = time.monotonic()
+        if now - self._measured > 0.5:  # asking every time is slow
+            self._screen, self._measured = self.backend.screen(), now
+        left, top, width, height = self._screen
         cursor = self._cursor = self.backend.cursor()
         # Neither is known while the computer is locked, asleep or changing displays.
         if not cursor or width <= 0 or height <= 0:
