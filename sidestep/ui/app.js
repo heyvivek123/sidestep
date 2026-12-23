@@ -2,8 +2,10 @@
 
 const $ = (id) => document.getElementById(id);
 const OS = { windows: "Windows", macos: "macOS", linux: "Linux" };
+const WALLPAPERS = ["sunset", "teal", "pink", "amber"]; // green is always this computer
 let state = null;
 let shown = "";
+let page = "desk";
 let selected = null;
 let dragging = false;
 let toastTimer;
@@ -13,6 +15,49 @@ function el(tag, props = {}, ...children) {
   node.append(...children.filter((c) => c != null));
   return node;
 }
+
+function svg(tag, attributes) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+  return node;
+}
+
+function icon(name) {
+  const node = svg("svg", { "aria-hidden": "true" });
+  node.append(svg("use", { href: "#i-" + name }));
+  return node;
+}
+
+const badge = (text, on) => el("span", { className: "badge" + (on ? " on" : ""), textContent: text });
+
+/* Numbers drawn in dots, five across and seven down */
+
+const GLYPHS = {
+  0: "01110 10001 10001 10001 10001 10001 01110", 1: "00100 01100 00100 00100 00100 00100 01110",
+  2: "01110 10001 00001 00110 01000 10000 11111", 3: "01110 10001 00001 00110 00001 10001 01110",
+  4: "10001 10001 10001 01111 00001 00001 00001", 5: "11111 10000 11110 00001 00001 10001 01110",
+  6: "01110 10000 10000 11110 10001 10001 01110", 7: "11111 00001 00001 00010 00100 00100 00100",
+  8: "01110 10001 10001 01110 10001 10001 01110", 9: "01110 10001 10001 01111 00001 00001 01110",
+  "%": "11001 11001 00010 00100 01000 10011 10011",
+};
+
+function drawDots(node, text, label = text) {
+  if (node.dataset.text === text) return;
+  node.dataset.text = text;
+  node.setAttribute("role", "img");
+  node.setAttribute("aria-label", label);
+  node.replaceChildren(...[...text].map((character) => {
+    const rows = (GLYPHS[character] || "").split(" ");
+    const glyph = svg("svg", { viewBox: rows.length > 1 ? "0 0 50 70" : "0 0 14 70" });
+    rows.forEach((row, y) => [...row].forEach((dot, x) => {
+      if (dot === "1") glyph.append(svg("circle", { cx: x * 10 + 5, cy: y * 10 + 5, r: 4.1 }));
+    }));
+    return glyph;
+  }));
+  return node;
+}
+
+/* Talking to the app */
 
 async function request(path, options) {
   let response;
@@ -66,37 +111,327 @@ async function refresh() {
   render();
 }
 
+/* Drawing */
+
+const peers = () => (state.role === "host" ? state.devices : state.hosts) || [];
+const wallpaper = (id) => WALLPAPERS[Math.max(0, peers().findIndex((p) => p.id === id)) % WALLPAPERS.length];
+
 function render() {
-  // Lists are rebuilt on change, so put keyboard focus back where it was.
+  // Parts are rebuilt on change, so put keyboard focus back where it was.
   const focus = document.activeElement?.id;
-  const problem = state.error || state.problem;
-  $("problem-text").textContent = problem || "";
-  $("fix-problem").hidden = Boolean(state.error) || !state.fixable;
-  $("problem").hidden = !problem;
+  const dark = state.appearance === "system"
+    ? matchMedia("(prefers-color-scheme: dark)").matches : state.appearance === "dark";
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+
   $("choose").hidden = Boolean(state.role);
-  $("host").hidden = state.role !== "host";
-  $("guest").hidden = state.role !== "guest";
-  $("open-settings").hidden = !state.role;
-  $("summary").textContent = summary();
-  renderTransfers();
-  if (state.role === "host") renderHost();
-  if (state.role === "guest") renderGuest();
+  $("app").hidden = !state.role;
+  if (state.role) {
+    const problem = state.error || state.problem;
+    $("problem").hidden = !problem;
+    $("problem-text").textContent = problem || "";
+    $("fix-problem").hidden = Boolean(state.error) || !state.fixable;
+    for (const button of document.querySelectorAll("[data-page]")) {
+      if (button.dataset.page === page) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
+    }
+    $("page-desk").hidden = page !== "desk" || state.role !== "host";
+    $("page-link").hidden = page !== "desk" || state.role !== "guest";
+    $("page-files").hidden = page !== "files";
+    $("page-settings").hidden = page !== "settings";
+    renderSide();
+    if (state.role === "host") renderHost();
+    else renderGuest();
+    renderFiles();
+    renderSettings();
+  }
   if (focus && document.activeElement?.id !== focus) $(focus)?.focus();
 }
 
-function summary() {
-  if (state.role === "host") {
-    const active = state.devices.find((d) => d.id === state.active);
-    if (active) return `Controlling ${active.name}. Press Ctrl+Alt+Esc to come back.`;
-    const online = state.devices.filter((d) => d.online).length;
-    return online ? `${online} connected` : "No other computers connected";
-  }
-  if (state.role === "guest") {
-    if (state.controlled) return "Being controlled now";
-    return state.hosts.some((h) => h.online) ? "Connected and ready" : "Not connected";
-  }
-  return "";
+function show(name) {
+  page = name;
+  render();
 }
+
+function renderSide() {
+  const host = state.role === "host";
+  const active = host && state.devices.find((d) => d.id === state.active);
+  const pills = [el("div", { className: "pill row" },
+    icon("screen"), el("span", { className: "name", textContent: state.name }), badge("Here"))];
+  for (const p of peers()) {
+    const status = p.id === state.active ? "In control" : p.online ? "Online" : "Offline";
+    const pill = el("button", {
+      id: "pill-" + p.id, className: "pill", title: p.name,
+      onclick: () => { selected = p.id; show("desk"); },
+    }, icon("screen"), el("span", { className: "name", textContent: p.name }), badge(status, p.id === state.active));
+    if (host) pill.setAttribute("aria-pressed", page === "desk" && p.id === selected);
+    if (p.online) acceptFiles(pill, p.id);
+    pills.push(pill);
+  }
+  if (host) {
+    pills.push(el("button", { id: "add", className: "pill", onclick: () => run("start_pairing") },
+      icon("plus"), el("span", { className: "name", textContent: "Add computer" })));
+  }
+  $("computers").replaceChildren(...pills);
+
+  const online = peers().filter((p) => p.online).length;
+  const live = $("live"), action = $("dock-action");
+  action.hidden = !host || (!online && !state.locked);
+  if (host) {
+    live.textContent = active ? "Live" : state.locked ? "Locked" : online ? "Ready" : "Waiting";
+    $("summary").textContent = active ? `Controlling ${active.name}` : state.locked ? "The cursor stays here" : "The cursor is here";
+    $("summary-more").textContent = active ? "Press Ctrl+Alt+Esc to come back."
+      : online ? `${online} ${online === 1 ? "computer" : "computers"} connected` : "No other computers connected";
+    action.textContent = active ? "Bring cursor back" : state.locked ? "Unlock cursor" : "Lock cursor here";
+    action.onclick = () => (active ? run("switch", { id: null }) : run("set_locked", { locked: !state.locked }));
+  } else {
+    live.textContent = state.controlled ? "Live" : online ? "Ready" : "Waiting";
+    $("summary").textContent = state.controlled ? "Being controlled now" : online ? "Connected" : "Not connected";
+    $("summary-more").textContent = state.controlled ? "Your main computer's cursor is here."
+      : online ? "Move the cursor here from your main computer." : "Connect to your main computer to begin.";
+  }
+  live.classList.toggle("on", Boolean(active || state.controlled));
+}
+
+/* Host: the desk */
+
+const GAP = 12;
+
+/** Tile size and origin that fit every computer, with room around them for drop targets. */
+function layout() {
+  const xs = [0, ...state.devices.map((d) => d.x)], ys = [0, ...state.devices.map((d) => d.y)];
+  const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const { clientWidth, clientHeight } = $("desk");
+  const w = Math.min(230, clientWidth / (right - left + 1.6), (clientHeight / (bottom - top + 2)) * 1.55);
+  const h = w / 1.55;
+  return {
+    w: w - GAP, h: h - GAP, small: w < 135,
+    at: (x, y) => [
+      clientWidth / 2 + (x - (left + right) / 2) * w - (w - GAP) / 2,
+      clientHeight / 2 + (y - (top + bottom) / 2) * h - (h - GAP) / 2,
+    ],
+    left: Math.max(-3, left - 1), right: Math.min(3, right + 1),
+    top: Math.max(-3, top - 1), bottom: Math.min(3, bottom + 1),
+  };
+}
+
+function place(node, x, y, box) {
+  const [left, top] = box.at(x, y);
+  Object.assign(node.style, { left: left + "px", top: top + "px", width: box.w + "px", height: box.h + "px" });
+}
+
+function where(d) {
+  const parts = [];
+  if (d.y) parts.push(d.y < 0 ? "above" : "below");
+  if (d.x) parts.push(d.x < 0 ? "left" : "right");
+  return parts.join(" and ");
+}
+
+const tiles = new Map(); // kept between draws so that moves animate
+
+function renderHost() {
+  const { devices } = state;
+  if (!devices.some((d) => d.id === selected)) selected = devices[0]?.id ?? null;
+  $("desk-hint").textContent = devices.length
+    ? "Drag each screen to where it sits on your desk. With the keyboard, select one and press the arrow keys."
+    : "Add your first computer and its screen will appear next to this one.";
+  renderPanel(devices.find((d) => d.id === selected));
+  if (!$("page-desk").hidden) drawDesk();
+
+  if (state.code) {
+    drawDots($("pairing-code"), state.code.slice(0, 3) + " " + state.code.slice(3), "Code " + [...state.code].join(" "));
+    $("pairing-address").textContent = state.address
+      ? "Address " + state.address : "Connect this computer to your network first";
+    if (!$("pairing").open) $("pairing").showModal();
+  } else if ($("pairing").open) {
+    $("pairing").close();
+  }
+}
+
+function drawDesk() {
+  const desk = $("desk"), box = layout();
+  desk.classList.toggle("small", box.small);
+  for (const spot of desk.querySelectorAll(".spot")) spot.remove();
+  for (let y = box.top; y <= box.bottom; y++) {
+    for (let x = box.left; x <= box.right; x++) {
+      if (!x && !y) continue;
+      const spot = el("div", { className: "spot" });
+      spot.dataset.x = x;
+      spot.dataset.y = y;
+      place(spot, x, y, box);
+      desk.prepend(spot);
+    }
+  }
+  const here = { id: "here", name: state.name, x: 0, y: 0 };
+  const wanted = [here, ...state.devices];
+  for (const [id, tile] of tiles) {
+    if (!wanted.some((d) => d.id === id)) { tile.remove(); tiles.delete(id); }
+  }
+  for (const d of wanted) {
+    let tile = tiles.get(d.id);
+    if (!tile) {
+      tile = el(d === here ? "div" : "button", { id: "tile-" + d.id });
+      tiles.set(d.id, tile);
+      desk.append(tile);
+    }
+    const active = d === here ? !state.active : d.id === state.active;
+    const status = d === here ? "This computer" : active ? "In control" : d.online ? "Connected" : "Offline";
+    const lit = d === here || d.online;
+    tile.className = ["screen aura", d === here ? "green" : wallpaper(d.id),
+      !lit && "offline", d.id === selected && "selected"].filter(Boolean).join(" ");
+    tile.replaceChildren(
+      ...(active && lit ? [el("span", { className: "beacon" })] : []),
+      el("span", { className: "inset" }, el("b", { textContent: d.name }), el("span", { textContent: status })));
+    place(tile, d.x, d.y, box);
+    if (d !== here) wireTile(tile, d, status);
+  }
+}
+
+function wireTile(tile, d, status) {
+  tile.title = d.name;
+  tile.setAttribute("aria-label", `${d.name}, ${status}, ${where(d)}`);
+  tile.setAttribute("aria-pressed", d.id === selected);
+  tile.onclick = () => { selected = d.id; render(); };
+  tile.onkeydown = (e) => {
+    const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    let [x, y] = [d.x + step[0], d.y + step[1]];
+    if (!x && !y) [x, y] = step; // hop over this computer
+    if (Math.max(Math.abs(x), Math.abs(y)) <= 3) run("move_device", { id: d.id, x, y });
+  };
+  tile.onpointerdown = (e) => startDrag(e, d, tile);
+  acceptFiles(tile, d.online ? d.id : null);
+}
+
+function startDrag(start, d, tile) {
+  if (start.button) return;
+  tile.setPointerCapture(start.pointerId);
+  let target = null;
+  tile.onpointermove = (e) => {
+    const [dx, dy] = [e.clientX - start.clientX, e.clientY - start.clientY];
+    if (!dragging && Math.hypot(dx, dy) < 5) return;
+    dragging = true;
+    selected = d.id;
+    $("desk").classList.add("dragging");
+    tile.classList.add("lifted");
+    tile.style.translate = `${dx}px ${dy}px`;
+    // The nearest place to the middle of the screen being dragged.
+    const r = tile.getBoundingClientRect();
+    const distance = (spot) => {
+      const s = spot.getBoundingClientRect();
+      return Math.hypot(s.x - r.x, s.y - r.y);
+    };
+    const near = [...$("desk").querySelectorAll(".spot")].reduce((a, b) => (distance(a) <= distance(b) ? a : b));
+    target?.classList.remove("target");
+    target = distance(near) < r.width * 0.7 ? near : null;
+    target?.classList.add("target");
+  };
+  tile.onpointerup = tile.onpointercancel = async (e) => {
+    tile.onpointermove = tile.onpointerup = tile.onpointercancel = null;
+    if (!dragging) return;
+    dragging = false;
+    shown = "";
+    $("desk").classList.remove("dragging");
+    const spot = e.type === "pointerup" && target?.dataset;
+    if (spot) {
+      await run("move_device", { id: d.id, x: Number(spot.x), y: Number(spot.y) });
+    } else {
+      render();
+    }
+    tile.style.translate = "";
+  };
+}
+
+function fill(range) {
+  range.style.setProperty("--fill", ((range.value - range.min) / (range.max - range.min)) * 100 + "%");
+}
+
+function renderPanel(d) {
+  $("panel").hidden = !d;
+  $("page-desk").classList.toggle("alone", !d);
+  if (!d) return;
+  const set = (key, value) => run("set_device", { id: d.id, key, value });
+  const toggle = (key, label) => el("label", {}, label,
+    el("input", { type: "checkbox", className: "switch", id: key, checked: d[key], onchange: (e) => set(key, e.target.checked) }));
+  const active = d.id === state.active;
+  const number = el("span", { className: "dots" });
+  const percent = (value) => drawDots(number, Math.round(value * 100) + "%");
+  percent(d.speed);
+  const speed = el("input", {
+    type: "range", id: "speed", min: 0.25, max: 3, step: 0.05, value: d.speed,
+    oninput: (e) => { percent(e.target.value); fill(e.target); },
+    onchange: (e) => set("speed", Number(e.target.value)),
+  });
+  fill(speed);
+
+  $("panel").replaceChildren(...[
+    el("div", { className: `hero aura ${wallpaper(d.id)}` },
+      badge(active ? "In control" : d.online ? "Connected" : "Offline", active),
+      el("div", { className: "inset" }, el("b", { textContent: d.name }),
+        el("span", { textContent: d.online ? OS[d.os] || "Unknown system" : "Open Sidestep there to reconnect" }))),
+    d.online && el("button", {
+      id: "switch", className: "dark", onclick: () => run("switch", { id: active ? null : d.id }),
+    }, active ? "Return to this computer" : "Switch to it now", icon("right")),
+    d.online && el("button", { id: "send", className: "white", onclick: () => chooseFiles(d.id) }, icon("file"), "Send files"),
+    el("div", { className: "card slider-card" },
+      el("div", { className: "row" }, el("label", { htmlFor: "speed", textContent: "Cursor speed" }), number), speed),
+    el("div", { className: "card rows" },
+      toggle("swap_ctrl_meta", "Swap Ctrl with Cmd or Windows key"),
+      toggle("invert_scroll", "Reverse scroll direction")),
+    el("button", {
+      id: "forget", className: "plain danger", textContent: "Remove computer",
+      onclick: () => confirmAction(`Remove ${d.name}?`,
+        "It will disconnect now. To use it again, you will need a new code.",
+        `Remove ${d.name}`, () => run("forget_device", { id: d.id })),
+    }),
+  ].filter(Boolean));
+}
+
+/* Guest: connecting to the main computer */
+
+function renderGuest() {
+  $("hosts").replaceChildren(...state.hosts.map((h) => {
+    const tile = el("div", { className: `tile aura ${h.online ? wallpaper(h.id) : "offline"}` },
+      el("div", { className: "inset" },
+        el("div", {}, el("b", { textContent: h.name }),
+          el("span", { textContent: h.online ? "Connected" : h.status || "Connecting" })),
+        el("div", { className: "actions" },
+          h.online ? el("button", { id: "send-" + h.id, className: "dark", textContent: "Send files", onclick: () => chooseFiles(h.id) }) : null,
+          el("button", {
+            id: "forget-" + h.id, className: "plain", textContent: "Forget computer",
+            onclick: () => confirmAction(`Forget ${h.name}?`,
+              "It will no longer be able to control this computer.",
+              `Forget ${h.name}`, () => run("forget_host", { id: h.id })),
+          }))));
+    acceptFiles(tile, h.online ? h.id : null);
+    return tile;
+  }));
+  $("pair-title").textContent = state.hosts.length ? "Connect to another computer" : "Connect to your main computer";
+  $("found").hidden = !state.found.length;
+  $("found-list").replaceChildren(...state.found.map((f) =>
+    el("button", {
+      type: "button", id: "use-" + f.id, className: "pill",
+      onclick: () => { $("address").value = f.address; $("code").focus(); },
+    }, icon("screen"), el("span", { className: "name", textContent: f.name }), el("span", { className: "soft", textContent: f.address }))));
+}
+
+$("pair").onsubmit = async (e) => {
+  e.preventDefault();
+  const button = e.submitter || e.target.querySelector(".dark");
+  $("pair-error").textContent = "";
+  button.disabled = true;
+  button.textContent = "Connecting";
+  try {
+    await send("pair", { address: $("address").value, code: $("code").value });
+    e.target.reset();
+  } catch (error) {
+    $("pair-error").textContent = error.message;
+  }
+  button.disabled = false;
+  button.textContent = "Connect";
+  refresh();
+};
+$("pair").oninput = () => ($("pair-error").textContent = "");
 
 /* Files */
 
@@ -109,20 +444,25 @@ function chooseFiles(id) {
 }
 
 async function sendFiles(id, files) {
+  if (files.length) show("files");
   for (const file of files) {
     const query = new URLSearchParams({ to: id, name: file.name });
     try {
       await request("send?" + query, { method: "POST", body: file });
     } catch (e) {
-      // A send that fails midway also shows in the transfer list with its reason.
+      // A send that fails midway also shows in the list with its reason.
       if (!state.transfers.some((t) => t.name === file.name && t.status === "failed")) toast(e.message);
     }
   }
   refresh();
 }
 
-/** Let files be dropped on node to send them to computer id. */
+/** Let files be dropped on node to send them to computer id, or to nobody. */
 function acceptFiles(node, id) {
+  if (!id) {
+    node.ondragover = node.ondragleave = node.ondrop = null;
+    return;
+  }
   node.ondragover = (e) => { e.preventDefault(); node.classList.add("drop"); };
   node.ondragleave = () => node.classList.remove("drop");
   node.ondrop = (e) => {
@@ -145,272 +485,92 @@ function fileSize(bytes) {
   return `${n && bytes < 10 ? bytes.toFixed(1) : Math.round(bytes)} ${units[n]}`;
 }
 
-function renderTransfers() {
-  const list = state.role ? state.transfers : [];
-  $("transfers").hidden = !list.length;
-  $("transfer-list").replaceChildren(...list.map((t) => {
-    const verb = { active: t.incoming ? "Receiving from" : "Sending to", done: t.incoming ? "Received from" : "Sent to",
-      failed: t.incoming ? "Not received from" : "Not sent to" }[t.status];
+function renderFiles() {
+  const online = peers().filter((p) => p.online);
+  $("drops").replaceChildren(...online.map((p) => {
+    const tile = el("div", { className: `tile aura ${wallpaper(p.id)}` },
+      el("div", { className: "inset" },
+        el("div", {}, el("b", { textContent: p.name }), el("span", { textContent: "Drop files here" })),
+        el("div", { className: "actions" },
+          el("button", { id: "choose-" + p.id, className: "dark", textContent: "Choose files", onclick: () => chooseFiles(p.id) }))));
+    acceptFiles(tile, p.id);
+    return tile;
+  }));
+  if (!online.length) {
+    $("drops").append(el("p", { className: "soft", textContent: "Connect a computer first. It will show up here." }));
+  }
+
+  const list = state.transfers;
+  $("transfers").hidden = $("clear-transfers").hidden = !list.length;
+  $("no-transfers").hidden = Boolean(list.length);
+  $("transfers").replaceChildren(...list.map((t) => {
+    const way = t.incoming ? "From" : "To";
     const detail = t.status === "failed" ? t.error : t.status === "active"
-      ? `${fileSize(t.moved)} of ${fileSize(t.size)}`
-      : fileSize(t.size) + (t.incoming ? ", in Downloads" : "");
-    return el("li", {},
-      el("div", {}, t.name, el("span", { textContent: `${verb} ${t.peer}. ${detail}` }),
+      ? `${fileSize(t.moved)} of ${fileSize(t.size)}` : fileSize(t.size);
+    return el("li", {}, icon("file"),
+      el("div", {}, el("b", { textContent: t.name, title: t.name }),
+        el("span", { className: "soft", textContent: `${way} ${t.peer}. ${detail}` }),
         t.status === "active" ? el("progress", { max: t.size || 1, value: t.moved, ariaLabel: t.name }) : null),
       t.incoming && t.status === "done"
-        ? el("button", { id: "reveal-" + t.id, className: "quiet", textContent: "Show file", onclick: () => run("reveal", { id: t.id }) })
-        : null);
+        ? el("button", { id: "reveal-" + t.id, className: "plain", onclick: () => run("reveal", { id: t.id }) }, "Show file", icon("out"))
+        : badge({ active: t.incoming ? "Receiving" : "Sending", done: "Sent", failed: "Failed" }[t.status], t.status === "active"));
   }));
 }
 
-/* Host */
+/* Settings */
 
-function grid() {
-  const reach = (axis, least) =>
-    Math.min(3, Math.max(least, ...state.devices.map((d) => Math.abs(d[axis]) + 1)));
-  return { cols: reach("x", 2), rows: reach("y", 1) };
+function renderSettings() {
+  if (document.activeElement !== $("name")) $("name").value = state.name;
+  $("appearance").value = state.appearance;
+  $("autostart").checked = state.autostart;
+  $("clipboard").checked = state.clipboard;
+  $("delay-card").hidden = state.role !== "host";
+  if (document.activeElement !== $("delay")) $("delay").value = state.edge_delay_ms;
+  drawDelay();
 }
 
-function place(node, x, y, { cols, rows }) {
-  node.style.gridColumn = x + cols + 1;
-  node.style.gridRow = y + rows + 1;
-  return node;
+function drawDelay() {
+  fill($("delay"));
+  drawDots($("delay-value"), $("delay").value, $("delay").value + " milliseconds");
 }
 
-function where(d) {
-  const parts = [];
-  if (d.y) parts.push(d.y < 0 ? "above" : "below");
-  if (d.x) parts.push(d.x < 0 ? "left" : "right");
-  return parts.join(" and ");
-}
-
-function renderHost() {
-  const { devices } = state;
-  if (!devices.some((d) => d.id === selected)) selected = devices[0]?.id ?? null;
-  const size = grid();
-  const desk = $("desk");
-  desk.style.gridTemplateColumns = `repeat(${size.cols * 2 + 1}, minmax(0, 1fr))`;
-
-  const nodes = [];
-  for (let y = -size.rows; y <= size.rows; y++) {
-    for (let x = -size.cols; x <= size.cols; x++) {
-      if (!x && !y) continue;
-      const spot = place(el("div", { className: "spot" }), x, y, size);
-      spot.dataset.x = x;
-      spot.dataset.y = y;
-      nodes.push(spot);
-    }
-  }
-  nodes.push(place(
-    el("div", { className: "screen" + (state.active ? "" : " active") },
-      el("b", { textContent: state.name }), el("span", { textContent: "This computer" })),
-    0, 0, size));
-  for (const d of devices) nodes.push(place(deviceTile(d), d.x, d.y, size));
-  desk.replaceChildren(...nodes);
-
-  $("desk-hint").textContent = devices.length
-    ? "Drag each computer to where it sits on your desk. With the keyboard, select one and press the arrow keys."
-    : "Add your first computer and it will appear here, next to this one.";
-  $("lock").setAttribute("aria-pressed", state.locked);
-  $("lock").textContent = state.locked ? "Unlock cursor" : "Lock cursor here";
-  $("lock").hidden = !devices.length;
-  renderPanel(devices.find((d) => d.id === selected));
-
-  if (state.code) {
-    $("pairing-code").textContent = state.code.slice(0, 3) + " " + state.code.slice(3);
-    $("pairing-address").textContent = state.address || "Connect this computer to your network first.";
-    if (!$("pairing").open) $("pairing").showModal();
-  } else if ($("pairing").open) {
-    $("pairing").close();
-  }
-}
-
-function deviceTile(d) {
-  const status = d.id === state.active ? "In control" : d.online ? "Connected" : "Offline";
-  const tile = el("button", { id: "tile-" + d.id, className: "screen", title: d.name },
-    el("b", { textContent: d.name }), el("span", { textContent: status }));
-  tile.classList.toggle("offline", !d.online);
-  tile.classList.toggle("selected", d.id === selected);
-  tile.classList.toggle("active", d.id === state.active);
-  tile.setAttribute("aria-label", `${d.name}, ${status}, ${where(d)}`);
-  tile.setAttribute("aria-pressed", d.id === selected);
-  tile.onclick = () => { selected = d.id; render(); };
-  tile.onkeydown = (e) => {
-    const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
-    if (!step) return;
-    e.preventDefault();
-    let [x, y] = [d.x + step[0], d.y + step[1]];
-    if (!x && !y) [x, y] = step; // hop over this computer
-    if (Math.max(Math.abs(x), Math.abs(y)) <= 3) run("move_device", { id: d.id, x, y });
-  };
-  tile.onpointerdown = (e) => startDrag(e, d, tile);
-  if (d.online) acceptFiles(tile, d.id);
-  return tile;
-}
-
-function startDrag(start, d, tile) {
-  if (start.button) return;
-  tile.setPointerCapture(start.pointerId);
-  let target = null;
-  tile.onpointermove = (e) => {
-    const [dx, dy] = [e.clientX - start.clientX, e.clientY - start.clientY];
-    if (!dragging && Math.hypot(dx, dy) < 5) return;
-    dragging = true;
-    selected = d.id;
-    $("desk").classList.add("dragging");
-    tile.classList.add("lifted");
-    tile.style.translate = `${dx}px ${dy}px`;
-    target?.classList.remove("target");
-    target = [...$("desk").querySelectorAll(".spot")].find((spot) => {
-      const r = spot.getBoundingClientRect();
-      return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-    });
-    target?.classList.add("target");
-  };
-  tile.onpointerup = tile.onpointercancel = async (e) => {
-    tile.onpointermove = tile.onpointerup = tile.onpointercancel = null;
-    if (!dragging) return;
-    dragging = false;
-    shown = "";
-    $("desk").classList.remove("dragging");
-    if (target && e.type === "pointerup") {
-      await run("move_device", { id: d.id, x: Number(target.dataset.x), y: Number(target.dataset.y) });
-    } else {
-      render();
-    }
-  };
-}
-
-function renderPanel(d) {
-  $("panel").hidden = !d;
-  $("host").style.gridTemplateColumns = d ? "" : "1fr";
-  if (!d) return;
-  const set = (key, value) => run("set_device", { id: d.id, key, value });
-  const toggle = (key, label) => el("label", { className: "switch" },
-    el("input", { type: "checkbox", id: key, checked: d[key], onchange: (e) => set(key, e.target.checked) }),
-    label);
-  const percent = el("output", { textContent: Math.round(d.speed * 100) + "%" });
-  const active = d.id === state.active;
-
-  $("panel").replaceChildren(...[
-    el("div", {},
-      el("h2", { textContent: d.name }),
-      el("p", { className: "hint", textContent: `${OS[d.os] || "Unknown system"}, ${d.online ? "connected" : "offline"}` })),
-    d.online
-      ? el("button", {
-          id: "switch",
-          textContent: active ? "Return to this computer" : "Switch to it now",
-          onclick: () => run("switch", { id: active ? null : d.id }),
-        })
-      : el("p", { className: "hint", textContent: "Open Sidestep on that computer and it will reconnect by itself." }),
-    d.online ? el("button", { id: "send", textContent: "Send files", onclick: () => chooseFiles(d.id) }) : null,
-    d.online ? el("p", { className: "hint", textContent: "You can also drop files on its screen on your desk." }) : null,
-    el("label", {}, el("span", {}, "Cursor speed ", percent),
-      el("input", {
-        type: "range", id: "speed", min: 0.25, max: 3, step: 0.05, value: d.speed,
-        oninput: (e) => (percent.textContent = Math.round(e.target.value * 100) + "%"),
-        onchange: (e) => set("speed", Number(e.target.value)),
-      })),
-    toggle("swap_ctrl_meta", "Swap Ctrl with Cmd or Windows key"),
-    toggle("invert_scroll", "Reverse scroll direction"),
-    el("button", {
-      id: "forget", className: "quiet danger", textContent: "Remove computer",
-      onclick: () => confirmAction(`Remove ${d.name}?`,
-        "It will disconnect now. To use it again, you will need a new code.",
-        `Remove ${d.name}`, () => run("forget_device", { id: d.id })),
-    })].filter(Boolean));
-}
-
-/* Guest */
-
-function renderGuest() {
-  $("connected").hidden = !state.hosts.length;
-  $("hosts").replaceChildren(...state.hosts.map((h) => { const row = el("li", {},
-    el("div", {}, h.name,
-      el("span", { textContent: h.online ? "Connected. Drop files here to send them." : h.status || "Connecting" })),
-    h.online ? el("button", { id: "send-" + h.id, textContent: "Send files", onclick: () => chooseFiles(h.id) }) : null,
-    el("button", {
-      id: "forget-" + h.id, className: "quiet danger", textContent: "Forget computer",
-      onclick: () => confirmAction(`Forget ${h.name}?`,
-        "It will no longer be able to control this computer.",
-        `Forget ${h.name}`, () => run("forget_host", { id: h.id })),
-    }));
-    if (h.online) acceptFiles(row, h.id);
-    return row;
-  }));
-  $("pair-title").textContent = state.hosts.length ? "Connect to another computer" : "Connect to your main computer";
-  $("found").hidden = !state.found.length;
-  $("found-list").replaceChildren(...state.found.map((f) => el("li", {},
-    el("div", {}, f.name, el("span", { textContent: f.address })),
-    el("button", {
-      id: "use-" + f.id, textContent: "Use this one",
-      onclick: () => { $("address").value = f.address; $("code").focus(); },
-    }))));
-}
-
-$("pair").onsubmit = async (e) => {
-  e.preventDefault();
-  const button = e.target.querySelector("button");
-  $("pair-error").textContent = "";
-  button.disabled = true;
-  button.textContent = "Connecting";
-  try {
-    await send("pair", { address: $("address").value, code: $("code").value });
-    e.target.reset();
-  } catch (error) {
-    $("pair-error").textContent = error.message;
-  }
-  button.disabled = false;
-  button.textContent = "Connect";
-  refresh();
+const setting = (key, value) => run("set_setting", { key, value });
+$("name").onchange = (e) => run("set_name", { name: e.target.value });
+$("appearance").onchange = (e) => setting("appearance", e.target.value);
+$("autostart").onchange = (e) => setting("autostart", e.target.checked);
+$("clipboard").onchange = (e) => setting("clipboard", e.target.checked);
+$("delay").oninput = drawDelay;
+$("delay").onchange = (e) => setting("edge_delay_ms", Number(e.target.value));
+$("change-role").onclick = () => {
+  const role = state.role === "host" ? "guest" : "host";
+  const title = role === "host" ? "Use this computer's mouse and keyboard?" : "Control this computer from another one?";
+  confirmAction(title, "Connections in the current role will stop. Paired computers are remembered.",
+    "Change role", () => { page = "desk"; run("set_role", { role }); });
 };
-$("pair").oninput = () => ($("pair-error").textContent = "");
+$("quit").onclick = async () => {
+  await fetch("quit", { method: "POST" }).catch(() => {});
+  toast("Sidestep has stopped. You can close this window.");
+};
 
 /* Everything else */
 
+for (const button of document.querySelectorAll("[data-role]")) {
+  button.onclick = () => run("set_role", { role: button.dataset.role });
+}
+for (const button of document.querySelectorAll("[data-page]")) {
+  button.onclick = () => show(button.dataset.page);
+}
+$("stop-pairing").onclick = () => run("cancel_pairing");
+$("pairing").oncancel = () => run("cancel_pairing");
+$("confirm-no").onclick = () => $("confirm").close();
 $("fix-problem").onclick = () => run("fix_problem");
 $("clear-transfers").onclick = () => run("clear_transfers");
 $("picker").onchange = (e) => sendFiles(pickFor, [...e.target.files]);
 // A file dropped anywhere else must not replace the window with its contents.
 addEventListener("dragover", (e) => e.preventDefault());
 addEventListener("drop", (e) => e.preventDefault());
-
-for (const button of document.querySelectorAll("[data-role]")) {
-  button.onclick = () => run("set_role", { role: button.dataset.role });
-}
-$("add").onclick = () => run("start_pairing");
-$("stop-pairing").onclick = () => run("cancel_pairing");
-$("pairing").oncancel = () => run("cancel_pairing");
-$("lock").onclick = () => run("set_locked", { locked: !state.locked });
-$("confirm-no").onclick = () => $("confirm").close();
-
-$("open-settings").onclick = () => {
-  $("name").value = state.name;
-  $("clipboard").checked = state.clipboard;
-  $("autostart").checked = state.autostart;
-  $("delay").value = state.edge_delay_ms;
-  $("delay-value").textContent = state.edge_delay_ms + " ms";
-  $("delay-row").hidden = $("delay-hint").hidden = state.role !== "host";
-  $("settings").showModal();
-};
-$("close-settings").onclick = () => $("settings").close();
-$("name").onchange = (e) => run("set_name", { name: e.target.value });
-$("autostart").onchange = (e) => run("set_setting", { key: "autostart", value: e.target.checked });
-$("clipboard").onchange = (e) => run("set_setting", { key: "clipboard", value: e.target.checked });
-$("delay").oninput = (e) => ($("delay-value").textContent = e.target.value + " ms");
-$("delay").onchange = (e) => run("set_setting", { key: "edge_delay_ms", value: Number(e.target.value) });
-$("change-role").onclick = () => {
-  const role = state.role === "host" ? "guest" : "host";
-  const title = role === "host" ? "Use this computer's mouse and keyboard?" : "Control this computer from another one?";
-  $("settings").close();
-  confirmAction(title, "Connections in the current role will stop. Paired computers are remembered.",
-    "Change role", () => run("set_role", { role }));
-};
-$("quit").onclick = async () => {
-  $("settings").close();
-  await fetch("quit", { method: "POST" }).catch(() => {});
-  $("summary").textContent = "Sidestep has stopped. You can close this window.";
-};
+new ResizeObserver(() => state?.role === "host" && !$("page-desk").hidden && !dragging && drawDesk()).observe($("desk"));
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => state && render());
 
 refresh();
 setInterval(refresh, 500);

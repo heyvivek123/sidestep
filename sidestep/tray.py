@@ -1,4 +1,4 @@
-"""The menu bar item (macOS) and notification area icon (Windows)."""
+"""The parts outside the page: tray icon, menu bar item and title bar."""
 
 import sys
 from pathlib import Path
@@ -79,3 +79,24 @@ def _install_macos(show, go_local, quit_app):
 
     AppHelper.callAfter(build)
     return lambda: None  # goes away with the app
+
+
+def set_appearance(window, mode):
+    """Match the title bar to the page."""
+    if sys.platform == "darwin":
+        import AppKit
+        from PyObjCTools import AppHelper
+        name = {"light": AppKit.NSAppearanceNameAqua, "dark": AppKit.NSAppearanceNameDarkAqua}.get(mode)
+        look = AppKit.NSAppearance.appearanceNamed_(name) if name else None
+        AppHelper.callAfter(AppKit.NSApp.setAppearance_, look)
+    elif sys.platform == "win32":
+        import ctypes
+        import winreg
+        dark = mode == "dark"
+        if mode == "system":
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                                r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") as key:
+                dark = not winreg.QueryValueEx(key, "AppsUseLightTheme")[0]
+        value = ctypes.c_int(dark)
+        handle = ctypes.c_void_p(window.native.Handle.ToInt64())
+        ctypes.windll.dwmapi.DwmSetWindowAttribute(handle, 20, ctypes.byref(value), 4)

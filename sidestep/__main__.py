@@ -103,12 +103,18 @@ class App:
         threading.Timer(0.05, self.window.hide).start()
         return False  # keep running in the background
 
+    def _loaded(self):  # the title bar exists only from here on
+        self.engine.on_appearance = lambda mode: tray.set_appearance(self.window, mode)
+        self.engine.on_appearance(self.config["appearance"])
+
     def run_window(self, hidden):
         import webview
 
         self.window = webview.create_window(
-            "Sidestep", self.url, width=1040, height=720, min_size=(420, 560), hidden=hidden)
+            "Sidestep", self.url, width=1180, height=780, min_size=(420, 560), hidden=hidden,
+            background_color="#111215" if self.config["appearance"] == "dark" else "#ECEEF0")
         self.window.events.closing += self._closing
+        self.window.events.loaded += self._loaded
         remove = []
 
         def started():

@@ -13,6 +13,7 @@ DEFAULTS = {
     "port": 24850,
     "edge_delay_ms": 60,
     "clipboard": True,
+    "appearance": "light",  # or "dark" or "system"
     "devices": {},  # host side: id -> name, token, x, y, os and per-computer options
     "hosts": {},  # guest side: id -> name, token, fingerprint, address, port
 }

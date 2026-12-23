@@ -8,113 +8,151 @@
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
-<header class="bar">
-  <strong class="brand">Sidestep</strong>
-  <span id="summary" role="status"></span>
-  <button id="open-settings" class="quiet" hidden>Open settings</button>
-</header>
-
-<div id="problem" class="notice" hidden>
-  <p id="problem-text" role="alert"></p>
-  <button id="fix-problem">Open System Settings</button>
-</div>
-
-<section id="transfers" class="transfers" aria-label="File transfers" hidden>
-  <ul id="transfer-list" class="list"></ul>
-  <button id="clear-transfers" class="quiet">Clear list</button>
-</section>
-<input id="picker" type="file" multiple hidden>
+<svg hidden>
+  <symbol id="i-screen" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="3"/><path d="M12 16.5v3M8.5 19.5h7"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><path d="M7.5 16.5l9-9M9 7.5h7.5V15"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M4.5 12h15M14 6.5l5.5 5.5-5.5 5.5"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M13.5 3.5h-5a3 3 0 0 0-3 3v11a3 3 0 0 0 3 3h7a3 3 0 0 0 3-3v-9zM13.5 3.5v5h5"/></symbol>
+</svg>
 
 <main id="choose" class="choose" hidden>
+  <strong class="brand">sidestep.</strong>
   <h1>Which computer is this?</h1>
-  <p class="lead">Install Sidestep on each computer. Start with the one your mouse and keyboard are plugged into.</p>
+  <p class="soft">Install Sidestep on each computer. Start with the one your mouse and keyboard are plugged into.</p>
   <div class="choices">
-    <button data-role="host">
-      <strong>It has my mouse and keyboard</strong>
-      <span>Move the cursor off the edge of this screen to control the others.</span>
+    <button data-role="host" class="aura amber">
+      <span class="inset"><b>It has my mouse and keyboard</b>
+      <span>Move the cursor off the edge of this screen to control the others.</span></span>
     </button>
-    <button data-role="guest">
-      <strong>I want to control it from another computer</strong>
-      <span>Connect it using a code shown on the computer with the mouse and keyboard.</span>
+    <button data-role="guest" class="aura teal">
+      <span class="inset"><b>I want to control it from another computer</b>
+      <span>Connect it using a code shown on the computer with the mouse and keyboard.</span></span>
     </button>
   </div>
 </main>
 
-<main id="host" class="host" hidden>
-  <section class="desk-area" aria-labelledby="desk-title">
-    <div class="row">
-      <h1 id="desk-title">Your desk</h1>
-      <button id="lock" class="quiet" aria-pressed="false">Lock cursor here</button>
-      <button id="add" class="primary">Add computer</button>
-    </div>
-    <div id="desk" class="desk"></div>
-    <p id="desk-hint" class="hint"></p>
-  </section>
-  <aside id="panel" class="panel" aria-label="Selected computer"></aside>
-</main>
+<div id="app" class="app" hidden>
+  <aside class="side">
+    <strong class="brand">sidestep.</strong>
+    <nav aria-label="Pages">
+      <button data-page="desk">Desk</button>
+      <button data-page="files">Files</button>
+      <button data-page="settings">Settings</button>
+    </nav>
+    <div id="computers" class="pills"></div>
+    <section class="dock" aria-label="Status">
+      <span id="live" class="badge"></span>
+      <div>
+        <b id="summary" role="status"></b>
+        <p id="summary-more" class="soft"></p>
+      </div>
+      <button id="dock-action" class="white"></button>
+    </section>
+  </aside>
 
-<main id="guest" class="guest" hidden>
-  <section id="connected" hidden>
-    <h1>Connected computers</h1>
-    <ul id="hosts" class="list"></ul>
-  </section>
-  <section>
-    <h1 id="pair-title">Connect to your main computer</h1>
-    <p class="lead">On the computer with the mouse and keyboard, choose Add computer. Then enter what it shows.</p>
-    <div id="found" hidden>
-      <h2>Found on this network</h2>
-      <ul id="found-list" class="list"></ul>
+  <main class="page">
+    <div id="problem" class="card notice" hidden>
+      <p id="problem-text" role="alert"></p>
+      <button id="fix-problem" class="dark">Open System Settings</button>
     </div>
-    <form id="pair" class="pair" novalidate>
-      <label>Address
-        <input id="address" autocomplete="off" spellcheck="false" placeholder="192.168.1.20">
-      </label>
-      <label>6-digit code
-        <input id="code" class="code" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="000 000">
-      </label>
-      <button class="primary">Connect</button>
-    </form>
-    <p id="pair-error" class="error" role="alert"></p>
-  </section>
-</main>
+
+    <section id="page-desk" class="desk-page">
+      <div class="desk-main">
+        <header>
+          <h1>Your desk</h1>
+          <p class="soft" id="desk-hint"></p>
+        </header>
+        <div id="desk" class="desk card"></div>
+      </div>
+      <aside id="panel" class="panel" aria-label="Selected computer"></aside>
+    </section>
+
+    <section id="page-link" class="link-page">
+      <div id="hosts" class="tiles"></div>
+      <header>
+        <h1 id="pair-title"></h1>
+        <p class="soft">On the computer with the mouse and keyboard, choose Add computer. Then enter the code it shows.</p>
+      </header>
+      <form id="pair" class="card pair" novalidate>
+        <div id="found" hidden>
+          <h2>Found nearby</h2>
+          <div id="found-list" class="pills"></div>
+        </div>
+        <div class="fields">
+          <label>Address <input id="address" autocomplete="off" spellcheck="false" placeholder="192.168.1.20"></label>
+          <label>6-digit code <input id="code" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="000 000"></label>
+          <button class="dark">Connect</button>
+        </div>
+        <p id="pair-error" class="error" role="alert"></p>
+      </form>
+    </section>
+
+    <section id="page-files">
+      <header>
+        <h1>Send files</h1>
+        <p class="soft">They arrive in the Downloads folder. Compress folders before sending them.</p>
+      </header>
+      <div id="drops" class="tiles"></div>
+      <div class="row">
+        <h2>Recent files</h2>
+        <button id="clear-transfers" class="plain">Clear list</button>
+      </div>
+      <ul id="transfers" class="card list"></ul>
+      <p id="no-transfers" class="card soft">Files you send or receive will be listed here.</p>
+    </section>
+
+    <section id="page-settings">
+      <header><h1>Settings</h1></header>
+      <div class="card rows">
+        <label>Name of this computer <input id="name" maxlength="40"></label>
+        <label>Appearance
+          <select id="appearance">
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+            <option value="system">Match system</option>
+          </select>
+        </label>
+        <label>Start Sidestep when I log in <input type="checkbox" class="switch" id="autostart"></label>
+        <label>Share copied text and images <input type="checkbox" class="switch" id="clipboard"></label>
+      </div>
+      <div id="delay-card" class="card slider-card">
+        <div class="row"><label for="delay">Time at the edge before switching</label><span class="unit"><span id="delay-value" class="dots"></span><span class="soft">ms</span></span></div>
+        <input type="range" id="delay" min="0" max="500" step="10">
+        <p class="soft">Raise this if the cursor switches when you do not want it to.</p>
+      </div>
+      <div class="row start">
+        <button id="change-role" class="white">Change role</button>
+        <button id="quit" class="white">Quit Sidestep</button>
+      </div>
+    </section>
+  </main>
+</div>
+
+<input id="picker" type="file" multiple hidden>
 
 <dialog id="pairing" aria-labelledby="pairing-title">
   <h2 id="pairing-title">Add a computer</h2>
+  <div class="aura sunset code-card">
+    <span>Code</span>
+    <span id="pairing-code" class="dots"></span>
+    <span id="pairing-address"></span>
+  </div>
   <ol>
     <li>Open Sidestep on the other computer.</li>
     <li>Choose <b>I want to control it from another computer</b>.</li>
     <li>Pick this computer, or enter its address, then enter the code.</li>
   </ol>
-  <dl>
-    <div><dt>Code</dt><dd id="pairing-code" class="big-code"></dd></div>
-    <div><dt>Address</dt><dd id="pairing-address"></dd></div>
-  </dl>
-  <p class="hint">The code works once and expires after 5 minutes.</p>
-  <button id="stop-pairing">Stop adding</button>
-</dialog>
-
-<dialog id="settings" aria-labelledby="settings-title">
-  <h2 id="settings-title">Settings</h2>
-  <label>Name of this computer <input id="name" maxlength="40"></label>
-  <label class="switch"><input type="checkbox" id="autostart"> Start Sidestep when I log in</label>
-  <label class="switch"><input type="checkbox" id="clipboard"> Share copied text and images between computers</label>
-  <label id="delay-row">Time at the edge before switching <output id="delay-value"></output>
-    <input type="range" id="delay" min="0" max="500" step="10">
-  </label>
-  <p id="delay-hint" class="hint">Raise this if the cursor switches when you do not want it to.</p>
-  <div class="row">
-    <button id="change-role" class="quiet">Change role</button>
-    <button id="quit" class="quiet">Quit Sidestep</button>
-    <button id="close-settings" class="primary">Close settings</button>
-  </div>
+  <p class="soft">The code works once and expires after 5 minutes.</p>
+  <button id="stop-pairing" class="white">Stop adding</button>
 </dialog>
 
 <dialog id="confirm" aria-labelledby="confirm-title">
   <h2 id="confirm-title"></h2>
-  <p id="confirm-text"></p>
-  <div class="row">
-    <button id="confirm-no">Cancel</button>
-    <button id="confirm-yes" class="danger"></button>
+  <p id="confirm-text" class="soft"></p>
+  <div class="row end">
+    <button id="confirm-no" class="white">Cancel</button>
+    <button id="confirm-yes" class="dark"></button>
   </div>
 </dialog>
 

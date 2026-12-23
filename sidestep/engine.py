@@ -56,6 +56,7 @@ class Engine:
         self.certificate = security.ensure_certificate(config.dir)
         self.fingerprint = security.own_fingerprint(self.certificate)
         self.role = None
+        self.on_appearance = lambda mode: None  # set by the window
         self._tasks = []
         self.transfers = Transfers(self)
         self._last_clip = None  # ("text", str) or ("image", png bytes)
@@ -120,6 +121,7 @@ class Engine:
             "address": lan_address(),
             "port": self.config["port"],
             "clipboard": self.config["clipboard"],
+            "appearance": self.config["appearance"],
             "autostart": autostart.is_enabled(),
             "edge_delay_ms": self.config["edge_delay_ms"],
             "transfers": self.transfers.state(),
@@ -145,6 +147,11 @@ class Engine:
     def do_set_setting(self, key, value):
         if key == "clipboard":
             self.config[key] = bool(value)
+        elif key == "appearance":
+            if value not in ("light", "dark", "system"):
+                raise UserError("Unknown setting.")
+            self.config[key] = value
+            self.on_appearance(value)
         elif key == "autostart":
             autostart.set_enabled(bool(value))
         elif key == "edge_delay_ms":

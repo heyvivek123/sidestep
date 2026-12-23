@@ -62,6 +62,9 @@ try:
     received.unlink()
     time.sleep(5)  # long enough for a window or tray problem to show up
 
+    for mode in ("dark", "system", "light"):
+        call(host, "do/set_setting", key="appearance", value=mode)
+
     # Opening the app again must hand over to the running copy.
     for home, env, process in copies:
         subprocess.run([program], env=env, timeout=30, check=True)

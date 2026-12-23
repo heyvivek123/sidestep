@@ -27,9 +27,9 @@ Every computer needs the same version of Sidestep.
 3. Drag the computers in the window to match your desk.
 
 Closing the window keeps Sidestep running in the menu bar (macOS) or notification area (Windows).
-Quit from there. Turn on **Start Sidestep when I log in** in the settings to never think about it again.
+Quit from there. Turn on **Start Sidestep when I log in** under **Settings** to never think about it again.
 
-**Send files** by dropping them on a computer's screen in the window, or with **Send files**.
+**Send files** by dropping them on a computer in the window, or from the **Files** page.
 They arrive in Downloads. Copied text and images can be pasted on any connected computer.
 
 **Ctrl+Alt+Esc** always brings the mouse and keyboard back (Ctrl+Option+Esc on a Mac keyboard).
@@ -62,7 +62,7 @@ Settings and pairing keys are stored in `%APPDATA%\Sidestep`,
 | `sidestep/backends/` | Input capture and injection for each system |
 | `sidestep/protocol.py`, `security.py` | Messages, encryption and identity |
 | `sidestep/transfers.py` | Files and clipboard images, on a connection of their own |
-| `sidestep/ui/` | The window, in plain HTML, CSS and JavaScript |
+| `sidestep/ui/` | The window, in plain HTML, CSS and JavaScript. The typeface is Urbanist (SIL Open Font License) |
 | `packaging/` | Icon, app and installer recipes, and a test of the built app |
 
 Run the tests on Linux with `pip install -e .[test]` and `pytest`. They need `xvfb xdotool xclip xterm`.
