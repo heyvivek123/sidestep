@@ -5,7 +5,6 @@ goes to a virtual cable, because other programs only accept a microphone from a 
 """
 
 import array
-import os
 import sys
 import threading
 import time
@@ -197,14 +196,12 @@ class Capture:
             elif sys.platform != "win32":
                 raise SoundError("Only Windows and macOS can share the sound they play.")
             loopback = what == "system" and sys.platform == "win32"
-            options = (ma.SampleFormat.SIGNED16, 2, RATE, PERIOD, device)
-            if loopback:
-                self._device = _loopback(ma, options)
-            else:
-                self._device = ma.CaptureDevice(*options, app_name="Sidestep")
-            self._undo.append(self._device.close)
-            self._device.stop_callback = on_stop
-            self._device.start(_started(self._drain(emit)))
+            if not (loopback and self._without_us(emit, on_stop)):
+                self._device = _device_class(ma, loopback)(
+                    ma.SampleFormat.SIGNED16, 2, RATE, PERIOD, device, app_name="Sidestep")
+                self._undo.append(self._device.close)
+                self._device.stop_callback = on_stop
+                self._device.start(_started(self._drain(emit)))
             if loopback and not keep and not _plays_into_cable(ma):
                 from .backends import volume
                 volume.mute()
@@ -218,6 +215,17 @@ class Capture:
                 raise SoundError("No microphone was found." if what == "mic"
                                  else "This computer's sound could not be recorded.") from e
             raise
+
+    def _without_us(self, emit, on_stop):
+        """Record what Windows plays, without the microphone we may be playing into a cable."""
+        from .backends.winloop import Loopback
+        try:
+            self._device = Loopback(RATE, emit)
+        except OSError:  # an older Windows; everything is recorded instead
+            return False
+        self._undo.append(self._device.close)
+        self._device.stop_callback = on_stop
+        return True
 
     @staticmethod
     def _drain(emit):
@@ -241,30 +249,17 @@ class Capture:
             self._undo.pop()()
 
 
-def _loopback(ma, options):
-    """Records what Windows plays, except what we play ourselves.
+def _device_class(ma, loopback):
+    if not loopback:
+        return ma.CaptureDevice
 
-    A shared microphone is played into a virtual cable. If that is the main output,
-    people would otherwise hear themselves.
-    """
     class Loopback(ma.CaptureDevice):
-        without_us = True
-
         def _make_context(self, *args):
-            # The only differences from a microphone, set just before the device opens.
+            # The one difference from a microphone, set just before the device opens.
             self._devconfig.deviceType = ma.lib.ma_device_type_loopback
-            if self.without_us:
-                self._devconfig.wasapi.loopbackProcessID = os.getpid()
-                self._devconfig.wasapi.loopbackProcessExclude = 1
             return super()._make_context(*args)
 
-    class Everything(Loopback):
-        without_us = False
-
-    try:
-        return Loopback(*options, app_name="Sidestep")
-    except ma.MiniaudioError:  # needs Windows 10 version 2004
-        return Everything(*options, app_name="Sidestep")
+    return Loopback
 
 
 def _plays_into_cable(ma):

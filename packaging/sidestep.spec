@@ -13,7 +13,7 @@ a = Analysis(
     datas=[(str(root / "sidestep/ui"), "sidestep/ui")],
     hiddenimports=["_cffi_backend", "_miniaudio", *(
         ["sidestep.backends.macos", "sidestep.backends.mactap"] if mac
-        else ["sidestep.backends.windows", "sidestep.backends.volume", "pystray._win32"])],
+        else ["sidestep.backends.windows", "sidestep.backends.volume", "sidestep.backends.winloop", "pystray._win32"])],
     excludes=["tkinter", "test"],
 )
 exe = EXE(

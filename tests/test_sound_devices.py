@@ -39,7 +39,16 @@ def level(data):
 
 
 @pytest.fixture
-def tone():
+def tone(tmp_path):
+    if sys.platform == "win32":  # not as our child, because what those play is left out too
+        script = tmp_path / "tone.py"
+        script.write_text(TONE)
+        run = "(Invoke-CimMethod Win32_Process Create @{CommandLine='\"%s\" \"%s\"'}).ProcessId" % (sys.executable, script)
+        pid = subprocess.check_output(["powershell", "-Command", run], text=True).strip()
+        time.sleep(3)
+        yield
+        subprocess.run(["taskkill", "/F", "/PID", pid], check=True)
+        return
     p = subprocess.Popen([sys.executable, "-c", TONE], stdout=subprocess.PIPE, text=True)
     assert p.stdout.readline().strip() == "playing"
     yield
@@ -100,8 +109,8 @@ def test_a_shared_microphone_does_not_come_back(left_out, monkeypatch):
     """The cable is the main output here, as it can be after installing it."""
     if not left_out:  # shows that it would come back otherwise
         if sys.platform != "win32":
-            pytest.skip("only Windows is told to leave us out by number")
-        monkeypatch.setattr(audio.os, "getpid", os.getppid)
+            pytest.skip("the Mac always leaves us out")
+        monkeypatch.setattr(audio.Capture, "_without_us", lambda *args: False)
     loud = array.array("h", (int(9000 * math.sin(i * 0.06)) for i in range(480) for _ in "LR")).tobytes()
     player = audio.Player("mic")
     heard, came = bytearray(), bytearray()
