@@ -39,7 +39,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.13" }
       - run: pip install -q -e .[test] pyinstaller pillow
-      - run: pytest -q -rs
+      - run: pytest -q -rs -rP
       - run: pyinstaller --noconfirm packaging/sidestep.spec
       - run: codesign --verify --deep --strict dist/Sidestep.app
       - name: Try the built app
@@ -68,7 +68,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.13" }
       - run: pip install -q -e .[test] pyinstaller pillow
-      - run: pytest -q -rs
+      - run: pytest -q -rs -rP
       - run: pyinstaller --noconfirm packaging/sidestep.spec
       - name: Make the installer
         shell: bash

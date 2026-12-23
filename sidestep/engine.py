@@ -116,6 +116,7 @@ class Engine:
             "name": self.config["name"],
             "os": self.backend.os_name,
             "problem": self.backend.problem(),
+            "fixable": hasattr(self.backend, "fix_problem"),
             "address": lan_address(),
             "port": self.config["port"],
             "clipboard": self.config["clipboard"],
@@ -131,6 +132,9 @@ class Engine:
         await self._stop_role()
         self.config["role"] = role
         await self._start_role()
+
+    def do_fix_problem(self):
+        self.backend.fix_problem()
 
     def do_set_name(self, name):
         name = str(name).strip()[:40]

@@ -1,3 +1,5 @@
+import subprocess
+import sys
 import threading
 import time
 
@@ -11,7 +13,13 @@ from AppKit import (
     NSPasteboardTypeString,
     NSPasteboardTypeTIFF,
 )
-from Foundation import NSData
+from ApplicationServices import AXIsProcessTrusted, AXIsProcessTrustedWithOptions, kAXTrustedCheckOptionPrompt
+from Foundation import (
+    NSActivityLatencyCritical,
+    NSActivityUserInitiatedAllowingIdleSystemSleep,
+    NSData,
+    NSProcessInfo,
+)
 
 from .. import keymap
 
@@ -46,16 +54,25 @@ class MacBackend:
         self._held_mods = set()
         self._position = self.cursor()
         self._click = (None, 0.0, (0, 0), 0)
-        if not Q.CGPreflightPostEventAccess():
-            Q.CGRequestPostEventAccess()
+        # Without this, macOS slows the app down (App Nap) once its window is
+        # closed, and the cursor stutters. The computer may still go to sleep.
+        self._activity = NSProcessInfo.processInfo().beginActivityWithOptions_reason_(
+            NSActivityUserInitiatedAllowingIdleSystemSleep | NSActivityLatencyCritical,
+            "Sharing the mouse and keyboard")
+        # Asks for permission and adds the app to the list in System Settings.
+        AXIsProcessTrustedWithOptions({kAXTrustedCheckOptionPrompt: True})
 
     def problem(self):
-        if Q.CGPreflightPostEventAccess():
+        if AXIsProcessTrusted():
             return None
+        app = "Sidestep" if getattr(sys, "frozen", False) else "the app you started Sidestep from"
         return (
-            "macOS is blocking input control. Open System Settings, Privacy & Security, "
-            "Accessibility, switch on the app you started Sidestep from, then restart Sidestep."
+            f"macOS is blocking the mouse and keyboard. Switch on {app} in the Accessibility list. "
+            "If it is not there, add it with the + button."
         )
+
+    def fix_problem(self):
+        subprocess.Popen(["open", "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"])
 
     def screen(self):
         _, ids, count = Q.CGGetActiveDisplayList(16, None, None)

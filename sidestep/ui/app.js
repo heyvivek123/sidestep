@@ -70,7 +70,8 @@ function render() {
   // Lists are rebuilt on change, so put keyboard focus back where it was.
   const focus = document.activeElement?.id;
   const problem = state.error || state.problem;
-  $("problem").textContent = problem || "";
+  $("problem-text").textContent = problem || "";
+  $("fix-problem").hidden = Boolean(state.error) || !state.fixable;
   $("problem").hidden = !problem;
   $("choose").hidden = Boolean(state.role);
   $("host").hidden = state.role !== "host";
@@ -367,6 +368,7 @@ $("pair").oninput = () => ($("pair-error").textContent = "");
 
 /* Everything else */
 
+$("fix-problem").onclick = () => run("fix_problem");
 $("clear-transfers").onclick = () => run("clear_transfers");
 $("picker").onchange = (e) => sendFiles(pickFor, [...e.target.files]);
 // A file dropped anywhere else must not replace the window with its contents.

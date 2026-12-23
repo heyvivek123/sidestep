@@ -24,6 +24,7 @@ class Connection:
         self.reader, self.writer = reader, writer
         self._motion = None
         self._timer = None
+        self._last_motion = 0.0
         self.limit = MAX_HANDSHAKE
 
     def send(self, kind, **fields):
@@ -32,10 +33,17 @@ class Connection:
         self._write({"t": kind, **fields})
 
     def send_motion(self, x, y):
-        """Queue a mouse position. Bursts collapse into the newest position."""
+        """Send a mouse position, at most one per MOTION_INTERVAL.
+
+        A position goes out at once when the last one is old enough. Only the end
+        of a burst waits for a timer, because timers can be late by 15 ms on Windows.
+        """
         self._motion = (x, y)
-        if self._timer is None:
-            loop = asyncio.get_running_loop()
+        loop = asyncio.get_running_loop()
+        congested = self.writer.transport.get_write_buffer_size() > CONGESTED
+        if not congested and loop.time() - self._last_motion >= MOTION_INTERVAL:
+            self._flush_motion()
+        elif self._timer is None:
             self._timer = loop.call_later(MOTION_INTERVAL, self._motion_due)
 
     def _motion_due(self):
@@ -49,6 +57,7 @@ class Connection:
         if self._motion:
             x, y = self._motion
             self._motion = None
+            self._last_motion = asyncio.get_running_loop().time()
             self._write({"t": "move", "x": x, "y": y})
 
     def _write(self, message):

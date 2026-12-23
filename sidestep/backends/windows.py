@@ -103,12 +103,32 @@ def _be_dpi_aware():
         user32.SetProcessDPIAware()
 
 
+class PROCESS_POWER_THROTTLING_STATE(ctypes.Structure):
+    _fields_ = [("Version", w.ULONG), ("ControlMask", w.ULONG), ("StateMask", w.ULONG)]
+
+
+SetProcessInformation = _declare(
+    kernel32, "SetProcessInformation", w.BOOL, w.HANDLE, ctypes.c_int, w.LPVOID, w.DWORD)
+SetPriorityClass = _declare(kernel32, "SetPriorityClass", w.BOOL, w.HANDLE, w.DWORD)
+
+
+def _stay_responsive():
+    """Keep full speed and precise timers while the window is hidden."""
+    process = w.HANDLE(-1)  # this process
+    SetPriorityClass(process, 0x8000)  # above normal
+    ctypes.WinDLL("winmm").timeBeginPeriod(1)
+    # Opt out of the slowdown and coarse timers that Windows 11 gives hidden apps.
+    state = PROCESS_POWER_THROTTLING_STATE(1, 0x1 | 0x4, 0)
+    SetProcessInformation(process, 4, ctypes.byref(state), ctypes.sizeof(state))
+
+
 class WindowsBackend:
     os_name = "windows"
     autorepeats = False
 
     def __init__(self):
         _be_dpi_aware()
+        _stay_responsive()
         self._hooks = None
         self._secret_format = RegisterFormat("ExcludeClipboardContentFromMonitorProcessing")
         self._png_format = RegisterFormat("PNG")
