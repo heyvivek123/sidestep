@@ -621,3 +621,24 @@ def test_the_desk_stays_when_the_main_computer_is_off(pair):
         guest.do("move_device", {"id": guest.config["id"], "x": 1, "y": 0})
     host.do("set_role", {"role": "host"})
     wait(lambda: guest.do("state", {})["desk"]["online"], 10)
+
+
+def test_the_battery_of_each_computer_is_known_on_both(pair):
+    host, guest = pair
+    host.battery, guest.battery = {"percent": 50, "charging": True}, {"percent": 82, "charging": False}
+    connection = next(iter(guest.role.sessions.values()))
+    wait(lambda: host.do("state", {})["devices"][0]["battery"] == guest.battery)
+    wait(lambda: (guest.do("state", {})["desk"] or {}).get("battery") == host.battery)
+    for bad in ("full", {"percent": "9"}, {"percent": 900, "charging": 1}):
+        guest.loop.call_soon_threadsafe(lambda c=connection, b=bad: c.send("battery", battery=b))
+    wait(lambda: host.do("state", {})["devices"][0]["battery"] == {"percent": 100, "charging": True})
+
+
+def test_the_icon_brings_the_cursor_back_from_either_computer(pair):
+    host, guest = pair
+    wait(lambda: guest.do("state", {})["desk"])
+    for engine in pair:
+        host.do("switch", {"id": guest.config["id"]})
+        assert active(host)
+        engine.bring_back()
+        wait(lambda: not active(host))

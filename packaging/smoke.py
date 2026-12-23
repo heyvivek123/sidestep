@@ -81,10 +81,38 @@ try:
         time.sleep(1)
         assert process.poll() is None, f"{home.name} stopped"
 
+    # Cmd+Q on a Mac, and Quit in the Dock, only close the window.
+    if sys.platform == "darwin":
+        from AppKit import NSRunningApplication
+        for (home, _, process), url in zip(copies, (host, guest)):
+            NSRunningApplication.runningApplicationWithProcessIdentifier_(process.pid).terminate()
+            time.sleep(2)
+            assert process.poll() is None, f"{home.name} ended"
+            assert call(url, "state")["role"]
+            NSRunningApplication.currentApplication()  # refreshes what is known about the others
+            call(url, "show")
+        assert call(host, "state")["devices"][0]["online"], "the connection was lost"
+        print("Stays on after Cmd+Q")
+
     # A closed window gives its memory back after a while, and must return when asked.
     def opened(home):
         return (home / "sidestep.log").read_text("utf-8").count("Window opened")
 
+    # The quick panel opens and closes, and gives its memory back in the meantime.
+    def panels(home):
+        return (home / "sidestep.log").read_text("utf-8").count("Quick panel opened")
+
+    def panel(count):
+        call(guest, "panel", body=b"")
+        for _ in range(200):
+            if panels(copies[1][0]) >= count:
+                return
+            time.sleep(0.1)
+        raise SystemExit("the quick panel did not open")
+
+    panel(1)
+    time.sleep(1)
+    call(guest, "panel?close", body=b"")
     before = [opened(home) for home, _, _ in copies]
     for url in (host, guest):
         call(url, "hide")
@@ -97,6 +125,7 @@ try:
         time.sleep(0.1)
     else:
         raise SystemExit("a window did not come back")
+    panel(2)
     time.sleep(2)
     print("host state:", call(host, "state"))
     if os.environ.get("SCREENSHOT"):
@@ -112,6 +141,7 @@ finally:
             process.kill()
 for log in root.glob("*/sidestep.log"):
     text = log.read_text("utf-8")
+    assert "Quick panel:" not in text, "the quick panel failed"
     assert "Traceback" not in text and "No native window" not in text, "the app window failed to open"
     assert "Window opened" in text, "the app window stayed blank"
 print("Smoke test passed")

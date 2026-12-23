@@ -1,5 +1,6 @@
 import ctypes
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -190,6 +191,14 @@ class MacBackend:
             self._awake.wait()
         # Ends by itself if this program does.
         self._awake = subprocess.Popen(["caffeinate", "-di", "-w", str(os.getpid())]) if on else None
+
+    def battery(self):
+        try:
+            text = subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True, timeout=5).stdout
+        except (OSError, subprocess.SubprocessError):
+            return None
+        found = re.search(r"(\d+)%", text)
+        return {"percent": int(found[1]), "charging": "AC Power" in text} if found else None
 
     def full_screen(self):
         windows = Q.CGWindowListCopyWindowInfo(

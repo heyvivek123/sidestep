@@ -8,7 +8,7 @@ import time
 import urllib.request
 import webbrowser
 
-from . import __version__, backends, tray, window
+from . import __version__, backends, panel, tray, window
 from .config import Config, config_dir
 from .engine import Engine
 
@@ -65,7 +65,7 @@ def tell_running_copy(directory, command):
 class App:
     def __init__(self, config):
         self.config = config
-        self.window = None
+        self.window = self.panel = None
         self.page = threading.Lock()  # held while the page is freed or restored
         self.page_freed = self.hidden = False
         self.free_timer = None
@@ -74,7 +74,7 @@ class App:
         self.engine = Engine(config, backends.load())
         self.engine.start()
         self.server, self.url = window.serve(
-            self.engine, self.show, self.hide, self.quit, self.choose_folder)
+            self.engine, self.show, self.hide, self.quit, self.choose_folder, self.choose_files, self.on_panel)
         self.engine.updates.quit = self.quit
         self.engine.updates.hidden = lambda: self.hidden or not self.window
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
@@ -88,8 +88,11 @@ class App:
         if not self.window:
             webbrowser.open(self.url)
             return
+        if self.panel:
+            self.panel.close()
         with self.page:
             self.hidden = False
+            tray.in_dock(True)
             if self.page_freed:
                 tray.restore_page(self.window, self.url)
                 self.page_freed = False
@@ -103,6 +106,27 @@ class App:
         chosen = self.window.create_file_dialog(webview.FileDialog.FOLDER)
         return chosen[0] if chosen else None
 
+    def choose_files(self):
+        """For the quick panel, which closes when the dialog opens."""
+        if not self.window:
+            return ()
+        import webview
+        self.panel.close()
+        tray.to_front()
+        self.window.events.shown.set()  # it may have been hidden from the start
+        return self.window.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=True) or ()
+
+    def on_panel(self, what="toggle"):
+        """What the quick panel asks for, or a click on the icon."""
+        if not self.panel:
+            self.show()
+        elif what == "toggle":
+            self.panel.toggle()
+        elif what == "close":
+            self.panel.close()
+        else:
+            self.panel.set_height(what)
+
     def hide(self):
         """Close the window but keep running in the background."""
         if not self.window:
@@ -110,6 +134,7 @@ class App:
         with self.page:
             self.window.hide()
             self.hidden = True
+            tray.in_dock(False)
             self._free_soon()
 
     def _free_soon(self):
@@ -148,6 +173,14 @@ class App:
             # Off this thread, which may be the one that has to close the window.
             threading.Timer(0.05, self.window.destroy).start()
 
+    def may_end(self, system):
+        """macOS wants to end the app. Unless the whole system does, that only closes the window."""
+        if system or self.quitting:
+            self.quit(terminating=True)
+            return True
+        threading.Timer(0.05, self.hide).start()
+        return False
+
     def _closing(self):
         if self.quitting:
             return True
@@ -170,9 +203,11 @@ class App:
         remove = []
 
         def started():
+            self.panel = panel.make(self.window, self.url + "quick", lambda: self.config["appearance"] == "dark")
             remove.append(tray.install(
-                self.show, lambda: self.engine.do_if_host("switch"), self.quit))
+                self.show, self.on_panel, self.engine.bring_back, self.quit, self.may_end))
             if hidden:
+                tray.in_dock(False)
                 self.window.events.loaded.wait(30)
                 with self.page:
                     self._free_soon()

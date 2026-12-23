@@ -6,6 +6,7 @@ call_soon_threadsafe (captured input) and Engine.do (commands from the window).
 
 import asyncio
 import base64
+import contextlib
 import io
 import itertools
 import json
@@ -80,6 +81,7 @@ class Engine:
         self.updates = Updates(self)
         self.copied = Copied()
         self._awake = False
+        self.battery = None  # {"percent", "charging"} where there is one
         self._last_clip = None  # ("text", str) or ("image", png bytes)
         self._clip_token = object()
         self._clip_lock = None
@@ -116,17 +118,20 @@ class Engine:
         result = handler(**args)
         return await result if asyncio.iscoroutine(result) else result
 
-    def do_if_host(self, command):
-        """Run a host command, or nothing when this computer is not the host."""
-        if isinstance(self.role, Host):
-            self.do(command, {})
+    def bring_back(self):
+        """Return the cursor to the main computer, if it can be reached. Does not wait."""
+        async def switch():
+            with contextlib.suppress(UserError):
+                await self.obey("switch", {"id": None})
+
+        asyncio.run_coroutine_threadsafe(switch(), self.loop)
 
     async def _start_role(self):
         self._clip_lock = self._clip_lock or asyncio.Lock()
         self.role = {"host": Host, "guest": Guest}.get(self.config["role"], lambda e: None)(self)
         if self.role:
             await self.role.start()
-            self._tasks = [asyncio.create_task(self._watch_clipboard())]
+            self._tasks = [asyncio.create_task(self._watch_clipboard()), asyncio.create_task(self._watch_battery())]
 
     async def _stop_role(self):
         for task in list(self._tasks):
@@ -136,6 +141,11 @@ class Engine:
             await self.role.stop()
         self.role = None
         self.keep_awake(False)
+
+    async def _watch_battery(self):
+        while True:
+            self.battery = await asyncio.to_thread(self.backend.battery)
+            await asyncio.sleep(60)
 
     def keep_awake(self, on):
         if on != self._awake:
@@ -153,6 +163,7 @@ class Engine:
             "os": self.backend.os_name,
             "problem": self.backend.problem(),
             "fixable": hasattr(self.backend, "fix_problem"),
+            "battery": self.battery,
             "address": lan_address(),
             "port": self.config["port"],
             **{key: self.config[key] for key in SWITCHES},
@@ -401,7 +412,14 @@ class Link:
         self.width, self.height = screen
         self.version = version
         self.sound = self.desk = None  # what its window last heard about sound and the desk
+        self.battery = None
         self.delays = deque(maxlen=60)  # milliseconds there and back, newest last
+
+
+def read_battery(battery):
+    if not isinstance(battery, dict) or type(battery.get("percent")) is not int:
+        return None
+    return {"percent": clamp(battery["percent"], 0, 100), "charging": bool(battery.get("charging"))}
 
 
 def read_screen(message):
@@ -474,6 +492,7 @@ class Host:
                     "id": id_, "name": d["name"], "os": d["os"], "x": d["x"], "y": d["y"],
                     "look": d["look"], "online": id_ in self.links,
                     "version": self.version(id_),
+                    "battery": self.links[id_].battery if id_ in self.links else None,
                     "delays": list(self.links[id_].delays) if id_ in self.links else [],
                     **{key: d[key] for key in DEVICE_OPTIONS},
                 }
@@ -488,6 +507,7 @@ class Host:
             **{key: self.config[key] for key in ("id", "name", "look", *DESK_SETTINGS)},
             **{key: state[key] for key in ("locked", "active", "devices")},
             "os": self.backend.os_name, "address": lan_address(), "code": self._code(link.id),
+            "battery": self.engine.battery,
         }
 
     async def _share_desk(self):
@@ -752,6 +772,8 @@ class Host:
                         link.delays.append(round(max(0.0, time.monotonic() - sent) * 1000, 1))
                 elif message["t"] == "do":
                     self.engine.spawn(self._obey(link, message))
+                elif message["t"] == "battery":
+                    link.battery = read_battery(message.get("battery"))
                 elif message["t"] == "name":
                     link.options["name"] = str(message.get("name"))[:64] or link.options["name"]
                     self.config.save()
@@ -1126,12 +1148,13 @@ class Guest:
         # As it was when that computer was last here.
         host = self.config["hosts"][id_]
         return {**host["desk"], "look": host["look"], "online": False, "locked": False, "active": None, "code": None,
-                "devices": [{**d, "online": False, "version": None, "delays": []} for d in host["desk"]["devices"]]}
+                "battery": None,
+                "devices": [{**d, "online": False, "version": None, "battery": None, "delays": []} for d in host["desk"]["devices"]]}
 
     def _take_desk(self, id_, desk):
         host = self.config["hosts"][id_]
         self.desks[id_] = desk
-        passing = ("online", "version", "delays", "locked", "active", "code", "address")
+        passing = ("online", "version", "battery", "delays", "locked", "active", "code", "address")
         lasting = {k: v for k, v in desk.items() if k not in passing}
         lasting["devices"] = [{k: v for k, v in d.items() if k not in passing} for d in desk["devices"]]
         name = str(desk["name"])[:64]
@@ -1332,12 +1355,15 @@ class Guest:
             await asyncio.sleep(0.05 if self.controlled_by is connection else 0.25)
 
     async def _report_screen(self, connection):
-        last = None
+        last = battery = None
         while True:
             size = self.backend.screen()[2:]
             if size != last and min(size) > 0:
                 last = size
-                connection.send("screen", w=size[0], h=size[1])
+                connection.send("screen", w=size[0], h=size[1])  # the host expects this first
+            if last and battery != self.engine.battery:
+                battery = self.engine.battery
+                connection.send("battery", battery=battery)
             await asyncio.sleep(2)
 
     # Files and clipboard

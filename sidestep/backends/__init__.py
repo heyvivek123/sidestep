@@ -13,6 +13,7 @@ A backend offers:
   fix_problem()                         optional: opens the place to fix it
   keep_awake(on)                        hold off sleep; always call from the same thread
   full_screen()                         whether a game or video fills the screen
+  battery()                             {"percent", "charging"}, or None without one
   locked() -> bool, lock()              the lock screen
   watch_shortcuts(emit) -> stop()       emit(digit) when Ctrl+Alt+digit is pressed here
   autorepeats                           whether held injected keys repeat themselves

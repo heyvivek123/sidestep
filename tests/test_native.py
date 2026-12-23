@@ -157,3 +157,8 @@ def test_finds_the_systems_certificates():
         updates._open("https://api.github.com/").close()
     except urllib.error.HTTPError:
         pass  # it answered, which is all that matters here
+
+
+def test_battery(backend):
+    power = backend.battery()
+    assert power is None or (0 <= power["percent"] <= 100 and isinstance(power["charging"], bool))

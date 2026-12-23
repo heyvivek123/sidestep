@@ -229,6 +229,16 @@ class WindowsBackend:
     def keep_awake(self, on):
         ExecutionState(0x80000000 | (0x1 | 0x2 if on else 0))  # until further notice: system, display
 
+    def battery(self):
+        class PowerStatus(ctypes.Structure):
+            _fields_ = [("ac", ctypes.c_ubyte), ("flag", ctypes.c_ubyte), ("percent", ctypes.c_ubyte),
+                        ("saver", ctypes.c_ubyte), ("left", w.DWORD), ("full", w.DWORD)]
+
+        power = PowerStatus()
+        if not ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(power)) or power.flag & 128 or power.percent > 100:
+            return None
+        return {"percent": power.percent, "charging": power.ac == 1}
+
     def full_screen(self):
         window = ForegroundWindow()
         name = ctypes.create_unicode_buffer(64)

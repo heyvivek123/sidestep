@@ -1,33 +1,10 @@
 "use strict";
 
-const $ = (id) => document.getElementById(id);
 const OS = { windows: "Windows", macos: "macOS", linux: "Linux" };
-let state = null;
 let shown = "";
 let page = "desk";
 let selected; // a computer's id, or null once the person has closed it
 let dragging = false;
-let toastTimer;
-
-function el(tag, props = {}, ...children) {
-  const node = Object.assign(document.createElement(tag), props);
-  node.append(...children.filter((c) => c != null));
-  return node;
-}
-
-function svg(tag, attributes) {
-  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
-  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
-  return node;
-}
-
-function icon(name) {
-  const node = svg("svg", { "aria-hidden": "true" });
-  node.append(svg("use", { href: "#i-" + name }));
-  return node;
-}
-
-const badge = (text, on) => el("span", { className: "badge" + (on ? " on" : ""), textContent: text });
 
 /* Numbers drawn in dots, five across and seven down */
 
@@ -56,29 +33,6 @@ function drawDots(node, text, label = text) {
   return node;
 }
 
-/* Motion. Things that are pressed or switched spring (see app.css).
-   Things that arrive are revealed: one by one, from right to left, out of a soft blur.
-   Screens on the desk glide. */
-
-const GLIDE = "cubic-bezier(.22, 1, .36, 1)"; // slows to a stop without a bounce
-const still = matchMedia("(prefers-reduced-motion: reduce)");
-
-/** Reveal nodes one after another, each coming in from the right by this many pixels. */
-function reveal(nodes, distance = 24, delay = 0) {
-  if (still.matches) return;
-  [...nodes].filter((node) => !node.hidden).forEach((node, i) => node.animate(
-    [{ translate: `${distance}px 0px`, filter: "blur(6px)", opacity: 0 }, { translate: "0px 0px", filter: "blur(0px)", opacity: 1 }],
-    { duration: 520, delay: delay + i * 60, easing: GLIDE, fill: "backwards" }));
-}
-
-/** Set text, revealing it when it changes. */
-function say(node, text) {
-  if (node.textContent === text) return;
-  const first = !node.textContent;
-  node.textContent = text;
-  if (!first) reveal([node], 10);
-}
-
 function openDialog(dialog) {
   if (dialog.open) return;
   dialog.showModal();
@@ -103,40 +57,6 @@ function keep(node, shows, build) {
   reveal([...node.children].filter((child) => !had.has(child.dataset.id)));
 }
 
-/* Talking to the app */
-
-async function request(path, options) {
-  let response;
-  try {
-    response = await fetch(path, options);
-  } catch {
-    throw new Error("Sidestep has stopped. Start it again to continue.");
-  }
-  const body = await response.json();
-  if (!response.ok) throw new Error(body.error);
-  return body;
-}
-
-const send = (command, args = {}) =>
-  request("do/" + command, { method: "POST", body: JSON.stringify(args) });
-
-async function run(command, args) {
-  try {
-    await send(command, args);
-  } catch (e) {
-    toast(e.message);
-  }
-  await refresh();
-}
-
-function toast(message) {
-  $("toast").textContent = message;
-  $("toast").hidden = false;
-  reveal([$("toast")]);
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => ($("toast").hidden = true), 6000);
-}
-
 function confirmAction(title, text, action, then) {
   $("confirm-title").textContent = title;
   $("confirm-text").textContent = text;
@@ -148,8 +68,7 @@ function confirmAction(title, text, action, then) {
 async function refresh() {
   if (document.hidden) return; // nobody is looking
   try {
-    state = await request("state");
-    desk = state.role === "host" ? { ...state, online: true } : state.desk;
+    await fetchState();
   } catch (e) {
     $("summary").textContent = e.message;
     return;
@@ -167,34 +86,12 @@ async function refresh() {
 
 /* Drawing */
 
-/** The computer with the mouse and keyboard and those around it, as both windows show them. Null before the first time. */
-let desk = null;
-
-/** Those that this one talks to. */
-const peers = () => (state.role === "host" ? state.devices : state.hosts) || [];
-
-/** Every computer on the desk: this one, the main one, then the rest. */
-function computers() {
-  const all = desk ? [{ id: desk.id, name: desk.name, look: desk.look, os: desk.os, online: desk.online, x: 0, y: 0, main: true }, ...desk.devices]
-    : [{ id: state.id, name: state.name, look: state.look, os: state.os, online: true }, ...peers()];
-  const own = all.findIndex((c) => c.id === state.id);
-  if (own < 0) return all;
-  const here = { ...all[own], name: state.name, here: true, lit: true };
-  return [here, ...all.filter((c, i) => i !== own)].map((c) => ({ ...c, lit: c.lit || c.online }));
-}
-
-const find = (id) => computers().find((c) => c.id === id);
-/** Whether the cursor is on this computer. */
-const hasCursor = (c) => desk.online && (c.main ? !desk.active : c.id === desk.active);
-
 let entered; // the page last shown, to animate only when it changes
 
 function render() {
   // Parts are rebuilt on change, so put keyboard focus back where it was.
   const focus = document.activeElement?.id;
-  const dark = state.appearance === "system"
-    ? matchMedia("(prefers-color-scheme: dark)").matches : state.appearance === "dark";
-  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  applyTheme();
 
   $("choose").hidden = Boolean(state.role);
   $("app").hidden = !state.role;

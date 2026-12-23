@@ -21,6 +21,9 @@ FILES = {
     "app.css": ("app.css", "text/css"),
     "graphs.js": ("graphs.js", "text/javascript"),
     "devices.js": ("devices.js", "text/javascript"),
+    "common.js": ("common.js", "text/javascript"),
+    "quick": ("quick.html", "text/html"),
+    "quick.js": ("quick.js", "text/javascript"),
     "app.js": ("app.js", "text/javascript"),
     "icon.png": ("icon.png", "image/png"),
     "urbanist.woff2": ("urbanist.woff2", "font/woff2"),
@@ -36,11 +39,12 @@ class Server(ThreadingHTTPServer):
             super().handle_error(request, client_address)
 
 
-def serve(engine, on_show, on_hide, on_quit, choose_folder=None):
+def serve(engine, on_show, on_hide, on_quit, choose_folder=None, choose_files=None, on_panel=None):
     """Return a server (not yet running) and the address to open.
 
     choose_folder shows the system's dialog and returns a path or None. It raises
-    LookupError when there is no window that could show it.
+    LookupError when there is no window that could show it. choose_files returns paths.
+    on_panel gets what the quick panel asks for: "toggle", "close" or its height.
     """
     secret = secrets.token_urlsafe(24)
     prefix = f"/{secret}/"
@@ -111,6 +115,19 @@ def serve(engine, on_show, on_hide, on_quit, choose_folder=None):
                 if reader:
                     reader.close()
 
+        def _pick_files(self, query):
+            """Let the user choose files on this computer and send them."""
+            try:
+                target = dict(urllib.parse.parse_qsl(query))["to"]
+                for path in map(Path, choose_files() if choose_files else ()):
+                    with open(path, "rb") as f:
+                        engine.send_file(target, path.name, path.stat().st_size, f.read)
+                self._reply(200, b"{}")
+            except (UserError, ProtocolError) as e:
+                self._reply(400, json.dumps({"error": str(e)}).encode())
+            except (OSError, KeyError):
+                self._reply(400, b'{"error": "That file could not be sent."}')
+
         def do_GET(self):
             name = self.path.removeprefix(prefix) if self.path.startswith(prefix) else None
             if name == "state":
@@ -141,6 +158,14 @@ def serve(engine, on_show, on_hide, on_quit, choose_folder=None):
                 on_hide()
             elif self.path.startswith(prefix + "send?"):
                 self._send_file(self.path.partition("?")[2])
+            elif self.path.startswith(prefix + "files?"):
+                self._pick_files(self.path.partition("?")[2])
+            elif self.path.partition("?")[0] == prefix + "panel":
+                self._reply(200, b"{}")
+                what = self.path.partition("?")[2]
+                height = what.removeprefix("height=")
+                if on_panel:
+                    on_panel(int(height) if height.isdecimal() else "close" if what == "close" else "toggle")
             elif self.path.startswith(prefix + "folder?"):
                 self._pick_folder(self.path.partition("?")[2])
             elif self.path.startswith(prefix + "do/"):

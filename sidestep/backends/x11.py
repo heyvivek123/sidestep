@@ -4,6 +4,7 @@ import shutil
 import subprocess
 import threading
 import time
+from pathlib import Path
 
 from Xlib import X, display
 from Xlib.ext import xfixes, xtest
@@ -76,6 +77,15 @@ class X11Backend:
 
     def keep_awake(self, on):
         pass  # not on Linux yet
+
+    def battery(self):
+        for folder in Path("/sys/class/power_supply").glob("BAT*"):
+            try:
+                return {"percent": min(100, int((folder / "capacity").read_text())),
+                        "charging": (folder / "status").read_text().strip() != "Discharging"}
+            except (OSError, ValueError):
+                pass
+        return None
 
     def full_screen(self):
         atom = self._display.get_atom

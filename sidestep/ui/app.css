@@ -590,3 +590,24 @@ dialog ol { padding-left: 20px; display: grid; gap: 4px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after, ::backdrop { transition: none !important; animation: none !important; }
 }
+
+/* The panel that opens from the menu bar or the taskbar */
+.quick { overflow: hidden; user-select: none; -webkit-user-select: none; }
+#quick { width: 372px; padding: 16px; display: grid; gap: 11px; }
+#quick .row { padding: 0 0 0 6px; }
+#quick .tiles { grid-template-columns: 1fr 1fr; gap: 10px; }
+#quick .tile { min-height: 128px; border-radius: 25px; padding: 14px; min-width: 0; color: #fff; }
+#quick .tile:disabled { opacity: 1; }
+#quick .tile.offline { color: var(--soft); }
+#quick .tile:last-child:nth-child(odd):not(:first-child) { grid-column: 1 / -1; }
+#quick .tile .label { min-width: 0; }
+#quick .tile b { font-size: 16px; overflow-wrap: anywhere; }
+#quick .tile .label span { font-size: 13px; }
+#quick .has-cursor .label::after { content: ""; display: block; width: 9px; height: 9px; margin: 10px auto 2px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 0 1px rgb(26 29 33 / .25), 0 0 0 6px rgb(255 255 255 / .25); }
+#quick .rows { padding: 4px 18px; border-radius: 22px; }
+#quick .rows label > span { min-width: 0; }
+#quick .rows label > span > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#quick .foot { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+#quick-moving { text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#quick-none { padding: 20px; }
+#quick [hidden] { display: none; }

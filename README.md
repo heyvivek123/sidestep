@@ -29,8 +29,9 @@ Every computer needs the same version of Sidestep. The installed app looks for a
 
 The window is the same on every computer, and a change made on one shows on the others.
 
-Closing the window keeps Sidestep running in the menu bar (macOS) or notification area (Windows).
-Quit from there. Turn on **Start Sidestep when I log in** under **Settings** to never think about it again.
+Closing the window, also with Cmd+Q, keeps Sidestep running in the menu bar (macOS) or notification area (Windows).
+Click its icon there for the **quick panel**: move the cursor to a computer, switch sound and microphone, send files,
+lock the cursor and see the battery. Right-click the icon to quit. Turn on **Start Sidestep when I log in** under **Settings** to never think about it again.
 
 **Send files and folders** by dropping them on a computer in the window, or from the **Files** page.
 They arrive in Downloads. Copied text and images can be pasted on any connected computer.

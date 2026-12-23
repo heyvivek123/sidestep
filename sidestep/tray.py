@@ -6,21 +6,26 @@ from pathlib import Path
 ICON = Path(__file__).parent / "ui" / "icon.png"
 
 
-def install(show, go_local, quit_app):
-    """Add the icon. Returns a function that removes it, or None if there is no tray."""
+def install(show, open_panel, go_local, quit_app, may_end):
+    """Add the icon. Returns a function that removes it, or None if there is no tray.
+
+    may_end(system) is asked on a Mac when the app should end, with whether that is
+    because the user logs out or shuts down. It returns whether the app does.
+    """
     if sys.platform == "darwin":
-        return _install_macos(show, go_local, quit_app)
+        return _install_macos(show, open_panel, go_local, quit_app, may_end)
     if sys.platform == "win32":
-        return _install_windows(show, go_local, quit_app)
+        return _install_windows(show, open_panel, go_local, quit_app)
     return None
 
 
-def _install_windows(show, go_local, quit_app):
+def _install_windows(show, open_panel, go_local, quit_app):
     import pystray
     from PIL import Image
 
     icon = pystray.Icon("Sidestep", Image.open(ICON), "Sidestep", pystray.Menu(
-        pystray.MenuItem("Open Sidestep", lambda: show(), default=True),
+        pystray.MenuItem("Quick panel", lambda: open_panel(), default=True, visible=False),  # a click on the icon
+        pystray.MenuItem("Open Sidestep", lambda: show()),
         pystray.MenuItem("Bring the cursor back", lambda: go_local()),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("Quit Sidestep", lambda: quit_app()),
@@ -29,13 +34,28 @@ def _install_windows(show, go_local, quit_app):
     return icon.stop
 
 
-def _install_macos(show, go_local, quit_app):
+_mac = {}  # what has to stay alive, and the menu bar item for the panel to open from
+
+
+def _install_macos(show, open_panel, go_local, quit_app, may_end):
     import AppKit
     import objc
     from PyObjCTools import AppHelper
     from webview.platforms.cocoa import BrowserView
 
     class SidestepMenu(AppKit.NSObject):
+        def clicked_(self, sender):
+            event = AppKit.NSApp.currentEvent()
+            other = event and (event.type() == AppKit.NSEventTypeRightMouseUp
+                               or event.modifierFlags() & AppKit.NSEventModifierFlagControl)
+            if not other:
+                open_panel()
+                return
+            item = _mac["item"]
+            item.setMenu_(_mac["menu"])  # with a menu, a click opens that instead
+            item.button().performClick_(None)
+            item.setMenu_(None)
+
         def openWindow_(self, sender):
             show()
 
@@ -45,11 +65,16 @@ def _install_macos(show, go_local, quit_app):
         def quitApp_(self, sender):
             quit_app()
 
-    # Closing the window only hides it, so tell Cmd+Q and logging out apart from
-    # that, and bring the window back when the app is opened again.
+        def powerOff_(self, notification):
+            _mac["ending"] = True
+
+    # Cmd+Q only closes the window, and so does Quit in the Dock. Logging out and
+    # shutting down say so in their request.
     def applicationShouldTerminate_(self, app):
-        quit_app(terminating=True)
-        return AppKit.NSTerminateNow
+        event = AppKit.NSAppleEventManager.sharedAppleEventManager().currentAppleEvent()
+        reason = event and event.attributeDescriptorForKeyword_(int.from_bytes(b"why?", "big"))
+        ends = may_end(bool(reason) or _mac.get("ending", False))
+        return AppKit.NSTerminateNow if ends else AppKit.NSTerminateCancel
 
     def applicationShouldHandleReopen_hasVisibleWindows_(self, app, visible):
         show()
@@ -57,16 +82,21 @@ def _install_macos(show, go_local, quit_app):
 
     objc.classAddMethods(BrowserView.AppDelegate, [
         applicationShouldTerminate_, applicationShouldHandleReopen_hasVisibleWindows_])
-    kept = {}
 
     def build():
-        target = kept["target"] = SidestepMenu.alloc().init()
-        item = kept["item"] = AppKit.NSStatusBar.systemStatusBar().statusItemWithLength_(
+        target = _mac["target"] = SidestepMenu.alloc().init()
+        AppKit.NSWorkspace.sharedWorkspace().notificationCenter().addObserver_selector_name_object_(
+            target, "powerOff:", AppKit.NSWorkspaceWillPowerOffNotification, None)
+        item = _mac["item"] = AppKit.NSStatusBar.systemStatusBar().statusItemWithLength_(
             AppKit.NSSquareStatusItemLength)
         image = AppKit.NSImage.imageWithSystemSymbolName_accessibilityDescription_(
             "cursorarrow.motionlines", "Sidestep")
-        item.button().setImage_(image)
-        menu = AppKit.NSMenu.alloc().init()
+        button = item.button()
+        button.setImage_(image)
+        button.setTarget_(target)
+        button.setAction_("clicked:")
+        button.sendActionOn_(AppKit.NSEventMaskLeftMouseUp | AppKit.NSEventMaskRightMouseUp)
+        menu = _mac["menu"] = AppKit.NSMenu.alloc().init()
         for title, action in (("Open Sidestep", "openWindow:"), ("Bring the cursor back", "goLocal:"),
                               (None, None), ("Quit Sidestep", "quitApp:")):
             if title is None:
@@ -75,10 +105,26 @@ def _install_macos(show, go_local, quit_app):
             entry = AppKit.NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(title, action, "")
             entry.setTarget_(target)
             menu.addItem_(entry)
-        item.setMenu_(menu)
 
     AppHelper.callAfter(build)
     return lambda: None  # goes away with the app
+
+
+def in_dock(on):
+    """On a Mac, show the app in the Dock only while its window is open."""
+    if sys.platform == "darwin":
+        import AppKit
+        from PyObjCTools import AppHelper
+        AppHelper.callAfter(AppKit.NSApp.setActivationPolicy_, AppKit.NSApplicationActivationPolicyRegular if on
+                            else AppKit.NSApplicationActivationPolicyAccessory)
+
+
+def to_front():
+    """Let a dialog that is about to open come in front of other apps."""
+    if sys.platform == "darwin":
+        import AppKit
+        from PyObjCTools import AppHelper
+        AppHelper.callAfter(AppKit.NSApp.activateIgnoringOtherApps_, True)
 
 
 def free_page(window):
