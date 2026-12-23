@@ -110,14 +110,14 @@ def sound():
     name = "BlackHole" if sys.platform == "darwin" else "CABLE Output"
     source = next(d["id"] for d in ma.Devices().get_captures() if name in d["name"])
     def trial(label, least, play, take):
-        buffer = audio.Buffer(); buffer.LEAST = least; buffer._reserve = least
+        asks, gives = set(), set(); buffer = audio.Buffer(); buffer.LEAST = least; buffer._reserve = least
         def feed():
             n = yield b""
-            while True: n = yield buffer.pull(n * 4)
+            while True: asks.add(n); n = yield buffer.pull(n * 4)
         heard = []
         def drain():
             while True:
-                d = yield
+                d = yield; gives.add(len(d) // 2)
                 heard.append((clock(), max(map(abs, d))))
         out = quick(ma.PlaybackDevice, *play[2:])(ma.SampleFormat.SIGNED16, 2, 48000, play[0], audio._cable(ma), play[1])
         cap = quick(ma.CaptureDevice, *take[2:])(ma.SampleFormat.SIGNED16, 2, 48000, take[0], source, take[1])
@@ -131,7 +131,7 @@ def sound():
             if hit: clicks.append(clock())
             buffer.push(loud if hit else quiet)
             if i > 100 and buffer._ran_dry and buffer._ran_dry != was: dry += 1; was = buffer._ran_dry
-        time.sleep(.2); o, c = out._device.playback, cap._device.capture; sizes = f"out {o.internalPeriodSizeInFrames}x{o.internalPeriods} @{o.internalSampleRate} in {c.internalPeriodSizeInFrames}x{c.internalPeriods}"; out.close(); cap.close()
+        time.sleep(.2); sizes = f"asks {sorted(asks)} gives {sorted(gives)}"; out.close(); cap.close()
         d = []
         for c in clicks:
             t = next((t for t, l in heard if t > c and l > 4000), None)
@@ -145,7 +145,7 @@ def sound():
         ("5, play 5x2", 5, (5, 2, 1, 0), (10, 0, 1, 0)),
         ("5, play 5x2, take 5", 5, (5, 2, 1, 0), (5, 0, 1, 0)),
         ("5, play 5x2, take 5, native", 5, (5, 2, 1, 1), (5, 0, 1, 1)),
-        ("5, play 3x2, take 3, native", 5, (3, 2, 1, 1), (3, 0, 1, 1)),
+        ("5, play 5x3, take 5", 5, (5, 3, 1, 0), (5, 0, 1, 0)),
         ("5, play 10x2, take 10, native", 5, (10, 2, 1, 1), (10, 0, 1, 1)),
         ("as now again", 15, now, now)]:
         try: trial(label, *v)
@@ -153,3 +153,4 @@ def sound():
 
 
 {"cursor": cursor, "guest": guest, "sound": sound}[sys.argv[1]]()
+sys.stdout.flush(); os._exit(0)

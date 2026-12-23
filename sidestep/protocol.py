@@ -11,7 +11,7 @@ MAX_CLIPBOARD = 1024 * 1024
 PING_EVERY = 2.0
 DEAD_AFTER = 6.0
 DISCOVERY_PORT = 24851
-MOTION_INTERVAL = 0.004
+MOTION_INTERVAL = 0.002
 CONGESTED = 64 * 1024
 
 
@@ -41,10 +41,11 @@ class Connection:
         self._motion = (x, y)
         loop = asyncio.get_running_loop()
         congested = self.writer.transport.get_write_buffer_size() > CONGESTED
-        if not congested and loop.time() - self._last_motion >= MOTION_INTERVAL:
+        wait = self._last_motion + MOTION_INTERVAL - loop.time()
+        if not congested and wait <= 0:
             self._flush_motion()
         elif self._timer is None:
-            self._timer = loop.call_later(MOTION_INTERVAL, self._motion_due)
+            self._timer = loop.call_later(max(wait, 0), self._motion_due)
 
     def _motion_due(self):
         self._timer = None
