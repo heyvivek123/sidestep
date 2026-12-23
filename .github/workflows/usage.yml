@@ -43,7 +43,7 @@ jobs:
         run: python packaging/usage.py python -m sidestep
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: shot-win-${{ matrix.mode }}, path: dist }
+        with: { name: "shot-win-${{ matrix.mode }}", path: dist }
 
   mac:
     runs-on: macos-15
@@ -79,4 +79,4 @@ jobs:
         run: python packaging/usage.py python -m sidestep
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: shot-mac-${{ matrix.mode }}, path: dist }
+        with: { name: "shot-mac-${{ matrix.mode }}", path: dist }
