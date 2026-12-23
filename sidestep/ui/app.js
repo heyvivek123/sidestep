@@ -2,7 +2,7 @@
 
 const $ = (id) => document.getElementById(id);
 const OS = { windows: "Windows", macos: "macOS", linux: "Linux" };
-const WALLPAPERS = ["sunset", "teal", "pink", "amber"]; // green is always this computer
+const WALLPAPERS = ["ember", "teal", "pink", "sunset"]; // green is always this computer
 let state = null;
 let shown = "";
 let page = "desk";
@@ -280,7 +280,7 @@ function drawDesk() {
       !lit && "offline", d.id === selected && "selected"].filter(Boolean).join(" ");
     tile.replaceChildren(
       ...(active && lit ? [el("span", { className: "beacon" })] : []),
-      el("span", { className: "inset" }, el("b", { textContent: d.name }), el("span", { textContent: status })));
+      el("span", { className: "label" }, el("b", { textContent: d.name }), el("span", { textContent: status })));
     place(tile, d.x, d.y, box);
     if (d !== here) wireTile(tile, d, status);
   }
@@ -366,9 +366,9 @@ function renderPanel(d) {
 
   $("panel").replaceChildren(...[
     el("div", { className: `hero aura ${wallpaper(d.id)}` },
-      badge(active ? "In control" : d.online ? "Connected" : "Offline", active),
-      el("div", { className: "inset" }, el("b", { textContent: d.name }),
-        el("span", { textContent: d.online ? OS[d.os] || "Unknown system" : "Open Sidestep there to reconnect" }))),
+      active ? badge("In control", true) : null,
+      el("div", { className: "label" }, el("b", { textContent: d.name }),
+        el("span", { textContent: d.online ? (OS[d.os] ? OS[d.os] + ", connected" : "Connected") : "Offline. Open Sidestep there to reconnect." }))),
     d.online && el("button", {
       id: "switch", className: "dark", onclick: () => run("switch", { id: active ? null : d.id }),
     }, active ? "Return to this computer" : "Switch to it now", icon("right")),
@@ -392,17 +392,16 @@ function renderPanel(d) {
 function renderGuest() {
   $("hosts").replaceChildren(...state.hosts.map((h) => {
     const tile = el("div", { className: `tile aura ${h.online ? wallpaper(h.id) : "offline"}` },
-      el("div", { className: "inset" },
-        el("div", {}, el("b", { textContent: h.name }),
-          el("span", { textContent: h.online ? "Connected" : h.status || "Connecting" })),
+      el("div", { className: "label" }, el("b", { textContent: h.name }),
+        el("span", { textContent: h.online ? "Connected" : h.status || "Connecting" })),
         el("div", { className: "actions" },
-          h.online ? el("button", { id: "send-" + h.id, className: "dark", textContent: "Send files", onclick: () => chooseFiles(h.id) }) : null,
+          h.online ? el("button", { id: "send-" + h.id, className: "solid", textContent: "Send files", onclick: () => chooseFiles(h.id) }) : null,
           el("button", {
             id: "forget-" + h.id, className: "plain", textContent: "Forget computer",
             onclick: () => confirmAction(`Forget ${h.name}?`,
               "It will no longer be able to control this computer.",
               `Forget ${h.name}`, () => run("forget_host", { id: h.id })),
-          }))));
+          })));
     acceptFiles(tile, h.online ? h.id : null);
     return tile;
   }));
@@ -489,10 +488,9 @@ function renderFiles() {
   const online = peers().filter((p) => p.online);
   $("drops").replaceChildren(...online.map((p) => {
     const tile = el("div", { className: `tile aura ${wallpaper(p.id)}` },
-      el("div", { className: "inset" },
-        el("div", {}, el("b", { textContent: p.name }), el("span", { textContent: "Drop files here" })),
+      el("div", { className: "label" }, el("b", { textContent: p.name }), el("span", { textContent: "Drop files here" })),
         el("div", { className: "actions" },
-          el("button", { id: "choose-" + p.id, className: "dark", textContent: "Choose files", onclick: () => chooseFiles(p.id) }))));
+          el("button", { id: "choose-" + p.id, className: "solid", textContent: "Choose files", onclick: () => chooseFiles(p.id) })));
     acceptFiles(tile, p.id);
     return tile;
   }));
