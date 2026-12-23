@@ -6,6 +6,7 @@ other programs and web pages cannot reach it.
 
 import json
 import secrets
+import sys
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -19,6 +20,15 @@ FILES = {
     "app.js": ("app.js", "text/javascript"),
     "icon.png": ("icon.png", "image/png"),
 }
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        # The window may drop a connection at any time, for example on closing.
+        if not isinstance(sys.exception(), (ConnectionError, TimeoutError)):
+            super().handle_error(request, client_address)
 
 
 def serve(engine, on_show, on_quit):
@@ -94,6 +104,5 @@ def serve(engine, on_show, on_quit):
             else:
                 self._reply(404, b"{}")
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    server.daemon_threads = True
+    server = Server(("127.0.0.1", 0), Handler)
     return server, f"http://127.0.0.1:{server.server_port}{prefix}"
