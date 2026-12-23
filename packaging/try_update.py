@@ -1,6 +1,6 @@
 """Lets a built app update itself, from a made-up release on this computer that holds the same build.
 
-Usage: python packaging/update_test.py <path to the program> <installer or disk image>
+Usage: python packaging/try_update.py <path to the program> <installer or disk image>
 """
 
 import hashlib

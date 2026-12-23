@@ -54,7 +54,7 @@ jobs:
       - name: Let the app update itself
         run: |
           cp -R dist/Sidestep.app "$RUNNER_TEMP/Sidestep.app"
-          python packaging/update_test.py "$RUNNER_TEMP/Sidestep.app/Contents/MacOS/Sidestep" dist/Sidestep-Mac.dmg
+          python packaging/try_update.py "$RUNNER_TEMP/Sidestep.app/Contents/MacOS/Sidestep" dist/Sidestep-Mac.dmg
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -88,7 +88,7 @@ jobs:
           Start-Process dist/Sidestep-Setup.exe -ArgumentList '/S' -Wait
           python packaging/smoke.py "$env:LOCALAPPDATA\Programs\Sidestep\Sidestep.exe"
           if ($LASTEXITCODE) { exit 1 }
-          python packaging/update_test.py "$env:LOCALAPPDATA\Programs\Sidestep\Sidestep.exe" dist/Sidestep-Setup.exe
+          python packaging/try_update.py "$env:LOCALAPPDATA\Programs\Sidestep\Sidestep.exe" dist/Sidestep-Setup.exe
           if ($LASTEXITCODE) { exit 1 }
           Start-Process "$env:LOCALAPPDATA\Programs\Sidestep\Uninstall.exe" -ArgumentList '/S' -Wait
           Start-Sleep 5
