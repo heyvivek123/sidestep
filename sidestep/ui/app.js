@@ -56,9 +56,11 @@ function drawDots(node, text, label = text) {
   return node;
 }
 
-/* Motion. Things that are pressed, dragged or switched spring (see app.css).
-   Things that arrive are revealed: one by one, from right to left, out of a soft blur. */
+/* Motion. Things that are pressed or switched spring (see app.css).
+   Things that arrive are revealed: one by one, from right to left, out of a soft blur.
+   Screens on the desk glide. */
 
+const GLIDE = "cubic-bezier(.22, 1, .36, 1)"; // slows to a stop without a bounce
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 
 /** Reveal nodes one after another, each coming in from the right by this many pixels. */
@@ -66,7 +68,7 @@ function reveal(nodes, distance = 24, delay = 0) {
   if (still.matches) return;
   [...nodes].filter((node) => !node.hidden).forEach((node, i) => node.animate(
     [{ translate: `${distance}px 0px`, filter: "blur(6px)", opacity: 0 }, { translate: "0px 0px", filter: "blur(0px)", opacity: 1 }],
-    { duration: 520, delay: delay + i * 60, easing: "cubic-bezier(.22, 1, .36, 1)", fill: "backwards" }));
+    { duration: 520, delay: delay + i * 60, easing: GLIDE, fill: "backwards" }));
 }
 
 /** Set text, revealing it when it changes. */
@@ -426,7 +428,7 @@ function startDrag(start, d, tile) {
     } else {
       render();
     }
-    // Spring from where it was let go to its new place.
+    // Glide from where it was let go to its new place.
     tile.style.translate = "";
     tile.style.transition = "none";
     const to = tile.getBoundingClientRect();
@@ -436,7 +438,7 @@ function startDrag(start, d, tile) {
     const [a, b] = [middle(from), middle(to)];
     if (!still.matches) tile.animate(
       [{ translate: `${a[0] - b[0]}px ${a[1] - b[1]}px`, scale: "1.06" }, { translate: "0px 0px", scale: "1" }],
-      { duration: 700, easing: getComputedStyle(tile).getPropertyValue("--ease").trim() });
+      { duration: 500, easing: GLIDE });
   };
 }
 

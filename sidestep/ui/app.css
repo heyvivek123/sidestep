@@ -6,7 +6,7 @@
 
 :root {
   color-scheme: light;
-  --ease: cubic-bezier(.3, 1.5, .5, 1); /* for what is pressed, dragged or switched */
+  --ease: cubic-bezier(.3, 1.5, .5, 1); /* for what is pressed or switched */
   --glide: .5s cubic-bezier(.22, 1, .36, 1); /* for everything else that moves */
   --spring: .7s var(--ease);
   --ground: #eceef0;
@@ -312,14 +312,14 @@ button.pill:hover { background: var(--card); }
   min-height: 0;
   padding: 22px 10px 0;
   touch-action: none;
-  transition: left var(--glide), top var(--glide), width var(--glide), height var(--glide), scale var(--spring), box-shadow .25s;
+  transition: left var(--glide), top var(--glide), width var(--glide), height var(--glide), scale var(--glide), box-shadow .25s;
 }
 button.screen { cursor: grab; }
 .screen.selected { box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--ink); }
 .screen.offline { background: var(--sunk); }
 button.screen:hover { scale: 1.03; }
 button.screen:active { scale: .97; }
-button.screen.lifted { z-index: 3; scale: 1.06; cursor: grabbing; transition: scale var(--spring); box-shadow: 0 14px 30px rgb(0 0 0 / .16); }
+button.screen.lifted { z-index: 3; scale: 1.06; cursor: grabbing; transition: scale var(--glide); box-shadow: 0 14px 30px rgb(0 0 0 / .16); }
 .screen.drop, .tile.drop, .pill.drop { box-shadow: 0 0 0 3px var(--card), 0 0 0 6px var(--lime); }
 .screen .label { line-height: 1.25; }
 .screen .label b { font-size: 15px; }
