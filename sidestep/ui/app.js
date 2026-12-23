@@ -367,6 +367,7 @@ $("pair").oninput = () => ($("pair-error").textContent = "");
 
 /* Everything else */
 
+$("clear-transfers").onclick = () => run("clear_transfers");
 $("picker").onchange = (e) => sendFiles(pickFor, [...e.target.files]);
 // A file dropped anywhere else must not replace the window with its contents.
 addEventListener("dragover", (e) => e.preventDefault());

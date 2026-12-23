@@ -177,6 +177,9 @@ class Engine:
             raise
         transfer.finish()
 
+    def do_clear_transfers(self):
+        self.transfers.clear()
+
     def do_reveal(self, id):
         """Show a received file in Finder, Explorer or the file manager."""
         transfer = self.transfers.find(id)
@@ -195,7 +198,7 @@ class Engine:
     def _read_clipboard(self):
         text = self.backend.get_clipboard()
         if text:
-            return ("text", text)
+            return ("text", text.replace("\r\n", "\n"))
         image = self.backend.get_image()
         return ("image", image) if image else None
 
@@ -238,12 +241,11 @@ class Engine:
         if not self.config["clipboard"] or not isinstance(content, (str, bytes)):
             return
         async with self._clip_lock:
+            # The watcher will read this back, recognise it and not return it. If
+            # the user copies something in the meantime, it sees that instead.
+            self._last_clip = (kind, content.replace("\r\n", "\n")) if kind == "text" else clip
             put = self.backend.set_clipboard if kind == "text" else self.backend.set_image
             await asyncio.to_thread(put, content)
-            # Remember it as this system reports it, which can differ from what
-            # was written, or it would bounce back as a new copy.
-            self._clip_token = await asyncio.to_thread(self.backend.clipboard_token)
-            self._last_clip = await asyncio.to_thread(self._read_clipboard) or clip
         if self.config["role"] == "host":
             self.share_clip(clip, skip=sender)
 

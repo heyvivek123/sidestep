@@ -56,9 +56,7 @@ def _install_macos(show, go_local, quit_app):
         return True
 
     objc.classAddMethods(BrowserView.AppDelegate, [
-        objc.selector(applicationShouldTerminate_, signature=b"Q@:@"),
-        objc.selector(applicationShouldHandleReopen_hasVisibleWindows_, signature=b"Z@:@Z"),
-    ])
+        applicationShouldTerminate_, applicationShouldHandleReopen_hasVisibleWindows_])
     kept = {}
 
     def build():

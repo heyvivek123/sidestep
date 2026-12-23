@@ -91,6 +91,9 @@ class Transfers:
     def state(self):
         return [t.state() for t in reversed(self.all) if t.purpose == "file"]
 
+    def clear(self):
+        self.all = [t for t in self.all if t.status == "active"]
+
     def find(self, id_):
         return next((t for t in self.all if t.id == id_), None)
 
