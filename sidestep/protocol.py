@@ -4,7 +4,7 @@ import asyncio
 import json
 import struct
 
-VERSION = 2
+VERSION = 3
 MAX_MESSAGE = 8 * 1024 * 1024
 MAX_HANDSHAKE = 16 * 1024
 MAX_CLIPBOARD = 1024 * 1024

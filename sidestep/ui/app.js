@@ -186,11 +186,13 @@ function render() {
     $("page-desk").hidden = page !== "desk" || state.role !== "host";
     $("page-link").hidden = page !== "desk" || state.role !== "guest";
     $("page-files").hidden = page !== "files";
+    $("page-sound").hidden = page !== "sound";
     $("page-settings").hidden = page !== "settings";
     renderSide();
     if (state.role === "host") renderHost();
     else renderGuest();
     renderFiles();
+    renderSound();
     renderSettings();
   }
   const now = state.role ? `${state.role} ${page}` : "choose";
@@ -647,6 +649,115 @@ function renderFiles() {
     item.querySelector(".soft").textContent = `${t.incoming ? "From" : "To"} ${t.peer}. ${detail}`;
     if (t.status === "active") item.querySelector("progress").value = t.moved;
   });
+}
+
+/* Sound */
+
+const ROUTES = {
+  sound: { title: "Listen", from: "Playing on", to: "Heard on",
+    hint: "Everything the first computer plays, through whatever the second one uses: earphones or speakers." },
+  mic: { title: "Microphone", from: "Microphone on", to: "Used on",
+    hint: "Speak into the first computer and use it in calls and recordings on the second." },
+};
+const cards = {};
+
+/** One route: a tile for each end, a button between them that swaps them, and its settings. */
+function routeCard(name) {
+  const text = ROUTES[name];
+  const change = (changes) => run("set_sound", { name, changes });
+  const end = (side) => {
+    const label = el("b"), pick = el("select", { ariaLabel: text[side], onchange: (e) => change({ [side]: e.target.value }) });
+    const tile = el("div", { className: "tile end" },
+      el("div", { className: "label" }, el("span", { textContent: text[side] }), label), icon("down"), pick);
+    return { tile, label, pick };
+  };
+  const card = { from: end("from"), to: end("to"), status: badge(""), number: el("span", { className: "dots" }) };
+  card.on = el("input", { type: "checkbox", className: "switch", id: name + "-on", onchange: (e) => change({ on: e.target.checked }) });
+  card.keep = el("input", { type: "checkbox", className: "switch", id: name + "-keep", onchange: (e) => change({ keep: e.target.checked }) });
+  card.volume = el("input", { type: "range", id: name + "-volume", min: 0, max: 1, step: 0.01,
+    oninput: () => card.showVolume(), onchange: () => change({ volume: Number(card.volume.value) }) });
+  card.showVolume = () => { drawDots(card.number, Math.round(card.volume.value * 100) + "%"); fill(card.volume); };
+  card.swap = el("button", { className: "swap", id: name + "-swap", ariaLabel: "Swap the two computers", title: "Swap",
+    onclick: () => { card.turns = (card.turns || 0) + 1; card.swap.firstChild.style.rotate = card.turns * 180 + "deg"; change({ from: card.route.to }); } },
+    icon("swap"));
+  card.note = el("p", { className: "soft" });
+  card.help = el("button", { className: "dark", id: name + "-help" });
+  card.trouble = el("div", { className: "trouble" }, card.note, card.help);
+  card.keepRow = el("label", {}, el("span"), card.keep);
+  card.node = el("section", { className: "card route" },
+    el("div", { className: "row" }, el("h2", { textContent: text.title }), card.status),
+    el("p", { className: "soft", textContent: text.hint }),
+    el("div", { className: "ends" }, card.from.tile, card.swap, card.to.tile),
+    card.trouble,
+    el("div", { className: "rows" },
+      el("label", {}, name === "mic" ? "Share the microphone" : "Play the sound there", card.on),
+      name === "mic" ? null : card.keepRow),
+    el("div", { className: "volume" },
+      el("div", { className: "row" }, el("label", { htmlFor: name + "-volume", textContent: "Volume" }), card.number), card.volume));
+  return card;
+}
+
+function renderSound() {
+  const view = state.sound, ready = Boolean(view && view.computers.length > 1);
+  $("sound-none").hidden = ready;
+  $("routes").hidden = !ready;
+  if (!ready) return;
+  for (const name of Object.keys(ROUTES)) {
+    if (!cards[name]) {
+      cards[name] = routeCard(name);
+      $("routes").append(cards[name].node);
+    }
+    const card = cards[name], route = card.route = view[name];
+    const find = (id) => view.computers.find((c) => c.id === id);
+    const [from, to] = [find(route.from), find(route.to)];
+    for (const [end, computer] of [[card.from, from], [card.to, to]]) {
+      end.tile.className = `tile end aura ${computer.online ? computer.look : "offline"}`;
+      say(end.label, computer.name);
+      keepOptions(end.pick, view.computers, computer.id);
+    }
+    const live = route.status === "live";
+    say(card.status, { off: "Off", waiting: "Offline", starting: "Connecting", live: "Live" }[route.status] || "Needs attention");
+    card.status.classList.toggle("on", live);
+    card.on.checked = route.on;
+    card.keep.checked = route.keep;
+    say(card.keepRow.firstChild, `Keep playing on ${from.name} too`);
+    if (document.activeElement !== card.volume) card.volume.value = route.volume;
+    card.showVolume();
+    renderTrouble(card, name, route, from, to);
+  }
+}
+
+function keepOptions(pick, computers, chosen) {
+  const shows = JSON.stringify(computers.map((c) => [c.id, c.name]));
+  if (pick.dataset.drawn !== shows) {
+    pick.dataset.drawn = shows;
+    pick.replaceChildren(...computers.map((c) => el("option", { value: c.id, textContent: c.name })));
+  }
+  pick.value = chosen;
+}
+
+function renderTrouble(card, name, route, from, to) {
+  let note = "", help = null;
+  const cable = state.cable[{ windows: "win32", macos: "darwin" }[to.os]];
+  if (route.status === "driver" && cable) {
+    note = `${to.name} needs ${cable[0]}, a free add-on that lets other programs use a shared microphone. `
+      + `Install it on ${to.name} and restart it. If its sound stops afterwards, choose your speakers again in its sound settings.`;
+    help = [`Get ${cable[0]}`, () => run("get_cable", { os: to.os })];
+  } else if (route.detail) {
+    note = route.detail;
+  } else if (route.status === "waiting") {
+    note = `Starts as soon as ${from.online ? to.name : from.name} is connected.`;
+  } else if (route.status === "live" && name === "mic" && cable) {
+    note = `In your call or recording program on ${to.name}, choose ${cable[3]} as the microphone.`;
+  } else if (route.status === "live" && from.os === "macos") {
+    note = `Hearing nothing? On ${from.name}, allow Sidestep under System Settings, Privacy & Security, Screen & System Audio Recording.`;
+  }
+  const appears = note && card.trouble.hidden;
+  card.trouble.hidden = !note;
+  card.note.textContent = note;
+  card.help.hidden = !help;
+  if (help) [card.help.textContent, card.help.onclick] = help;
+  if (appears) reveal([card.trouble]);
 }
 
 /* Settings */

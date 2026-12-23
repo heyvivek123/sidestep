@@ -32,12 +32,22 @@ Quit from there. Turn on **Start Sidestep when I log in** under **Settings** to 
 **Send files** by dropping them on a computer in the window, or from the **Files** page.
 They arrive in Downloads. Copied text and images can be pasted on any connected computer.
 
+**Hear one computer on another** from the **Sound** page: choose where it plays and where you hear it.
+The first computer goes quiet meanwhile, unless you keep it playing there too. Sharing a Mac's sound needs
+macOS 14.2 or newer and asks for permission once.
+
+**Use one computer's microphone on another** from the same page. The computer that uses it needs a free virtual
+cable, because programs only accept a microphone from a driver: [VB-CABLE](https://vb-audio.com/Cable/) on
+Windows, [BlackHole](https://existential.audio/blackhole/) on a Mac. Then choose **CABLE Output** or **BlackHole**
+as the microphone in your call or recording program.
+
 **Ctrl+Alt+Esc** always brings the mouse and keyboard back (Ctrl+Option+Esc on a Mac keyboard).
 
 ## Limits in this version
 
 - Linux on Wayland is not supported; use an X11 session.
 - Copy and paste covers text up to 1 MB and images up to 64 MB. Send files from the window instead.
+- Sound goes one way at a time, plus one microphone. It cannot be shared from or to Linux.
 - Folders have to be compressed before sending.
 - Each computer applies its own keyboard layout, so set the same one everywhere.
 - On Windows, windows running as administrator ignore input unless Sidestep also runs as administrator.
@@ -62,6 +72,7 @@ Settings and pairing keys are stored in `%APPDATA%\Sidestep`,
 | `sidestep/backends/` | Input capture and injection for each system |
 | `sidestep/protocol.py`, `security.py` | Messages, encryption and identity |
 | `sidestep/transfers.py` | Files and clipboard images, on a connection of their own |
+| `sidestep/sound.py`, `audio.py` | Carrying sound between computers; recording and playing it |
 | `sidestep/ui/` | The window, in plain HTML, CSS and JavaScript. The typeface is Urbanist (SIL Open Font License) |
 | `packaging/` | Icon, app and installer recipes, and a test of the built app |
 

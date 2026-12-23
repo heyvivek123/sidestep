@@ -60,6 +60,16 @@ try:
     received = Path.home() / "Downloads" / "smoke-test.txt"
     assert received.read_bytes() == b"hello"
     received.unlink()
+    # Without a virtual cable this must say so, which shows that sound works in the built app.
+    call(host, "do/set_sound", name="mic", changes={"on": True})
+    for _ in range(100):
+        mic = call(host, "state")["sound"]["mic"]
+        if mic["status"] == "driver":
+            break
+        time.sleep(0.1)
+    else:
+        raise SystemExit(f"unexpected microphone status: {mic}")
+    call(host, "do/set_sound", name="mic", changes={"on": False})
     time.sleep(5)  # long enough for a window or tray problem to show up
 
     for mode in ("dark", "system", "light"):

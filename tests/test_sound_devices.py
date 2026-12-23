@@ -1,0 +1,115 @@
+"""Real sound through a virtual cable. Run by .github/workflows/sound.yml."""
+
+import array
+import math
+import os
+import subprocess
+import sys
+import time
+
+import pytest
+
+if not os.environ.get("SIDESTEP_SOUND_TEST"):
+    pytest.skip("needs a virtual sound cable as the default device", allow_module_level=True)
+
+import faulthandler
+
+faulthandler.dump_traceback_later(60, exit=True)
+
+from sidestep import audio
+from sidestep.audio import MS
+
+TONE = """
+import array, math, miniaudio, time
+def sound():
+    n, t = (yield b""), 0
+    while True:
+        a = array.array("h", (int(9000 * math.sin((t + i) * 2 * math.pi * 440 / 48000)) for i in range(n) for _ in "LR"))
+        t += n
+        n = yield a
+g = sound(); next(g)
+d = miniaudio.PlaybackDevice(miniaudio.SampleFormat.SIGNED16, 2, 48000, 20)
+d.start(g); print("playing", flush=True); time.sleep(30)
+"""
+
+
+def level(data):
+    a = array.array("h", bytes(data))[::7]
+    return math.sqrt(sum(v * v for v in a) / max(1, len(a)))
+
+
+@pytest.fixture
+def tone():
+    p = subprocess.Popen([sys.executable, "-c", TONE], stdout=subprocess.PIPE, text=True)
+    assert p.stdout.readline().strip() == "playing"
+    yield
+    p.kill()
+    p.wait()
+
+
+def record(what, keep, seconds=1.5):
+    heard = bytearray()
+    capture = audio.Capture(what, keep, heard.extend)
+    try:
+        time.sleep(seconds)
+    finally:
+        capture.close()
+    return heard
+
+
+@pytest.mark.parametrize("keep", [True, False])
+def test_hears_what_other_programs_play(tone, keep):
+    heard = record("system", keep)
+    print("keep", keep, "ms", len(heard) / MS, "level", level(heard[-500 * MS:]))
+    assert len(heard) > 1000 * MS
+    assert level(heard[-500 * MS:]) > 1000
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows mutes the device itself")
+def test_speakers_are_muted_and_given_back():
+    from sidestep.backends import volume
+
+    def muted():
+        speakers = volume._Speakers()
+        try:
+            return speakers.muted
+        finally:
+            speakers.close()
+    assert not muted()
+    capture = audio.Capture("system", False, lambda data: None)
+    assert muted()
+    capture.close()
+    assert not muted()
+    volume.mute()  # as if we crashed here
+    assert muted()
+    volume.unmute()
+    assert not muted()
+
+
+def test_microphone_comes_out_of_the_cable_with_little_delay():
+    heard, times = bytearray(), []
+
+    def emit(data):
+        heard.extend(data)
+        times.append((time.monotonic(), len(heard)))
+    devices = audio._library().Devices()
+    print([d["name"] for d in devices.get_playbacks()], [d["name"] for d in devices.get_captures()])
+    player = audio.Player("mic")
+    capture = audio.Capture("mic", False, emit)
+    try:
+        quiet = bytes(10 * MS)
+        loud = array.array("h", (int(9000 * math.sin(i * 0.06)) for i in range(480) for _ in "LR")).tobytes()
+        start = time.monotonic()
+        began = None
+        for i in range(250):
+            if i == 100:
+                began = time.monotonic()
+            player.push(loud if i >= 100 else quiet)
+            time.sleep(max(0, start + (i + 1) * 0.01 - time.monotonic()))
+    finally:
+        player.close()
+        capture.close()
+    assert level(heard[-300 * MS:]) > 500
+    arrived = next(t for t, end in times if t > began and level(heard[max(0, end - 5 * MS):end]) > 1000)
+    print(f"delay through player, cable and capture: {(arrived - began) * 1000:.0f} ms, waiting {player.buffer.waiting:.0f}")
+    assert arrived - began < 0.25

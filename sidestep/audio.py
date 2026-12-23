@@ -1,0 +1,250 @@
+"""Records and plays sound on this computer: 48 kHz, stereo, 16 bit.
+
+"system" is everything the computer plays, "mic" is its microphone. Playing "mic"
+goes to a virtual cable, because other programs only accept a microphone from a driver.
+"""
+
+import array
+import sys
+import threading
+import time
+
+RATE = 48000
+FRAME = 4  # bytes: two channels of two bytes
+MS = RATE // 1000 * FRAME  # bytes in a millisecond
+PERIOD = 10  # milliseconds handed over at a time
+
+# Drivers that pass what is played into them on as a microphone: name, part of the
+# playback device's name, where to get it, what other programs should pick.
+CABLES = {
+    "win32": ("VB-CABLE", "VB-Audio Virtual Cable", "https://vb-audio.com/Cable/", "CABLE Output"),
+    "darwin": ("BlackHole", "BlackHole", "https://existential.audio/blackhole/", "BlackHole"),
+}
+CABLE = CABLES.get(sys.platform)
+
+
+class SoundError(Exception):
+    """A problem worth showing. code is "driver" when a virtual cable is missing."""
+
+    def __init__(self, message, code="error"):
+        super().__init__(message)
+        self.code = code
+
+
+class Buffer:
+    """Evens out the uneven arrival of sound, with as little delay as the network allows."""
+
+    LEAST, MOST = 15, 150  # milliseconds held in reserve
+
+    def __init__(self):
+        self._data = bytearray()
+        self._lock = threading.Lock()
+        self._playing = False
+        self._reserve = self.LEAST
+        self._low = None  # least in the buffer during the current second
+        self._window = 0
+        self._pushed = 0.0
+        self._ran_dry = None  # when the sound last ran out
+
+    @property
+    def waiting(self):
+        """Milliseconds of sound not yet played."""
+        return len(self._data) / MS
+
+    def push(self, data):
+        with self._lock:
+            self._data += data[: len(data) // FRAME * FRAME]
+            self._pushed = time.monotonic()
+            if self._ran_dry and self._pushed - self._ran_dry < 0.3:  # late, not merely quiet
+                self._reserve = min(self.MOST, self._reserve + 10)
+            self._ran_dry = None
+            too_much = len(self._data) - int(self._reserve + 200) * MS
+            if too_much > 0:  # a stalled network delivered everything at once
+                self._skip(len(self._data) - int(self._reserve) * MS)
+
+    def pull(self, size):
+        """Exactly size bytes, silence where there is nothing to play."""
+        with self._lock:
+            if not self._playing:
+                if len(self._data) < size + int(self._reserve) * MS:
+                    if time.monotonic() - self._pushed < 0.1 or len(self._data) < size:
+                        return bytes(size)
+                self._playing, self._low, self._window = True, None, 0
+            out = bytes(self._data[:size])
+            del self._data[:size]
+            if len(out) < size:
+                self._playing, self._ran_dry = False, time.monotonic()
+                return out + bytes(size - len(out))
+            self._settle(size)
+            return out
+
+    def _settle(self, size):
+        """The two computers' clocks differ a little, and delay should shrink again."""
+        left = len(self._data)
+        self._low = left if self._low is None else min(self._low, left)
+        self._window += size
+        if self._window < 1000 * MS:
+            return
+        spare = self._low - int(self._reserve) * MS
+        if spare > 5 * MS:
+            self._skip(min(spare, 20 * MS))
+        elif spare < -self._reserve / 2 * MS:
+            self._stretch(5 * MS)
+        self._reserve = max(self.LEAST, self._reserve - 0.2)
+        self._low, self._window = None, 0
+
+    def _skip(self, size):
+        """Drop size bytes, fading across the cut so that it does not click."""
+        size = size // FRAME * FRAME
+        fade = 5 * MS
+        if len(self._data) < size + fade:
+            return
+        self._data[: size + fade] = _blend(self._data[:fade], self._data[size:size + fade])
+
+    def _stretch(self, size):
+        """Repeat size bytes, fading into the repeat."""
+        if len(self._data) >= 2 * size:
+            self._data[size:size] = _blend(self._data[size:2 * size], self._data[:size])
+
+
+def _blend(old, new):
+    old, new = array.array("h", old), array.array("h", new)
+    n = len(old)
+    return array.array("h", ((a * (n - i) + b * i) // n for i, (a, b) in enumerate(zip(old, new)))).tobytes()
+
+
+def _started(generator):
+    next(generator)
+    return generator
+
+
+def _library():
+    try:
+        import miniaudio
+        return miniaudio
+    except ImportError as e:
+        raise SoundError("Sound is not available on this computer.") from e
+
+
+class Player:
+    def __init__(self, what, volume=1.0, on_stop=lambda: None):
+        ma = _library()
+        self.buffer = Buffer()
+        self.push = self.buffer.push
+        device = _cable(ma) if what == "mic" else None
+        try:
+            self._device = ma.PlaybackDevice(
+                ma.SampleFormat.SIGNED16, 2, RATE, PERIOD, device, app_name="Sidestep")
+            self._device.stop_callback = on_stop
+            self.volume = volume
+            self._device.start(_started(self._feed()))
+        except ma.MiniaudioError as e:
+            raise SoundError("No speakers or headphones were found.") from e
+
+    def _feed(self):
+        frames = yield b""
+        while True:
+            frames = yield self.buffer.pull(frames * FRAME)
+
+    @property
+    def volume(self):
+        return self._volume
+
+    @volume.setter
+    def volume(self, value):
+        self._volume = min(1.0, max(0.0, float(value)))
+        self._device.set_master_volume(self._volume)
+
+    def close(self):
+        self._device.stop_callback = None
+        self._device.close()
+
+
+class Capture:
+    """Calls emit(bytes) on a thread of its own. keep: also let it be heard here."""
+
+    def __init__(self, what, keep, emit, on_stop=lambda: None):
+        ma = _library()
+        self._undo = []
+        try:
+            device = None
+            if what == "mic":
+                _allow_microphone()
+            elif sys.platform == "darwin":
+                device = self._tap(ma, keep)
+            elif sys.platform != "win32":
+                raise SoundError("Only Windows and macOS can share the sound they play.")
+            loopback = what == "system" and sys.platform == "win32"
+            self._device = _device_class(ma, loopback)(
+                ma.SampleFormat.SIGNED16, 2, RATE, PERIOD, device, app_name="Sidestep")
+            self._undo.append(self._device.close)
+            self._device.stop_callback = on_stop
+            self._device.start(_started(self._drain(emit)))
+            if loopback and not keep:
+                from .backends import volume
+                volume.mute()
+                self._undo.append(volume.unmute)
+        except BaseException as e:
+            self.close()
+            if isinstance(e, ma.MiniaudioError) and what == "mic" and e.args[-1] == ma.lib.MA_ACCESS_DENIED:
+                raise SoundError("Windows is blocking the microphone. Allow desktop apps to use it under "
+                                 "Settings, Privacy & security, Microphone.") from e
+            if isinstance(e, ma.MiniaudioError):
+                raise SoundError("No microphone was found." if what == "mic"
+                                 else "This computer's sound could not be recorded.") from e
+            raise
+
+    @staticmethod
+    def _drain(emit):
+        while True:
+            emit((yield).tobytes())
+
+    def _tap(self, ma, keep):
+        from .backends.mactap import NAME, Tap
+        tap = Tap(muted=not keep)
+        self._undo.append(tap.close)
+        devices = ma.Devices()
+        for _ in range(20):  # it takes a moment to appear
+            for d in devices.get_captures():
+                if d["name"] == NAME:
+                    return d["id"]
+            time.sleep(0.05)
+        raise SoundError("This Mac's sound could not be recorded.")
+
+    def close(self):
+        while self._undo:
+            self._undo.pop()()
+
+
+def _device_class(ma, loopback):
+    if not loopback:
+        return ma.CaptureDevice
+
+    class Loopback(ma.CaptureDevice):
+        def _make_context(self, *args):
+            # The one difference from a microphone, set just before the device opens.
+            self._devconfig.deviceType = ma.lib.ma_device_type_loopback
+            return super()._make_context(*args)
+
+    return Loopback
+
+
+def _cable(ma):
+    if CABLE:
+        for d in ma.Devices().get_playbacks():
+            if CABLE[1] in d["name"] and "16ch" not in d["name"].lower():
+                return d["id"]
+        raise SoundError(f"{CABLE[0]} is not installed.", "driver")
+    raise SoundError("Only Windows and macOS can receive a microphone.")
+
+
+def _allow_microphone():
+    if sys.platform != "darwin":
+        return
+    import objc
+    space = {}
+    objc.loadBundle("AVFoundation", space, "/System/Library/Frameworks/AVFoundation.framework")
+    # 1 is restricted, 2 is denied. While undecided, opening the microphone asks.
+    if space["AVCaptureDevice"].authorizationStatusForMediaType_("soun") in (1, 2):
+        raise SoundError("macOS is blocking the microphone. Allow Sidestep under System Settings, "
+                         "Privacy & Security, Microphone.")

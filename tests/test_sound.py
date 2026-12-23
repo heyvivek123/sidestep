@@ -1,0 +1,261 @@
+"""Sound between two engines, with made-up devices in place of real ones."""
+
+import array
+import asyncio
+import math
+import random
+import threading
+import time
+
+import pytest
+
+from sidestep import audio, protocol
+from sidestep.audio import FRAME, MS, Buffer, SoundError
+from sidestep.config import Config
+from sidestep.engine import Engine, UserError
+
+
+class Backend:
+    os_name = "windows"
+    autorepeats = False
+
+    def problem(self): return None
+    def screen(self): return (0, 0, 1000, 800)
+    def cursor(self): return (500, 400)
+    def still_grabbed(self): return True
+    def clipboard_token(self): return 0
+    def get_clipboard(self): return None
+    def get_image(self): return None
+    def clipboard_is_secret(self): return False
+
+
+def wait(check, timeout=8):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if value := check():
+            return value
+        time.sleep(0.02)
+    raise AssertionError("timed out")
+
+
+@pytest.fixture
+def devices(monkeypatch):
+    opened = []
+
+    class Fake:
+        def __init__(self, on_stop):
+            if self.problem:
+                raise self.problem
+            self.on_stop, self.closed = on_stop, False
+            opened.append(self)
+
+        def close(self):
+            self.closed = True
+
+    class Player(Fake):
+        problem = None
+
+        def __init__(self, what, volume, on_stop):
+            self.what, self.volume, self.heard = what, volume, bytearray()
+            super().__init__(on_stop)
+
+        def push(self, data):
+            self.heard += data
+
+    class Capture(Fake):
+        problem = None
+
+        def __init__(self, what, keep, emit, on_stop):
+            self.what, self.keep, self.emit = what, keep, emit
+            super().__init__(on_stop)
+
+    monkeypatch.setattr(audio, "Player", Player)
+    monkeypatch.setattr(audio, "Capture", Capture)
+    opened_now = lambda kind: [d for d in opened if isinstance(d, kind) and not d.closed]
+    return type("Devices", (), {"Player": Player, "Capture": Capture, "open": staticmethod(opened_now)})
+
+
+def engine(directory, **settings):
+    config = Config(directory)
+    config.data.update(settings)
+    e = Engine(config, Backend())
+    e.start()
+    return e
+
+
+@pytest.fixture
+def three(tmp_path, monkeypatch, devices):
+    """A host with two guests."""
+    monkeypatch.setattr(protocol, "DISCOVERY_PORT", 24961)
+    host = engine(tmp_path / "h", role="host", port=24960, name="Host")
+    guests = []
+    for name in ("One", "Two"):
+        guest = engine(tmp_path / name, role="guest", port=24960, name=name)
+        guests.append(guest)
+        host.do("start_pairing", {})
+        guest.do("pair", {"address": "127.0.0.1", "code": host.do("state", {})["code"]})
+    wait(lambda: all(d["online"] for d in host.do("state", {})["devices"]))
+    yield host, *guests
+    for e in (*guests, host):
+        e.stop()
+
+
+def ident(e):
+    return e.config["id"]
+
+
+def route(e, name="sound"):
+    return e.do("state", {})["sound"][name]
+
+
+def check_flow(devices, what):
+    wait(lambda: devices.open(devices.Capture) and devices.open(devices.Player))
+    [capture], [player] = devices.open(devices.Capture), devices.open(devices.Player)
+    assert capture.what == player.what == what
+    sent = random.randbytes(10 * MS)
+    for _ in range(5):
+        capture.emit(sent)
+        time.sleep(0.01)
+    wait(lambda: bytes(player.heard).endswith(sent * 5))
+    return capture, player
+
+
+def test_every_direction(three, devices):
+    host, one, two = three
+    for source, target in ((host, one), (one, host), (one, two)):
+        host.do("set_sound", {"name": "sound", "changes": {"from": ident(source), "to": ident(target), "on": True}})
+        wait(lambda: route(host)["status"] == "live")
+        wait(lambda: len(devices.open(devices.Capture)) == 1)
+        check_flow(devices, "system")
+        host.do("set_sound", {"name": "sound", "changes": {"on": False}})
+        wait(lambda: not devices.open(devices.Capture) and not devices.open(devices.Player))
+    assert route(host)["status"] == "off"
+
+
+def test_microphone_and_sound_together(three, devices):
+    host, one, _ = three
+    host.do("set_sound", {"name": "mic", "changes": {"on": True}})
+    capture, _ = check_flow(devices, "mic")
+    assert (route(host, "mic")["from"], route(host, "mic")["to"]) == (ident(one), ident(host))
+    host.do("set_sound", {"name": "sound", "changes": {"on": True}})
+    wait(lambda: len(devices.open(devices.Capture)) == 2)
+    assert not capture.closed  # one route leaves the other alone
+
+
+def test_controlled_from_the_guest(three, devices):
+    host, one, two = three
+    wait(lambda: one.do("state", {})["sound"])
+    one.do("set_sound", {"name": "sound", "changes": {"on": True, "volume": 0.5}})
+    _, player = check_flow(devices, "system")
+    wait(lambda: route(one)["status"] == "live")
+    one.do("set_sound", {"name": "sound", "changes": {"volume": 0.25}})
+    wait(lambda: player.volume == 0.25)
+    assert not player.closed
+    wait(lambda: route(two)["volume"] == 0.25)
+
+
+def test_choosing_the_other_end_trades_places(three, devices):
+    host, one, _ = three
+    before = route(host)
+    host.do("set_sound", {"name": "sound", "changes": {"from": before["to"]}})
+    assert (route(host)["from"], route(host)["to"]) == (before["to"], before["from"])
+    with pytest.raises(UserError):
+        host.do("set_sound", {"name": "sound", "changes": {"from": "nobody"}})
+
+
+def test_problems_are_shown_and_tried_again(three, devices, monkeypatch):
+    host, one, _ = three
+    monkeypatch.setattr("sidestep.sound.RETRY", 0.2)
+    devices.Player.problem = SoundError("no cable", "driver")
+    host.do("set_sound", {"name": "sound", "changes": {"on": True}})  # fails on the guest
+    host.do("set_sound", {"name": "mic", "changes": {"on": True}})  # fails here
+    for name in ("sound", "mic"):
+        wait(lambda: (route(host, name)["status"], route(host, name)["detail"]) == ("driver", "no cable"))
+    devices.Player.problem = None
+    for name in ("sound", "mic"):
+        wait(lambda: route(host, name)["status"] == "live")
+
+
+def test_devices_close_when_a_computer_leaves_and_reopen(three, devices, monkeypatch):
+    host, one, _ = three
+    host.do("set_sound", {"name": "sound", "changes": {"on": True}})
+    capture, player = check_flow(devices, "system")
+    one.do("set_role", {"role": "host"})  # goes away
+    wait(lambda: capture.closed and player.closed)
+    assert route(host)["status"] == "waiting"
+    one.do("set_role", {"role": "guest"})
+    check_flow(devices, "system")
+
+
+def test_a_lost_device_is_replaced(three, devices, monkeypatch):
+    host, _, _ = three
+    monkeypatch.setattr("sidestep.sound.RETRY", 0.2)
+    host.do("set_sound", {"name": "sound", "changes": {"on": True}})
+    capture, player = check_flow(devices, "system")
+    player.on_stop()
+    wait(lambda: capture.closed and player.closed)
+    check_flow(devices, "system")
+
+
+# The buffer
+
+def tone(ms, start=0):
+    return array.array("h", (int(9000 * math.sin((start + i) * 0.03)) for i in range(ms * 48) for _ in "LR")).tobytes()
+
+
+def play(arrivals, seconds, ppm=0):
+    """Simulate playback. arrivals(ms) says how many milliseconds arrive then."""
+    buffer, out, sent, owed = Buffer(), [], 0, 0.0
+    clock = [0.0]
+    real, time.monotonic = time.monotonic, lambda: clock[0]
+    try:
+        for ms in range(0, seconds * 1000, 10):
+            clock[0] = ms / 1000
+            owed += arrivals(ms) * 48 * (1 + ppm / 1e6)
+            n = int(owed)
+            if n:
+                buffer.push(array.array("h", (int(9000 * math.sin((sent + i) * 0.03)) for i in range(n) for _ in "LR")).tobytes())
+                sent, owed = sent + n, owed - n
+            out.append(buffer.pull(10 * MS))
+    finally:
+        time.monotonic = real
+    return buffer, out
+
+
+def loudest_step(blocks):
+    a = array.array("h", b"".join(blocks))
+    return max(abs(a[i + 2] - a[i]) for i in range(0, len(a) - 2, 2))
+
+
+def test_steady_sound_has_little_delay():
+    buffer, out = play(lambda ms: 10, 10)
+    assert buffer.waiting < 40
+    assert loudest_step(out[10:]) < 400  # an unbroken tone; no clicks
+
+
+@pytest.mark.parametrize("ppm", [-300, 300])
+def test_clocks_that_differ(ppm):
+    buffer, out = play(lambda ms: 10, 60, ppm)
+    assert buffer.waiting < 45
+    assert loudest_step(out[10:]) < 700
+    assert not any(block == bytes(10 * MS) for block in out[10:])
+
+
+def test_delay_shrinks_after_the_network_stalls():
+    # Nothing for 400 ms, then all of it at once.
+    buffer, _ = play(lambda ms: 0 if 2000 <= ms < 2400 else 410 if ms == 2400 else 10, 20)
+    assert buffer.waiting < 60
+
+
+def test_quiet_then_sound_again():
+    buffer, out = play(lambda ms: 10 if ms < 1000 or ms >= 2000 else 0, 3)
+    assert out[150] == bytes(10 * MS)
+    assert out[-1] != bytes(10 * MS)
+    assert buffer._reserve == Buffer.LEAST  # silence is not a network problem
+
+
+def test_real_library_loads():
+    import miniaudio
+    device = miniaudio.PlaybackDevice(
+        miniaudio.SampleFormat.SIGNED16, 2, audio.RATE, 10, backends=[miniaudio.Backend.NULL])
+    device.close()

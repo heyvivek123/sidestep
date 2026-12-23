@@ -15,6 +15,8 @@ DEFAULTS = {
     "edge_delay_ms": 60,
     "clipboard": True,
     "appearance": "light",  # or "dark" or "system"
+    "sound": {},  # host side: which computer's sound plays where; see sound.py
+    "mic": {},
     "devices": {},  # host side: id -> name, token, x, y, os and per-computer options
     "hosts": {},  # guest side: id -> name, token, fingerprint, address, port
 }

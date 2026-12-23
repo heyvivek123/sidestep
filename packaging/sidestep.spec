@@ -11,7 +11,9 @@ a = Analysis(
     [str(root / "packaging/launch.py")],
     pathex=[str(root)],
     datas=[(str(root / "sidestep/ui"), "sidestep/ui")],
-    hiddenimports=["sidestep.backends.macos"] if mac else ["sidestep.backends.windows", "pystray._win32"],
+    hiddenimports=["_cffi_backend", "_miniaudio", *(
+        ["sidestep.backends.macos", "sidestep.backends.mactap"] if mac
+        else ["sidestep.backends.windows", "sidestep.backends.volume", "pystray._win32"])],
     excludes=["tkinter", "test"],
 )
 exe = EXE(
@@ -27,6 +29,8 @@ if mac:
             "LSMinimumSystemVersion": "11.0",
             "NSLocalNetworkUsageDescription": "Sidestep connects to your other computers on this network.",
             "NSDownloadsFolderUsageDescription": "Files sent from your other computers are saved in Downloads.",
+            "NSMicrophoneUsageDescription": "Lets you use this Mac's microphone on your other computers.",
+            "NSAudioCaptureUsageDescription": "Lets you hear this Mac's sound on your other computers.",
             # The window shows a page served by the app itself on this computer.
             "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True, "NSAllowsArbitraryLoadsInWebContent": True},
         },
