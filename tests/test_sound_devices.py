@@ -70,9 +70,9 @@ def tone(tmp_path):
     p.wait()
 
 
-def record(what, keep, seconds=1.5):
+def record(what, keep, device="", seconds=1.5):
     heard = bytearray()
-    capture = audio.Capture(what, keep, "", heard.extend)
+    capture = audio.Capture(what, keep, device, heard.extend)
     try:
         time.sleep(seconds)
     finally:
@@ -200,3 +200,20 @@ def test_callers_do_not_hear_what_the_computer_plays(tone):
     print("in the microphone before", leaked, "and after", now, "still heard by Listen", still)
     assert leaked > 1000 and now < 5 and still > 1000
     assert not audio.outputs()["leaks"]
+
+
+@pytest.mark.parametrize("case", ["running", "started after"])
+def test_diag(case, request, monkeypatch):
+    other = audio.outputs()["others"][0]
+    if case == "running":
+        request.getfixturevalue("tone")
+        audio.play_through(other); time.sleep(1)
+    else:
+        audio.play_through(other); time.sleep(1)
+        request.getfixturevalue("tone")
+    a = level(record("system", True)[-500 * MS:])
+    monkeypatch.setattr(audio.Capture, "_without_us", lambda *args: False)
+    b = level(record("system", True)[-500 * MS:])
+    ma = audio._library(); id_ = [d["name"] for d in ma.Devices().get_captures()]
+    c = level(record("mic", False, "Hi-Fi Cable Output (VB-Audio Hi-Fi Cable)")[-500 * MS:])
+    print("in the microphone DIAG", case, "process loopback", a, "plain loopback", b, "hifi capture", c)
