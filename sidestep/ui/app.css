@@ -6,6 +6,7 @@
 
 :root {
   color-scheme: light;
+  --spring: .7s cubic-bezier(.3, 1.5, .5, 1);
   --ground: #eceef0;
   --card: #f7f8f9;
   --raised: #fff;
@@ -20,6 +21,9 @@
   --lime: #dcf72b;
   --on-lime: #1a1d21;
   --danger: #b3263e;
+}
+@supports (transition-timing-function: linear(0, 1)) {
+  :root { --spring: .7s linear(0, .062, .212, .399, .59, .759, .897, .997, 1.061, 1.096, 1.107, 1.101, 1.086, 1.066, 1.046, 1.027, 1.012, 1.001, .994, .99, .989, .989, .991, .993, .995, .997, .999, 1); }
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
@@ -221,8 +225,11 @@ input[type="range"]::-moz-range-thumb {
 }
 .side nav button:hover, .side nav [aria-current] { color: var(--ink); }
 .pills { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-.side .pills { gap: 11px; overflow: auto; align-content: start; flex: 1; min-height: 58px; margin: -3px; padding: 3px; }
+.side .pills { gap: 11px; overflow: auto; align-content: start; flex: 1; min-height: 64px; margin: -6px; padding: 6px; }
 .pill {
+  display: flex;
+  align-items: center;
+  position: relative;
   width: 100%;
   min-height: 52px;
   padding: 0 15px 0 19px;
@@ -235,10 +242,35 @@ input[type="range"]::-moz-range-thumb {
   text-align: left;
 }
 .pill svg { width: 17px; height: 17px; }
-/* Only the selected row is white. A round button for it sits beside it. */
-.picked { display: flex; gap: 8px; }
-.picked .pill { flex: 1; min-width: 0; font-weight: 500; }
-.round { flex: none; width: 52px; min-height: 52px; padding: 0; background: var(--pill); }
+/* Only the selected row is white. It springs narrower to make room for its close button. */
+.line { display: flex; }
+.line .pill { flex: 1; min-width: 0; transition: background-color .25s, scale var(--spring); }
+.line button:active { scale: .96; }
+.line .badge { transition: opacity .2s, scale var(--spring); }
+.picked .pill { font-weight: 500; }
+.picked .badge { position: absolute; right: 15px; opacity: 0; scale: .6; }
+.slot { flex: none; position: relative; width: 0; transition: width var(--spring); }
+.picked .slot { width: 60px; }
+.round {
+  position: absolute;
+  right: 0;
+  width: 52px;
+  min-height: 52px;
+  padding: 0;
+  background: var(--pill);
+  opacity: 0;
+  visibility: hidden;
+  scale: 0;
+  rotate: -90deg;
+  transition: scale .2s, rotate .2s, opacity .15s, visibility .2s, background-color .15s;
+}
+.picked .round {
+  opacity: 1;
+  visibility: visible;
+  scale: 1;
+  rotate: 0deg;
+  transition: scale var(--spring) .07s, rotate var(--spring) .07s, opacity .15s .07s, background-color .15s;
+}
 .round svg { width: 17px; height: 17px; }
 .round:hover { background: var(--raised); }
 button.pill:hover { background: var(--card); }
@@ -313,6 +345,7 @@ button.screen { cursor: grab; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
 .tiles:empty { display: none; }
 .tile { min-height: 220px; padding: 18px 20px; display: flex; flex-direction: column; justify-content: center; gap: 14px; }
+.tile.selected { box-shadow: 0 0 0 3px var(--ground), 0 0 0 5px var(--ink); }
 .tile.offline { background: var(--sunk); min-height: 0; }
 .tile .actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px; }
 .tile .solid { background: #fff; color: #1a1d21; }

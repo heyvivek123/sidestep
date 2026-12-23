@@ -5,7 +5,7 @@ const OS = { windows: "Windows", macos: "macOS", linux: "Linux" };
 let state = null;
 let shown = "";
 let page = "desk";
-let selected = null;
+let selected; // a computer's id, or null once the person has closed it
 let dragging = false;
 let toastTimer;
 
@@ -150,37 +150,51 @@ function show(name) {
   render();
 }
 
+const rows = new Map(); // kept between draws so that selecting animates
+
+/** A line in the sidebar. Selecting one makes it narrower and pops out a button that closes it. */
+function row(id, name, status, peer) {
+  let node = rows.get(id);
+  if (!node) {
+    node = el("div", { className: "line" },
+      el(peer ? "button" : "div", { className: "pill" }, icon("screen"), el("span", { className: "name" }), badge("")),
+      peer ? el("div", { className: "slot" }, el("button", { className: "round" }, icon("close"))) : null);
+    rows.set(id, node);
+  }
+  const pill = node.firstChild;
+  pill.querySelector(".name").textContent = pill.title = name;
+  const tag = pill.querySelector(".badge");
+  tag.textContent = status;
+  tag.classList.toggle("on", status === "In control");
+  if (peer) {
+    const picked = page === "desk" && id === selected;
+    node.classList.toggle("picked", picked);
+    pill.id = "pill-" + id;
+    pill.setAttribute("aria-pressed", picked);
+    pill.onclick = () => { selected = id; show("desk"); };
+    acceptFiles(pill, peer.online ? id : null);
+    const close = node.querySelector(".round");
+    close.title = close.ariaLabel = `Close ${name}`;
+    close.onclick = () => { selected = null; pill.focus({ focusVisible: false }); render(); };
+  }
+  return node;
+}
+
 function renderSide() {
   const host = state.role === "host";
-  if (host && !peers().some((d) => d.id === selected)) selected = peers()[0]?.id ?? null;
+  if (selected !== null && !peers().some((d) => d.id === selected)) selected = host ? peers()[0]?.id : undefined;
   const active = host && state.devices.find((d) => d.id === state.active);
-  const pills = [el("div", { className: "pill row" },
-    icon("screen"), el("span", { className: "name", textContent: state.name }), badge("Here"))];
-  for (const p of peers()) {
-    const status = p.id === state.active ? "In control" : p.online ? "Online" : "Offline";
-    const picked = host && page === "desk" && p.id === selected;
-    const pill = el("button", {
-      id: "pill-" + p.id, className: "pill", title: p.name,
-      onclick: () => { selected = p.id; show("desk"); },
-    }, icon("screen"), el("span", { className: "name", textContent: p.name }), picked && p.online ? null : badge(status, p.id === state.active));
-    if (host) pill.setAttribute("aria-pressed", picked);
-    if (p.online) acceptFiles(pill, p.id);
-    if (picked && p.online) {
-      const active = p.id === state.active;
-      const title = active ? "Bring cursor back" : `Switch to ${p.name}`;
-      pills.push(el("div", { className: "picked" }, pill, el("button", {
-        id: "go", className: "round", title, ariaLabel: title,
-        onclick: () => run("switch", { id: active ? null : p.id }),
-      }, icon(active ? "close" : "right"))));
-    } else {
-      pills.push(pill);
-    }
-  }
-  if (host) {
-    pills.push(el("button", { id: "add", className: "pill", onclick: () => run("start_pairing") },
-      icon("plus"), el("span", { className: "name", textContent: "Add computer" })));
-  }
-  $("computers").replaceChildren(...pills);
+  const wanted = [
+    row("here", state.name, "Here"),
+    ...peers().map((p) => row(p.id, p.name, p.id === state.active ? "In control" : p.online ? "Online" : "Offline", p)),
+  ];
+  if (host) wanted.push($("add") || el("button", { id: "add", className: "pill", onclick: () => run("start_pairing") },
+    icon("plus"), el("span", { className: "name", textContent: "Add computer" })));
+  for (const [id, node] of rows) if (!wanted.includes(node)) rows.delete(id);
+  for (const node of [...$("computers").children]) if (!wanted.includes(node)) node.remove();
+  wanted.forEach((node, i) => {
+    if ($("computers").children[i] !== node) $("computers").insertBefore(node, $("computers").children[i] || null);
+  });
 
   const online = peers().filter((p) => p.online).length;
   const live = $("live"), action = $("dock-action");
@@ -399,7 +413,7 @@ function renderPanel(d) {
 
 function renderGuest() {
   $("hosts").replaceChildren(...state.hosts.map((h) => {
-    const tile = el("div", { className: `tile aura ${h.online ? h.look : "offline"}` },
+    const tile = el("div", { className: `tile aura ${h.online ? h.look : "offline"} ${h.id === selected ? "selected" : ""}` },
       el("div", { className: "label" }, el("b", { textContent: h.name }),
         el("span", { textContent: h.online ? "Connected" : h.status || "Connecting" })),
         el("div", { className: "actions" },
