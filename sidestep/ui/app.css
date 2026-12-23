@@ -363,8 +363,8 @@ button.screen.lifted { z-index: 3; scale: 1.06; cursor: grabbing; transition: sc
 .slider-card .dots { height: 16px; }
 .unit { display: flex; align-items: flex-end; gap: 8px; line-height: 1; }
 .rows { display: grid; padding: 4px 20px; }
-.rows label { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 56px; padding: 6px 0; line-height: 1.25; }
-.rows label + label { border-top: 1px solid var(--line); }
+.rows label, .line-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 56px; padding: 6px 0; line-height: 1.25; }
+.rows label + label, .line-row, .line-row + label { border-top: 1px solid var(--line); }
 .rows input:not(.switch), .select { width: min(260px, 55%); }
 .select { position: relative; }
 .select select { appearance: none; padding-right: 40px; }
@@ -393,6 +393,13 @@ button.screen.lifted { z-index: 3; scale: 1.06; cursor: grabbing; transition: sc
 .volume .dots { height: 16px; }
 .trouble { display: grid; gap: 12px; justify-items: start; padding: 14px 18px; border-radius: 18px; background: var(--raised); }
 #sound-none { padding: 24px; max-width: none; }
+
+.looks { display: flex; justify-content: space-between; gap: 5px; }
+.swatch { flex: none; width: 23px; height: 23px; min-height: 0; padding: 0; border-radius: 50%; }
+.swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--raised), 0 0 0 4px var(--ink); }
+.swatch:hover { scale: 1.15; }
+.line-row .looks { gap: 12px; }
+.line-row .swatch { width: 28px; height: 28px; }
 
 /* How quickly the selected computer answers */
 .pace { display: flex; align-items: center; gap: 18px; padding: 14px 20px 14px 14px; }
@@ -516,6 +523,8 @@ dialog ol { padding-left: 20px; display: grid; gap: 4px; }
   .desk { height: 260px; min-height: 0; }
   .routes { grid-template-columns: minmax(0, 1fr); }
   .flow { grid-template-columns: minmax(0, 1fr); }
+  .line-row { flex-wrap: wrap; padding: 12px 0; }
+  .line-row .looks { gap: 8px; }
   .pace { flex-wrap: wrap; padding: 14px; }
   .pace canvas { order: 3; flex: 1 0 100%; }
   .ends-text { margin-left: auto; }

@@ -451,6 +451,28 @@ function fill(range) {
 
 let panel; // the parts of the panel that change, for the computer it was built for
 
+const LOOKS = ["green", "ember", "pink", "amber", "sunset", "teal", "coral", "meadow"];
+
+/** The gradients to choose from for one computer. */
+function lookPicker(id) {
+  const node = el("div", { className: "looks", role: "group", ariaLabel: "Gradient" });
+  node.append(...LOOKS.map((look) => el("button", {
+    type: "button", id: `look-${look}-${id || "own"}`, className: "swatch " + look, onclick: () => run("set_look", { id, look }),
+  })));
+  return node;
+}
+
+/** Show which gradient is chosen, and who else uses the others. */
+function showLooks(node, chosen) {
+  LOOKS.forEach((look, i) => {
+    const button = node.children[i], owner = state.role === "host"
+      && [{ name: state.name, look: state.look }, ...state.devices].find((c) => c.look === look);
+    button.setAttribute("aria-pressed", look === chosen);
+    button.title = look[0].toUpperCase() + look.slice(1) + (owner && look !== chosen ? `: trades with ${owner.name}` : "");
+    button.ariaLabel = button.title;
+  });
+}
+
 function renderPanel(d) {
   const hidden = $("panel").hidden, width = $("desk").offsetWidth;
   $("panel").hidden = !d;
@@ -478,6 +500,7 @@ function renderPanel(d) {
   say(panel.jumpText, active ? "Return to this computer" : "Switch to it now");
   panel.jump.onclick = () => run("switch", { id: active ? null : d.id });
   if (document.activeElement !== panel.speed) panel.showSpeed(panel.speed.value = d.speed);
+  showLooks(panel.looks, d.look);
   for (const [key, box] of Object.entries(panel.options)) box.checked = d[key];
 }
 
@@ -505,7 +528,7 @@ function buildPanel(d) {
   });
   showSpeed();
   panel = {
-    id: d.id, speed, showSpeed,
+    id: d.id, speed, showSpeed, looks: lookPicker(d.id),
     hero: el("div"), tag: badge("In control", true), name: el("b"), about: el("span"), jumpText: el("span"),
     jump: el("button", { id: "switch", className: "dark" }),
     send: el("button", { id: "send", className: "white", onclick: () => chooseFiles(d.id) }, icon("file"), "Send files"),
@@ -517,6 +540,7 @@ function buildPanel(d) {
   $("panel").replaceChildren(panel.hero, panel.jump, panel.send,
     el("div", { className: "card slider-card" },
       el("div", { className: "row" }, el("label", { htmlFor: "speed", textContent: "Cursor speed" }), number), speed),
+    el("div", { className: "card slider-card" }, el("span", { textContent: "Gradient" }), panel.looks),
     el("div", { className: "card rows" },
       el("label", {}, "Swap Ctrl with Cmd or Windows key", panel.options.swap_ctrl_meta),
       el("label", {}, "Reverse scroll direction", panel.options.invert_scroll)),
@@ -877,6 +901,9 @@ function renderTrouble(card, name, route, from, to) {
 function renderSettings() {
   if (document.activeElement !== $("name")) $("name").value = state.name;
   $("appearance").value = state.appearance;
+  if (!$("own-look").firstChild) $("own-look").append(lookPicker(null));
+  $("look-row").hidden = state.role !== "host" && !state.hosts.some((h) => h.online);
+  showLooks($("own-look").firstChild, state.look);
   $("autostart").checked = state.autostart;
   $("clipboard").checked = state.clipboard;
   $("delay-card").hidden = state.role !== "host";

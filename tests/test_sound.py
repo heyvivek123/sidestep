@@ -11,7 +11,7 @@ import pytest
 
 from sidestep import audio, protocol
 from sidestep.audio import FRAME, MS, Buffer, SoundError
-from sidestep.config import Config
+from sidestep.config import LOOKS, Config
 from sidestep.engine import Engine, UserError
 
 
@@ -142,6 +142,28 @@ def test_both_ends_can_draw_the_sound(three, devices):
     wait(lambda: host.waves() == one.waves() == {"sound": ends, "mic": ""})
     assert two.waves() == {"sound": "", "mic": ""}
     wait(lambda: host.waves()["sound"] == "")  # quiet again
+
+
+def test_choosing_gradients(three):
+    host, one, two = three
+    looks = lambda e: {c["id"]: c["look"] for c in e.do("state", {})["sound"]["computers"]}
+    wait(lambda: all(e.do("state", {})["sound"] for e in three))
+    before = looks(host)
+    host.do("set_look", {"id": ident(one), "look": before[ident(two)]})  # taken, so they trade
+    after = {**before, ident(one): before[ident(two)], ident(two): before[ident(one)]}
+    assert looks(host) == after
+    wait(lambda: looks(one) == looks(two) == after)
+    wait(lambda: one.do("state", {})["look"] == after[ident(one)])
+
+    free = next(look for look in LOOKS if look not in after.values())
+    two.do("set_look", {"look": free})  # from the computer itself
+    wait(lambda: looks(host)[ident(two)] == free == two.do("state", {})["look"])
+
+    free = next(look for look in LOOKS if look not in looks(host).values())
+    host.do("set_look", {"look": free})  # the main computer
+    wait(lambda: one.do("state", {})["hosts"][0]["look"] == free)
+    with pytest.raises(UserError):
+        host.do("set_look", {"look": "plaid"})
 
 
 def test_response_times(three):

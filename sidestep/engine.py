@@ -408,6 +408,18 @@ class Host:
         self.config["devices"][id][key] = DEVICE_OPTIONS[key](value)
         self.config.save()
 
+    def do_set_look(self, look, id=None):
+        """Give a computer, or this one, a gradient. One that has it already takes the old one."""
+        if look not in LOOKS:
+            raise UserError("Unknown gradient.")
+        computers = {None: self.config, **self.config["devices"]}
+        chosen = computers[None if id == self.config["id"] else id]
+        for computer in computers.values():
+            if computer is not chosen and computer["look"] == look:
+                computer["look"] = chosen["look"]
+        chosen["look"] = look
+        self.config.save()
+
     async def do_forget_device(self, id):
         self.config["devices"].pop(id, None)
         self.config.save()
@@ -561,6 +573,9 @@ class Host:
                     sent = message.get("at")
                     if isinstance(sent, float):
                         link.delays.append(round(max(0.0, time.monotonic() - sent) * 1000, 1))
+                elif message["t"] == "look":
+                    if message.get("look") in LOOKS:
+                        self.do_set_look(message["look"], link.id)
                 elif message["t"] == "microphones":
                     self.sound.heard_of(link.id, message.get("names"))
                 elif message["t"] == "stream_failed":
@@ -969,6 +984,24 @@ class Guest:
             host["look"] = look
             self.config.save()
 
+    def do_set_look(self, look, id=None):
+        """The host decides, so that this computer looks the same everywhere."""
+        if look not in LOOKS:
+            raise UserError("Unknown gradient.")
+        if not self.sessions:
+            raise UserError("Connect to your main computer first.")
+        for connection in self.sessions.values():
+            connection.send("look", look=look)
+
+    def _take_looks(self, id_, computers):
+        """Follow gradients chosen on the host."""
+        looks = {c["id"]: c for c in computers}
+        host, own = self.config["hosts"][id_], looks[self.config["id"]]["look"]
+        look = self._host_look(looks[id_], host)
+        if own in LOOKS and (own, look) != (self.config["look"], host["look"]):
+            host["look"] = look
+            self.config["look"] = own
+
     def _host_look(self, message, host=None):
         """The gradient a host uses for itself, unless another host here already has it."""
         used = [h["look"] for h in self.config["hosts"].values() if h is not host]
@@ -1070,6 +1103,8 @@ class Guest:
             elif kind == "offer":
                 self.engine.spawn(self._collect(id_, m["id"]))
             elif kind in ("sound", "volume", "stream"):
+                if kind == "sound":
+                    self._take_looks(id_, m["view"]["computers"])
                 self.sound.handle(id_, connection, m)
             elif kind == "echo":
                 connection.send("echo", at=m["at"])
