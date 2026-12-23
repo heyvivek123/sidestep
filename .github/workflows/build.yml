@@ -91,7 +91,7 @@ jobs:
           python packaging/try_update.py "$env:LOCALAPPDATA\Programs\Sidestep\Sidestep.exe" dist/Sidestep-Setup.exe
           if ($LASTEXITCODE) { exit 1 }
           Start-Process "$env:LOCALAPPDATA\Programs\Sidestep\Uninstall.exe" -ArgumentList '/S' -Wait
-          Start-Sleep 5
+          for ($i = 0; $i -lt 25 -and (Test-Path "$env:LOCALAPPDATA\Programs\Sidestep\Sidestep.exe"); $i++) { Start-Sleep 1 }
           if (Test-Path "$env:LOCALAPPDATA\Programs\Sidestep\Sidestep.exe") { throw "Uninstalling left files behind" }
       - uses: actions/upload-artifact@v4
         if: always()

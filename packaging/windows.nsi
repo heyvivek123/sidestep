@@ -20,11 +20,8 @@ SetCompressor /SOLID lzma
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
 
-Section
-  ; Stop a running copy so its files can be replaced.
-  IfFileExists "$INSTDIR\Sidestep.exe" 0 +2
-    ExecWait '"$INSTDIR\Sidestep.exe" --quit'
-  ; Its program file stays locked for a moment longer.
+; Its file stays locked for a moment after it closed. Give up after 15 seconds.
+!macro DELETE_PROGRAM
   StrCpy $0 0
   wait:
     Delete "$INSTDIR\Sidestep.exe"
@@ -33,6 +30,13 @@ Section
     Sleep 250
     IntCmp $0 60 gone wait gone
   gone:
+!macroend
+
+Section
+  ; Stop a running copy so its files can be replaced.
+  IfFileExists "$INSTDIR\Sidestep.exe" 0 +2
+    ExecWait '"$INSTDIR\Sidestep.exe" --quit'
+  !insertmacro DELETE_PROGRAM
   RMDir /r "$INSTDIR\_internal"
   SetOutPath "$INSTDIR"
   File /r "..\dist\Sidestep\*.*"
@@ -62,10 +66,10 @@ SectionEnd
 
 Section Uninstall
   ExecWait '"$INSTDIR\Sidestep.exe" --quit'
+  !insertmacro DELETE_PROGRAM
   Delete "$SMPROGRAMS\Sidestep.lnk"
   Delete "$DESKTOP\Sidestep.lnk"
   RMDir /r "$INSTDIR\_internal"
-  Delete "$INSTDIR\Sidestep.exe"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Sidestep"
