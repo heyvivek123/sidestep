@@ -49,7 +49,7 @@ def tone():
 
 def record(what, keep, seconds=1.5):
     heard = bytearray()
-    capture = audio.Capture(what, keep, heard.extend)
+    capture = audio.Capture(what, keep, "", heard.extend)
     try:
         time.sleep(seconds)
     finally:
@@ -76,7 +76,7 @@ def test_speakers_are_muted_and_given_back():
         finally:
             speakers.close()
     assert not muted()
-    capture = audio.Capture("system", False, lambda data: None)
+    capture = audio.Capture("system", False, "", lambda data: None)
     assert muted()
     capture.close()
     assert not muted()
@@ -94,8 +94,10 @@ def test_microphone_comes_out_of_the_cable_with_little_delay():
         times.append((time.monotonic(), len(heard)))
     devices = audio._library().Devices()
     print([d["name"] for d in devices.get_playbacks()], [d["name"] for d in devices.get_captures()])
+    # By name, as when a microphone has been chosen.
+    cable = next(d["name"] for d in devices.get_captures() if "BlackHole" in d["name"] or "CABLE" in d["name"])
     player = audio.Player("mic")
-    capture = audio.Capture("mic", False, emit)
+    capture = audio.Capture("mic", False, cable, emit)
     try:
         quiet = bytes(10 * MS)
         loud = array.array("h", (int(9000 * math.sin(i * 0.06)) for i in range(480) for _ in "LR")).tobytes()
@@ -113,3 +115,9 @@ def test_microphone_comes_out_of_the_cable_with_little_delay():
     arrived = next(t for t, end in times if t > began and level(heard[max(0, end - 5 * MS):end]) > 1000)
     print(f"delay through player, cable and capture: {(arrived - began) * 1000:.0f} ms, waiting {player.buffer.waiting:.0f}")
     assert arrived - began < 0.25
+
+
+def test_a_missing_microphone_is_named():
+    print("microphones", audio.microphones())
+    with pytest.raises(audio.SoundError, match="Old headset is not connected"):
+        audio.Capture("mic", False, "Old headset", lambda data: None)

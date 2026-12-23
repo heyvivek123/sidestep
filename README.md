@@ -38,7 +38,8 @@ macOS 14.2 or newer and asks for permission once.
 
 **Use one computer's microphone on another** from the same page. The computer that uses it needs a free virtual
 cable, because programs only accept a microphone from a driver: [VB-CABLE](https://vb-audio.com/Cable/) on
-Windows, [BlackHole](https://existential.audio/blackhole/) on a Mac. Then choose **CABLE Output** or **BlackHole**
+Windows, [BlackHole](https://existential.audio/blackhole/) on a Mac. **Automatic** uses
+whichever microphone that computer has selected; pick one by name to always use it. Then choose **CABLE Output** or **BlackHole**
 as the microphone in your call or recording program.
 
 **Ctrl+Alt+Esc** always brings the mouse and keyboard back (Ctrl+Option+Esc on a Mac keyboard).

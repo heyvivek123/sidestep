@@ -545,6 +545,8 @@ class Host:
                         self.sound.set_route(message.get("name"), message.get("changes"))
                     except (TypeError, ValueError) as e:
                         raise ProtocolError("malformed message") from e
+                elif message["t"] == "microphones":
+                    self.sound.heard_of(link.id, message.get("names"))
                 elif message["t"] == "stream_failed":
                     self.sound.failed(link, message)
         finally:
@@ -964,6 +966,7 @@ class Guest:
             self.status.pop(id_, None)
             tasks = [asyncio.create_task(protocol.keep_alive(connection)),
                      asyncio.create_task(self._report_screen(connection))]
+            self.sound.opened(id_, connection)
             while True:
                 await self._handle(id_, connection, await connection.receive())
         finally:

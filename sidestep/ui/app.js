@@ -683,6 +683,7 @@ function routeCard(name) {
   card.note = el("p", { className: "soft" });
   card.help = el("button", { className: "dark", id: name + "-help" });
   card.trouble = el("div", { className: "trouble" }, card.note, card.help);
+  card.device = el("select", { id: name + "-device", onchange: (e) => change({ device: e.target.value }) });
   card.keepRow = el("label", {}, el("span"), card.keep);
   card.node = el("section", { className: "card route" },
     el("div", { className: "row" }, el("h2", { textContent: text.title }), card.status),
@@ -691,7 +692,9 @@ function routeCard(name) {
     card.trouble,
     el("div", { className: "rows" },
       el("label", {}, name === "mic" ? "Share the microphone" : "Play the sound there", card.on),
-      name === "mic" ? null : card.keepRow),
+      name === "mic"
+        ? el("label", {}, "Device", el("span", { className: "select" }, card.device, icon("down")))
+        : card.keepRow),
     el("div", { className: "volume" },
       el("div", { className: "row" }, el("label", { htmlFor: name + "-volume", textContent: "Volume" }), card.number), card.volume));
   return card;
@@ -721,6 +724,12 @@ function renderSound() {
     card.on.checked = route.on;
     card.keep.checked = route.keep;
     say(card.keepRow.firstChild, `Keep playing on ${from.name} too`);
+    if (name === "mic") {
+      const names = from.microphones || [], chosen = route.device || "";
+      const choices = [{ id: "", name: "Automatic" }, ...names.map((n) => ({ id: n, name: n }))];
+      if (chosen && !names.includes(chosen)) choices.push({ id: chosen, name: chosen + " (not connected)" });
+      keepOptions(card.device, choices, chosen);
+    }
     if (document.activeElement !== card.volume) card.volume.value = route.volume;
     card.showVolume();
     renderTrouble(card, name, route, from, to);

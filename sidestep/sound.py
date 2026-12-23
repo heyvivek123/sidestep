@@ -16,6 +16,7 @@ from .protocol import ProtocolError
 ROUTES = {"sound": "system", "mic": "mic"}
 MOST_QUEUED = 60 * audio.MS  # what is late is dropped rather than delaying the rest
 RETRY = 3
+LOOK = 4  # seconds between looks for microphones
 
 
 def write(connection, data):
@@ -29,6 +30,17 @@ def write(connection, data):
 async def read(connection):
     size = struct.unpack(">H", await connection.reader.readexactly(2))[0]
     return await connection.reader.readexactly(size)
+
+
+async def watch_microphones(tell):
+    """Call tell(names) at first and whenever a microphone comes or goes."""
+    known = None
+    while True:
+        names = await asyncio.to_thread(audio.microphones)
+        if names != known:
+            known = names
+            tell(names)
+        await asyncio.sleep(LOOK)
 
 
 async def _open(kind, *args):
@@ -86,31 +98,40 @@ class HostSound:
     def __init__(self, host):
         self.host, self.config = host, host.config
         self.runs = {}
-        self._publisher = None
+        self._tasks = []
+        self.microphones = {}  # computer id -> names
 
     def start(self):
-        self._publisher = asyncio.create_task(self._publish())
+        here = self.config["id"]
+        self._tasks = [
+            asyncio.create_task(self._publish()),
+            asyncio.create_task(watch_microphones(lambda names: self.heard_of(here, names)))]
         self.update()
 
     async def stop(self):
-        tasks = [self._publisher, *(run.task for run in self.runs.values())]
+        tasks = [*self._tasks, *(run.task for run in self.runs.values())]
         self.runs = {}
-        for task in filter(None, tasks):
+        for task in tasks:
             task.cancel()
-        await asyncio.gather(*filter(None, tasks), return_exceptions=True)
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+    def heard_of(self, id_, names):
+        """A computer has said which microphones it has."""
+        if isinstance(names, list):
+            self.microphones[id_] = [str(name)[:200] for name in names[:50]]
 
     # Settings
 
     def _route(self, name):
         """The saved route, with ends that exist."""
         here, others = self.config["id"], list(self.config["devices"])
-        route = {"on": False, "volume": 1.0, "keep": False, **self.config[name]}
+        route = {"on": False, "volume": 1.0, "keep": False, "device": "", **self.config[name]}
         first, second = route.get("from"), route.get("to")
         known = {here, *others}
         if not {first, second} <= known or first == second:
             other = others[0] if others else None
             first, second = (here, other) if name == "sound" else (other, here)
-            route["on"] = False
+            route["on"], route["device"] = False, ""
         return {**route, "from": first, "to": second}
 
     def set_route(self, name, changes):
@@ -124,12 +145,16 @@ class HostSound:
                 route[key] = value
             elif key in ("on", "keep"):
                 route[key] = bool(value)
+            elif key == "device" and name == "mic" and isinstance(value, str):
+                route[key] = value[:200]
             elif key == "volume":
                 route[key] = min(1.0, max(0.0, float(value)))
             else:
                 raise ProtocolError("malformed message")
         if route["from"] == route["to"]:  # choosing the other end trades places
             route["to" if "from" in changes else "from"] = before[0 if "from" in changes else 1]
+        if route["from"] != before[0]:  # the choice was among the other computer's
+            route["device"] = changes.get("device", "")
         self.config[name] = route
         self.update()
 
@@ -141,6 +166,8 @@ class HostSound:
              "os": host.backend.os_name, "online": True},
             *({"id": id_, "name": d["name"], "look": d["look"], "os": d["os"], "online": id_ in host.links}
               for id_, d in self.config["devices"].items())]}
+        for computer in view["computers"]:
+            computer["microphones"] = self.microphones.get(computer["id"], [])
         for name in ROUTES:
             route, run = self._route(name), self.runs.get(name)
             status = "off" if not route["on"] else run.status if run else "waiting"
@@ -167,7 +194,7 @@ class HostSound:
             here = self.config["id"]
             wanted = route["on"] and all(
                 id_ == here or id_ in self.host.links for id_ in (route["from"], route["to"]))
-            same = run and wanted and all(run.route[k] == route[k] for k in ("from", "to", "keep"))
+            same = run and wanted and all(run.route[k] == route[k] for k in ("from", "to", "keep", "device"))
             if run and not same:
                 del self.runs[name]
                 run.task.cancel()
@@ -219,7 +246,7 @@ class HostSound:
                 sink, waits = lambda data: write(far, data), [_hush(far)]
             if run.route["from"] == self.config["id"]:
                 capture, gone = await _open(
-                    audio.Capture, run.what, run.route["keep"],
+                    audio.Capture, run.what, run.route["keep"], run.route["device"],
                     lambda data: loop.call_soon_threadsafe(sink, data))
                 opened.append(capture)
                 waits.append(gone)
@@ -238,7 +265,7 @@ class HostSound:
         """Have another computer open its end, and wait until it connects."""
         link = self.host.links[run.route[end]]
         link.connection.send("stream", id=run.id, do=do, what=run.what,
-                             volume=run.route["volume"], keep=run.route["keep"])
+                             volume=run.route["volume"], keep=run.route["keep"], device=run.route["device"])
         async with asyncio.timeout(20):
             return await _first(asyncio.shield(run.ends[do]), asyncio.shield(run.failed))
 
@@ -279,6 +306,12 @@ class GuestSound:
             return
         raise ProtocolError("Connect to your main computer first.")
 
+    def opened(self, id_, connection):
+        """A host has been reached."""
+        task = asyncio.create_task(
+            watch_microphones(lambda names: connection.send("microphones", names=names)))
+        self._tasks.setdefault(id_, set()).add(task)
+
     def handle(self, id_, connection, m):
         if m["t"] == "sound":
             self.views[id_] = m["view"]
@@ -312,7 +345,7 @@ class GuestSound:
                 await _first(_pump(connection, device.push), gone)
             else:
                 device, gone = await _open(
-                    audio.Capture, m["what"], bool(m["keep"]),
+                    audio.Capture, m["what"], bool(m["keep"]), str(m.get("device") or ""),
                     lambda data: loop.call_soon_threadsafe(write, connection, data))
                 await _first(_hush(connection), gone)
         except SoundError as e:

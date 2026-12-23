@@ -65,12 +65,13 @@ def devices(monkeypatch):
     class Capture(Fake):
         problem = None
 
-        def __init__(self, what, keep, emit, on_stop):
-            self.what, self.keep, self.emit = what, keep, emit
+        def __init__(self, what, keep, microphone, emit, on_stop):
+            self.what, self.keep, self.microphone, self.emit = what, keep, microphone, emit
             super().__init__(on_stop)
 
     monkeypatch.setattr(audio, "Player", Player)
     monkeypatch.setattr(audio, "Capture", Capture)
+    monkeypatch.setattr(audio, "microphones", lambda: ["Built-in", "Earphones"])
     opened_now = lambda kind: [d for d in opened if isinstance(d, kind) and not d.closed]
     return type("Devices", (), {"Player": Player, "Capture": Capture, "open": staticmethod(opened_now)})
 
@@ -140,6 +141,24 @@ def test_microphone_and_sound_together(three, devices):
     host.do("set_sound", {"name": "sound", "changes": {"on": True}})
     wait(lambda: len(devices.open(devices.Capture)) == 2)
     assert not capture.closed  # one route leaves the other alone
+
+
+def test_choosing_a_microphone(three, devices):
+    host, one, _ = three
+    listed = lambda e: {c["id"]: c["microphones"] for c in e.do("state", {})["sound"]["computers"]}
+    wait(lambda: listed(host)[ident(one)] == listed(host)[ident(host)] == ["Built-in", "Earphones"])
+    host.do("set_sound", {"name": "mic", "changes": {"on": True}})
+    capture, _ = check_flow(devices, "mic")
+    assert capture.microphone == ""
+    wait(lambda: one.do("state", {})["sound"])
+    one.do("set_sound", {"name": "mic", "changes": {"device": "Built-in"}})  # while it is live
+    wait(lambda: capture.closed)
+    capture, _ = check_flow(devices, "mic")
+    assert capture.microphone == "Built-in"
+    host.do("set_sound", {"name": "mic", "changes": {"from": ident(host)}})  # another computer's list
+    assert route(host, "mic")["device"] == ""
+    host.do("set_sound", {"name": "mic", "changes": {"device": "Earphones"}})
+    wait(lambda: any(c.microphone == "Earphones" for c in devices.open(devices.Capture)))
 
 
 def test_controlled_from_the_guest(three, devices):

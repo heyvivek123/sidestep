@@ -161,15 +161,19 @@ class Player:
 
 
 class Capture:
-    """Calls emit(bytes) on a thread of its own. keep: also let it be heard here."""
+    """Calls emit(bytes) on a thread of its own. keep: also let it be heard here.
 
-    def __init__(self, what, keep, emit, on_stop=lambda: None):
+    microphone is a name from microphones(), or "" for the one the system uses.
+    """
+
+    def __init__(self, what, keep, microphone, emit, on_stop=lambda: None):
         ma = _library()
         self._undo = []
         try:
             device = None
             if what == "mic":
                 _allow_microphone()
+                device = _microphone(ma, microphone)
             elif sys.platform == "darwin":
                 device = self._tap(ma, keep)
             elif sys.platform != "win32":
@@ -236,6 +240,26 @@ def _cable(ma):
                 return d["id"]
         raise SoundError(f"{CABLE[0]} is not installed.", "driver")
     raise SoundError("Only Windows and macOS can receive a microphone.")
+
+
+def microphones():
+    """Names of this computer's microphones, without the virtual ones."""
+    try:
+        ma = _library()
+        names = [d["name"] for d in ma.Devices().get_captures()]
+    except Exception:  # no sound system at all
+        return []
+    virtual = [cable[1] for cable in CABLES.values()] + ["Sidestep sound"]
+    return sorted({n for n in names if not any(v in n for v in virtual)})
+
+
+def _microphone(ma, name):
+    if not name:
+        return None
+    for d in ma.Devices().get_captures():
+        if d["name"] == name:
+            return d["id"]
+    raise SoundError(f"{name} is not connected. Connect it or choose another microphone.")
 
 
 def _allow_microphone():
