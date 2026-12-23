@@ -14,11 +14,11 @@ FRAME = 4  # bytes: two channels of two bytes
 MS = RATE // 1000 * FRAME  # bytes in a millisecond
 PERIOD = 10  # milliseconds handed over at a time
 
-# Drivers that pass what is played into them on as a microphone: name, start of the
+# Drivers that pass what is played into them on as a microphone: name, part of the
 # playback device's name, where to get it, what other programs should pick.
 CABLES = {
-    "win32": ("VB-CABLE", "CABLE Input", "https://vb-audio.com/Cable/", "CABLE Output"),
-    "darwin": ("BlackHole", "BlackHole", "https://existential.audio/blackhole/", "BlackHole 2ch"),
+    "win32": ("VB-CABLE", "VB-Audio Virtual Cable", "https://vb-audio.com/Cable/", "CABLE Output"),
+    "darwin": ("BlackHole", "BlackHole", "https://existential.audio/blackhole/", "BlackHole"),
 }
 CABLE = CABLES.get(sys.platform)
 
@@ -232,7 +232,7 @@ def _device_class(ma, loopback):
 def _cable(ma):
     if CABLE:
         for d in ma.Devices().get_playbacks():
-            if d["name"].startswith(CABLE[1]):
+            if CABLE[1] in d["name"] and "16ch" not in d["name"].lower():
                 return d["id"]
         raise SoundError(f"{CABLE[0]} is not installed.", "driver")
     raise SoundError("Only Windows and macOS can receive a microphone.")

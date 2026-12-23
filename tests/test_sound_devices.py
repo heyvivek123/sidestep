@@ -92,8 +92,10 @@ def test_microphone_comes_out_of_the_cable_with_little_delay():
     def emit(data):
         heard.extend(data)
         times.append((time.monotonic(), len(heard)))
-    capture = audio.Capture("mic", False, emit)
+    devices = audio._library().Devices()
+    print([d["name"] for d in devices.get_playbacks()], [d["name"] for d in devices.get_captures()])
     player = audio.Player("mic")
+    capture = audio.Capture("mic", False, emit)
     try:
         quiet = bytes(10 * MS)
         loud = array.array("h", (int(9000 * math.sin(i * 0.06)) for i in range(480) for _ in "LR")).tobytes()
