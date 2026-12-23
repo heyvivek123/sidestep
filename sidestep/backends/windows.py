@@ -72,6 +72,8 @@ GlobalLock = _declare(kernel32, "GlobalLock", w.LPVOID, w.HGLOBAL)
 GlobalUnlock = _declare(kernel32, "GlobalUnlock", w.BOOL, w.HGLOBAL)
 GlobalFree = _declare(kernel32, "GlobalFree", w.HGLOBAL, w.HGLOBAL)
 GlobalSize = _declare(kernel32, "GlobalSize", ctypes.c_size_t, w.HGLOBAL)
+GetCurrentThread = _declare(kernel32, "GetCurrentThread", w.HANDLE)
+SetThreadPriority = _declare(kernel32, "SetThreadPriority", w.BOOL, w.HANDLE, ctypes.c_int)
 GetModuleHandle = _declare(kernel32, "GetModuleHandleW", w.HMODULE, w.LPCWSTR)
 
 CF_UNICODETEXT = 13
@@ -130,6 +132,7 @@ class WindowsBackend:
         _be_dpi_aware()
         _stay_responsive()
         self._hooks = None
+        self._parked = None
         self._secret_format = RegisterFormat("ExcludeClipboardContentFromMonitorProcessing")
         self._png_format = RegisterFormat("PNG")
 
@@ -140,9 +143,9 @@ class WindowsBackend:
         return tuple(user32.GetSystemMetrics(i) for i in (76, 77, 78, 79))
 
     def cursor(self):
+        """None while Windows hides it: on the lock screen and at administrator prompts."""
         point = w.POINT()
-        GetCursorPos(ctypes.byref(point))
-        return (point.x, point.y)
+        return (point.x, point.y) if GetCursorPos(ctypes.byref(point)) else None
 
     def buttons_down(self):
         return any(GetAsyncKeyState(vk) & 0x8000 for vk in (1, 2, 4))
@@ -156,8 +159,16 @@ class WindowsBackend:
         hooks = _Hooks(emit)
         if hooks.begin():
             self._hooks = hooks
+            self._parked = self.cursor()
             return True
+        hooks.end()
         return False
+
+    def still_grabbed(self):
+        """Windows can drop the hooks without a word. The cursor, which they hold
+        in place, then starts to move."""
+        here = self.cursor()
+        return bool(here and self._parked) and max(abs(a - b) for a, b in zip(here, self._parked)) <= 2
 
     def ungrab(self):
         if self._hooks:
@@ -309,6 +320,8 @@ class _Hooks:
 
     def _run(self):
         self.tid = kernel32.GetCurrentThreadId()
+        # Windows drops hooks that answer slowly, so this thread goes first.
+        SetThreadPriority(GetCurrentThread(), 15)
         mouse_proc, key_proc = HOOKPROC(self._on_mouse), HOOKPROC(self._on_key)
         module = GetModuleHandle(None)
         hooks = [SetHook(14, mouse_proc, module, 0), SetHook(13, key_proc, module, 0)]
@@ -330,10 +343,10 @@ class _Hooks:
         if message == 0x0200:
             # Blocked moves never land, so the offset from the cursor is the movement.
             here = w.POINT()
-            GetCursorPos(ctypes.byref(here))
-            dx, dy = info.pt.x - here.x, info.pt.y - here.y
-            if dx or dy:
-                self.emit("motion", dx, dy)
+            if GetCursorPos(ctypes.byref(here)):
+                dx, dy = info.pt.x - here.x, info.pt.y - here.y
+                if dx or dy:
+                    self.emit("motion", dx, dy)
         elif message == 0x020A:
             self.emit("scroll", 0, high)
         elif message == 0x020E:

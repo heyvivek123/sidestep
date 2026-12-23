@@ -36,6 +36,10 @@ def clamp(value, low, high):
     return max(low, min(high, value))
 
 
+def log(message):
+    print(time.strftime("%Y-%m-%d %H:%M:%S"), message, flush=True)
+
+
 def lan_address():
     """The address other computers most likely reach us at. Sends no packets."""
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
@@ -298,6 +302,8 @@ class Host:
         self.error = None
         self.offers = {}  # transfer id -> Offer waiting for its guest
         self._server = None
+        self.notice = None  # why the cursor last had to come back
+        self._recaptures = []  # when capturing had to be started again
         self._crossing = None  # (direction, timer) while pushing against an edge
         self._tasks = []
         self._handlers = set()
@@ -325,7 +331,7 @@ class Host:
 
     def state(self):
         return {
-            "error": self.error,
+            "error": self.error or self.notice,
             "code": self.code["value"] if self._pairing_open() else None,
             "locked": self.locked,
             "active": self.active.id if self.active else None,
@@ -579,13 +585,54 @@ class Host:
     async def _watch_edges(self):
         """Notice the local cursor resting against an edge that leads somewhere."""
         while True:
-            if self.active or self.locked or not self.links:
-                await asyncio.sleep(0.05)
-                continue
-            left, top, width, height = self.backend.screen()
-            x, y = self.backend.cursor()
-            self._push(self._edge(x - left, y - top, width, height))
-            await asyncio.sleep(0.008)
+            pause = 0.008
+            try:
+                if self.active:
+                    self._check_capture()
+                    pause = 0.05
+                elif self.locked or not self.links:
+                    pause = 0.05
+                else:
+                    self._push(self._local_edge())
+            except Exception as e:  # one bad moment must not end crossing for good
+                log(f"watching the screen edges: {e!r}")
+                pause = 0.5
+            await asyncio.sleep(pause)
+
+    def _local_edge(self):
+        left, top, width, height = self.backend.screen()
+        cursor = self.backend.cursor()
+        # Neither is known while the computer is locked, asleep or changing displays.
+        if not cursor or width <= 0 or height <= 0:
+            return None
+        return self._edge(cursor[0] - left, cursor[1] - top, width, height)
+
+    def _check_capture(self):
+        """Take the input back when the system has stopped giving it to us."""
+        if self.backend.still_grabbed():
+            return
+        if not self.backend.cursor():
+            log("the screen was locked or a prompt opened; returning")
+            self._go_local()
+            return
+        now = time.monotonic()
+        self._recaptures = [t for t in self._recaptures if now - t < 5] + [now]
+        log("lost hold of the mouse; taking it again")
+        self._let_go(self.active)
+        self.backend.ungrab()
+        if len(self._recaptures) > 3 or not self.backend.grab(self._captured):
+            self._recaptures = []
+            self._go_local()
+            self.notice = (
+                "Windows would not let Sidestep hold the mouse, so the cursor came back. If a program "
+                "running as administrator is open, such as Task Manager, minimise it and try again.")
+
+    def _let_go(self, link):
+        """Release what is held on the guest, as we may never see it released here."""
+        for name in list(self.buttons):
+            self._on_button(link, name, False)
+        for name in list(self.keys):
+            self._on_key(link, name, False)
 
     @staticmethod
     def _edge(x, y, width, height):
@@ -624,6 +671,8 @@ class Host:
         if self.active:
             fx, fy = self.x / self.active.width, self.y / self.active.height
         else:
+            if self._local_edge() != direction:
+                return
             left, top, width, height = self.backend.screen()
             x, y = self.backend.cursor()
             fx, fy = (x - left) / width, (y - top) / height
@@ -646,7 +695,7 @@ class Host:
             self._leave()
         elif not self.backend.grab(self._captured):
             return False
-        self.active = link
+        self.active, self.notice = link, None
         self.x, self.y = clamp(x, 0, link.width - 1), clamp(y, 0, link.height - 1)
         link.connection.send("enter", x=int(self.x), y=int(self.y))
         return True
@@ -894,7 +943,7 @@ class Guest:
         last = None
         while True:
             size = self.backend.screen()[2:]
-            if size != last:
+            if size != last and min(size) > 0:
                 last = size
                 connection.send("screen", w=size[0], h=size[1])
             await asyncio.sleep(2)

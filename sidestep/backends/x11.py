@@ -71,6 +71,9 @@ class X11Backend:
             self._grabber.end()
             self._grabber = None
 
+    def still_grabbed(self):
+        return True  # X11 keeps a grab until it is given up
+
     def _fake(self, kind, detail=0, **kw):
         xtest.fake_input(self._display, kind, detail, **kw)
         self._display.flush()

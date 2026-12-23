@@ -90,3 +90,37 @@ def test_input(backend):
         ("key", "KeyA", True), ("key", "KeyA", False),
         ("key", "ShiftLeft", True), ("key", "ShiftLeft", False),
         ("button", "left", True), ("button", "left", False)]
+
+
+def test_notices_when_capturing_stops(backend):
+    if backend.problem():
+        pytest.skip(backend.problem())
+    left, top, width, height = backend.screen()
+    assert backend.grab(lambda *event: None)
+    try:
+        backend.move(left + 30, top + 30)  # held back, so the real cursor stays put
+        time.sleep(0.3)
+        assert backend.still_grabbed()
+        if sys.platform == "win32":
+            backend._hooks.end()  # what Windows does to hooks that answer too slowly
+            backend.move(left + 30, top + 30)
+            time.sleep(0.3)
+            assert not backend.still_grabbed()
+    finally:
+        backend.ungrab()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="only Windows hides the cursor")
+def test_cursor_is_unknown_on_the_lock_screen(backend, monkeypatch):
+    from sidestep.backends import windows
+    monkeypatch.setattr(windows, "GetCursorPos", lambda point: 0)
+    assert backend.cursor() is None
+    assert not backend.still_grabbed()
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="only macOS")
+def test_screen_is_remembered_while_the_displays_sleep(backend, monkeypatch):
+    from sidestep.backends import macos
+    before = backend.screen()
+    monkeypatch.setattr(macos.Q, "CGGetActiveDisplayList", lambda *a: (0, (), 0))
+    assert backend.screen() == before

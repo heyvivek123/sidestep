@@ -216,6 +216,58 @@ def test_no_crossing_while_dragging_or_locked(pair):
     assert active(host) is None
 
 
+def test_no_crossing_while_the_cursor_is_unknown(pair, monkeypatch):
+    """Windows does not tell where the cursor is while it is locked."""
+    host, _ = pair
+    id_ = host.do("state", {})["devices"][0]["id"]
+    host.do("move_device", {"id": id_, "x": -1, "y": 0})
+    monkeypatch.setattr(host.backend, "cursor", lambda: None)
+    time.sleep(0.4)
+    assert active(host) is None
+    monkeypatch.undo()
+    # Nor does a display that is just changing count as an edge.
+    monkeypatch.setattr(host.backend, "screen", lambda: (0, 0, 0, 0))
+    time.sleep(0.4)
+    assert active(host) is None
+    monkeypatch.undo()
+    tool(HOST, "mousemove", 0, 400)
+    wait(lambda: active(host))
+
+
+def test_recovers_when_the_mouse_is_no_longer_captured(pair, monkeypatch):
+    host, guest = pair
+    cross(host)
+    tool(HOST, "mousedown", 1)
+    wait(lambda: guest.role.buttons)
+    answers = [False]
+    monkeypatch.setattr(host.backend, "still_grabbed", lambda: not answers or answers.pop())
+    wait(lambda: not guest.role.buttons)  # nothing stays held
+    tool(HOST, "mouseup", 1)
+    assert active(host)
+    push(50, 0, 4)
+    wait(lambda: cursor(GUEST)[0] > 150)
+
+
+def test_returns_when_the_mouse_cannot_be_captured(pair, monkeypatch):
+    host, _ = pair
+    cross(host)
+    monkeypatch.setattr(host.backend, "still_grabbed", lambda: False)
+    wait(lambda: active(host) is None)
+    assert "administrator" in host.do("state", {})["error"]
+    monkeypatch.undo()
+    cross(host)  # and it can go over again
+    assert not host.do("state", {})["error"]
+
+
+def test_returns_when_the_screen_is_locked(pair, monkeypatch):
+    host, _ = pair
+    cross(host)
+    monkeypatch.setattr(host.backend, "still_grabbed", lambda: False)
+    monkeypatch.setattr(host.backend, "cursor", lambda: None)
+    wait(lambda: active(host) is None)
+    assert not host.do("state", {})["error"]
+
+
 def test_options_apply(pair):
     host, guest = pair
     id_ = host.do("state", {})["devices"][0]["id"]

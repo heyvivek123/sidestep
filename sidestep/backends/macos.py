@@ -52,6 +52,7 @@ class MacBackend:
         self._tap = None
         self._held_buttons = []
         self._held_mods = set()
+        self._screen = (0, 0, 0, 0)
         self._position = self.cursor()
         self._click = (None, 0.0, (0, 0), 0)
         # Without this, macOS slows the app down (App Nap) once its window is
@@ -76,12 +77,15 @@ class MacBackend:
 
     def screen(self):
         _, ids, count = Q.CGGetActiveDisplayList(16, None, None)
+        if not count:  # the displays are asleep
+            return self._screen
         rects = [Q.CGDisplayBounds(i) for i in ids[:count]]
         left = min(r.origin.x for r in rects)
         top = min(r.origin.y for r in rects)
         right = max(r.origin.x + r.size.width for r in rects)
         bottom = max(r.origin.y + r.size.height for r in rects)
-        return (int(left), int(top), int(right - left), int(bottom - top))
+        self._screen = (int(left), int(top), int(right - left), int(bottom - top))
+        return self._screen
 
     def cursor(self):
         p = Q.CGEventGetLocation(Q.CGEventCreate(None))
@@ -108,6 +112,9 @@ class MacBackend:
             self._tap.end()
             self._tap = None
             Q.CGAssociateMouseAndMouseCursorPosition(True)
+
+    def still_grabbed(self):
+        return True  # the tap switches itself back on
 
     def _flags(self):
         flags = 0
