@@ -1,0 +1,327 @@
+"""Carries sound between computers. The host decides; each end records or plays.
+
+There are two routes: "sound" is what one computer plays, heard on another, and "mic"
+is one computer's microphone, used on another. Every stream has its own connection.
+"""
+
+import asyncio
+import json
+import struct
+import uuid
+
+from . import audio
+from .audio import SoundError
+from .protocol import ProtocolError
+
+ROUTES = {"sound": "system", "mic": "mic"}
+MOST_QUEUED = 60 * audio.MS  # what is late is dropped rather than delaying the rest
+RETRY = 3
+
+
+def write(connection, data):
+    writer = connection.writer
+    if not writer.is_closing() and writer.transport.get_write_buffer_size() < MOST_QUEUED:
+        for start in range(0, len(data), 40 * audio.MS):
+            part = data[start:start + 40 * audio.MS]
+            writer.write(struct.pack(">H", len(part)) + part)
+
+
+async def read(connection):
+    size = struct.unpack(">H", await connection.reader.readexactly(2))[0]
+    return await connection.reader.readexactly(size)
+
+
+async def _open(kind, *args):
+    """Open a Player or Capture whose end can be awaited, without holding up the loop."""
+    loop = asyncio.get_running_loop()
+    gone = loop.create_future()
+
+    def stopped():
+        loop.call_soon_threadsafe(
+            lambda: gone.done() or gone.set_exception(SoundError("The sound device was disconnected.")))
+    opening = asyncio.ensure_future(asyncio.to_thread(kind, *args, stopped))
+    try:
+        return await asyncio.shield(opening), gone
+    except asyncio.CancelledError:
+        # Closed as soon as it has opened, or the speakers could stay muted.
+        opening.add_done_callback(
+            lambda t: t.exception() or loop.run_in_executor(None, t.result().close))
+        raise
+
+
+async def _first(*waits):
+    """Wait for whichever ends first and pass on its result or error."""
+    tasks = [asyncio.ensure_future(w) for w in waits]
+    try:
+        done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        return done.pop().result()
+    finally:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+
+async def _hush(connection):
+    """Returns once the other side has closed the connection."""
+    while await connection.reader.read(1024):
+        pass
+    raise EOFError
+
+
+async def _pump(connection, sink):
+    while True:
+        sink(await read(connection))
+
+
+class _Run:
+    def __init__(self, what, route):
+        self.what, self.route = what, route
+        self.id = None
+        self.status, self.detail = "starting", None
+        self.player = None  # when it plays here
+        self.task = self.ends = self.failed = self.over = None
+
+
+class HostSound:
+    def __init__(self, host):
+        self.host, self.config = host, host.config
+        self.runs = {}
+        self._publisher = None
+
+    def start(self):
+        self._publisher = asyncio.create_task(self._publish())
+        self.update()
+
+    async def stop(self):
+        tasks = [self._publisher, *(run.task for run in self.runs.values())]
+        self.runs = {}
+        for task in filter(None, tasks):
+            task.cancel()
+        await asyncio.gather(*filter(None, tasks), return_exceptions=True)
+
+    # Settings
+
+    def _route(self, name):
+        """The saved route, with ends that exist."""
+        here, others = self.config["id"], list(self.config["devices"])
+        route = {"on": False, "volume": 1.0, "keep": False, **self.config[name]}
+        first, second = route.get("from"), route.get("to")
+        known = {here, *others}
+        if not {first, second} <= known or first == second:
+            other = others[0] if others else None
+            first, second = (here, other) if name == "sound" else (other, here)
+            route["on"] = False
+        return {**route, "from": first, "to": second}
+
+    def set_route(self, name, changes):
+        if name not in ROUTES or not isinstance(changes, dict):
+            raise ProtocolError("malformed message")
+        route = self._route(name)
+        before = route["from"], route["to"]
+        known = {self.config["id"], *self.config["devices"]}
+        for key, value in changes.items():
+            if key in ("from", "to") and value in known:
+                route[key] = value
+            elif key in ("on", "keep"):
+                route[key] = bool(value)
+            elif key == "volume":
+                route[key] = min(1.0, max(0.0, float(value)))
+            else:
+                raise ProtocolError("malformed message")
+        if route["from"] == route["to"]:  # choosing the other end trades places
+            route["to" if "from" in changes else "from"] = before[0 if "from" in changes else 1]
+        self.config[name] = route
+        self.update()
+
+    def view(self):
+        """What the window shows, on every computer."""
+        host = self.host
+        view = {"computers": [
+            {"id": self.config["id"], "name": self.config["name"], "look": self.config["look"],
+             "os": host.backend.os_name, "online": True},
+            *({"id": id_, "name": d["name"], "look": d["look"], "os": d["os"], "online": id_ in host.links}
+              for id_, d in self.config["devices"].items())]}
+        for name in ROUTES:
+            route, run = self._route(name), self.runs.get(name)
+            status = "off" if not route["on"] else run.status if run else "waiting"
+            view[name] = {**route, "status": status, "detail": run.detail if run else None}
+        return view
+
+    async def _publish(self):
+        """Keep the windows of the other computers up to date."""
+        while True:
+            view = self.view()
+            text = json.dumps(view)
+            for link in self.host.links.values():
+                if link.sound != text:
+                    link.sound = text
+                    link.connection.send("sound", view=view)
+            await asyncio.sleep(0.3)
+
+    # Streams
+
+    def update(self):
+        """Start, stop and adjust streams to match the settings and who is connected."""
+        for name, what in ROUTES.items():
+            route, run = self._route(name), self.runs.get(name)
+            here = self.config["id"]
+            wanted = route["on"] and all(
+                id_ == here or id_ in self.host.links for id_ in (route["from"], route["to"]))
+            same = run and wanted and all(run.route[k] == route[k] for k in ("from", "to", "keep"))
+            if run and not same:
+                del self.runs[name]
+                run.task.cancel()
+            if same:
+                if run.route["volume"] != route["volume"]:
+                    self._set_volume(run, route)
+                run.route = route
+            elif wanted:
+                run = self.runs[name] = _Run(what, route)
+                run.task = asyncio.create_task(self._keep_going(run))
+
+    def dropped(self, link):
+        """A computer has gone. Its streams start afresh if it returns."""
+        for name, run in list(self.runs.items()):
+            if link.id in (run.route["from"], run.route["to"]):
+                del self.runs[name]
+                run.task.cancel()
+        self.update()
+
+    def _set_volume(self, run, route):
+        if run.player:
+            run.player.volume = route["volume"]
+        elif route["to"] in self.host.links:
+            self.host.links[route["to"]].connection.send("volume", id=run.id, value=route["volume"])
+
+    async def _keep_going(self, run):
+        while True:
+            try:
+                await self._stream(run)
+            except SoundError as e:
+                run.status, run.detail = e.code, str(e)
+            except (OSError, EOFError, TimeoutError, ProtocolError):
+                run.status, run.detail = "starting", None
+            await asyncio.sleep(RETRY)
+
+    async def _stream(self, run):
+        loop = asyncio.get_running_loop()
+        run.id = uuid.uuid4().hex
+        run.ends = {"capture": loop.create_future(), "play": loop.create_future()}
+        run.failed, run.over = loop.create_future(), asyncio.Event()
+        opened = []
+        try:
+            if run.route["to"] == self.config["id"]:
+                run.player, gone = await _open(audio.Player, run.what, run.route["volume"])
+                opened.append(run.player)
+                sink, waits = run.player.push, [gone]
+            else:
+                far = await self._ask(run, "play", "to")
+                sink, waits = lambda data: write(far, data), [_hush(far)]
+            if run.route["from"] == self.config["id"]:
+                capture, gone = await _open(
+                    audio.Capture, run.what, run.route["keep"],
+                    lambda data: loop.call_soon_threadsafe(sink, data))
+                opened.append(capture)
+                waits.append(gone)
+            else:
+                near = await self._ask(run, "capture", "from")
+                waits.append(_pump(near, sink))
+            run.status, run.detail = "live", None
+            await _first(run.failed, *waits)
+        finally:
+            run.over.set()
+            run.player = None
+            for device in opened:
+                await asyncio.shield(asyncio.to_thread(device.close))
+
+    async def _ask(self, run, do, end):
+        """Have another computer open its end, and wait until it connects."""
+        link = self.host.links[run.route[end]]
+        link.connection.send("stream", id=run.id, do=do, what=run.what,
+                             volume=run.route["volume"], keep=run.route["keep"])
+        async with asyncio.timeout(20):
+            return await _first(asyncio.shield(run.ends[do]), asyncio.shield(run.failed))
+
+    def failed(self, link, message):
+        for run in self.runs.values():
+            if run.id == message.get("id") and link.id in (run.route["from"], run.route["to"]):
+                if run.failed and not run.failed.done():
+                    code = "driver" if message.get("code") == "driver" else "error"
+                    run.failed.set_exception(SoundError(str(message.get("detail"))[:300], code))
+
+    async def serve(self, connection, id_):
+        """A guest has connected its end of a stream."""
+        request = await connection.expect("stream")
+        end = {"capture": "from", "play": "to"}.get(request.get("do"))
+        for run in self.runs.values():
+            if end and run.id == request.get("id") and run.route[end] == id_:
+                waiting = run.ends[request["do"]]
+                if not waiting.done():
+                    waiting.set_result(connection)
+                    await run.over.wait()
+                return
+        raise ProtocolError("That stream has ended.")
+
+
+class GuestSound:
+    def __init__(self, guest):
+        self.guest = guest
+        self.views = {}  # host id -> what it last said
+        self._tasks = {}  # host id -> tasks
+        self._players = {}  # stream id -> Player
+
+    def view(self):
+        return next(iter(self.views.values()), None)
+
+    def set_route(self, name, changes):
+        for id_ in self.views:
+            self.guest.sessions[id_].send("route", name=name, changes=changes)
+            return
+        raise ProtocolError("Connect to your main computer first.")
+
+    def handle(self, id_, connection, m):
+        if m["t"] == "sound":
+            self.views[id_] = m["view"]
+        elif m["t"] == "volume" and m["id"] in self._players:
+            self._players[m["id"]].volume = m["value"]
+        elif m["t"] == "stream":
+            task = asyncio.create_task(self._stream(id_, connection, m))
+            tasks = self._tasks.setdefault(id_, set())
+            tasks.add(task)
+            task.add_done_callback(tasks.discard)
+
+    async def closed(self, id_):
+        self.views.pop(id_, None)
+        tasks = list(self._tasks.pop(id_, ()))
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+    async def _stream(self, id_, link, m):
+        loop = asyncio.get_running_loop()
+        connection = device = None
+        try:
+            if m["what"] not in ROUTES.values() or m["do"] not in ("play", "capture"):
+                raise ProtocolError("malformed message")
+            if m["do"] == "play":
+                device, gone = await _open(audio.Player, m["what"], m["volume"])
+                self._players[m["id"]] = device
+            connection = await self.guest.open_channel(id_, "sound")
+            connection.send("stream", id=m["id"], do=m["do"])
+            if m["do"] == "play":
+                await _first(_pump(connection, device.push), gone)
+            else:
+                device, gone = await _open(
+                    audio.Capture, m["what"], bool(m["keep"]),
+                    lambda data: loop.call_soon_threadsafe(write, connection, data))
+                await _first(_hush(connection), gone)
+        except SoundError as e:
+            link.send("stream_failed", id=m["id"], code=e.code, detail=str(e))
+        except (OSError, EOFError, TimeoutError, ProtocolError, KeyError, TypeError, ValueError):
+            pass  # the host starts again if the stream is still wanted
+        finally:
+            self._players.pop(m.get("id"), None)
+            if device:
+                await asyncio.shield(asyncio.to_thread(device.close))
+            if connection:
+                await connection.close()

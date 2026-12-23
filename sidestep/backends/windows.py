@@ -7,6 +7,7 @@ from ctypes import wintypes as w
 from PIL import Image
 
 from .. import keymap
+from . import volume
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -131,6 +132,7 @@ class WindowsBackend:
     def __init__(self):
         _be_dpi_aware()
         _stay_responsive()
+        volume.unmute()  # in case the last run ended before it could
         self._hooks = None
         self._parked = None
         self._secret_format = RegisterFormat("ExcludeClipboardContentFromMonitorProcessing")

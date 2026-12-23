@@ -1,0 +1,54 @@
+name: Test sound
+
+on:
+  push:
+    paths:
+      - sidestep/audio.py
+      - sidestep/backends/mactap.py
+      - sidestep/backends/volume.py
+      - tests/test_sound_devices.py
+      - .github/workflows/sound.yml
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    env: { SIDESTEP_SOUND_TEST: 1 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install -q -e .[test]
+      - name: Install VB-CABLE
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack43.zip -OutFile cable.zip
+          Expand-Archive cable.zip cable
+          Get-ChildItem cable -Filter *.cat | ForEach-Object {
+            (Get-AuthenticodeSignature $_.FullName).SignerCertificate | Export-Certificate -FilePath cable/signer.cer | Out-Null
+            Import-Certificate cable/signer.cer -CertStoreLocation Cert:\LocalMachine\TrustedPublisher | Out-Null
+          }
+          Start-Process cable/VBCABLE_Setup_x64.exe -ArgumentList '-i','-h' -Wait
+          Start-Service audiosrv
+          Start-Sleep 5
+          Get-CimInstance Win32_SoundDevice | Format-Table Name, Status
+      - run: pytest -q -rs -rP tests/test_sound_devices.py
+
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 10
+    env: { SIDESTEP_SOUND_TEST: 1 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install -q -e .[test]
+      - run: |
+          brew install -q blackhole-2ch switchaudio-osx
+          sudo killall coreaudiod; sleep 3
+          SwitchAudioSource -a
+          SwitchAudioSource -t output -s "BlackHole 2ch"; SwitchAudioSource -t input -s "BlackHole 2ch"
+      - run: pytest -q -rs -rP tests/test_sound_devices.py

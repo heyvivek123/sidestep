@@ -12,11 +12,13 @@ import subprocess
 import sys
 import threading
 import time
+import webbrowser
 
-from . import autostart, protocol, security
+from . import audio, autostart, protocol, security
 from .config import LOOKS, pick_look
 from .keymap import SWAP_CTRL_META
 from .protocol import Connection, ProtocolError
+from .sound import GuestSound, HostSound
 from .transfers import MAX_IMAGE, Offer, Transfers
 
 NETWORK_ERRORS = (OSError, EOFError, TimeoutError, ProtocolError)
@@ -119,6 +121,7 @@ class Engine:
     async def do_state(self):
         return {
             "role": self.config["role"],
+            "id": self.config["id"],
             "name": self.config["name"],
             "look": self.config["look"],
             "os": self.backend.os_name,
@@ -131,6 +134,8 @@ class Engine:
             "autostart": autostart.is_enabled(),
             "edge_delay_ms": self.config["edge_delay_ms"],
             "transfers": self.transfers.state(),
+            "cable": audio.CABLES,
+            "sound": self.role.sound.view() if self.role else None,
             **(self.role.state() if self.role else {}),
         }
 
@@ -140,6 +145,20 @@ class Engine:
         await self._stop_role()
         self.config["role"] = role
         await self._start_role()
+
+    def do_set_sound(self, name, changes):
+        if not self.role:
+            raise UserError("Choose what this computer does first.")
+        try:
+            self.role.sound.set_route(name, changes)
+        except ProtocolError as e:
+            raise UserError(str(e)) from None
+
+    def do_get_cable(self, os):
+        """Open the page of the driver that lets other programs use a shared microphone."""
+        cable = audio.CABLES.get({"windows": "win32", "macos": "darwin"}.get(os))
+        if cable:
+            webbrowser.open(cable[2])
 
     def do_fix_problem(self):
         self.backend.fix_problem()
@@ -279,6 +298,7 @@ class Link:
     def __init__(self, connection, device_id, options, screen):
         self.connection, self.id, self.options = connection, device_id, options
         self.width, self.height = screen
+        self.sound = None  # what its window last heard about sound
 
 
 def read_screen(message):
@@ -300,6 +320,7 @@ class Host:
         self.locked = False
         self.code = None
         self.error = None
+        self.sound = HostSound(self)
         self.offers = {}  # transfer id -> Offer waiting for its guest
         self._server = None
         self.notice = None  # why the cursor last had to come back
@@ -319,10 +340,12 @@ class Host:
                 "then restart Sidestep.")
             return
         self._tasks = [asyncio.create_task(self._watch_edges()), asyncio.create_task(self._announce())]
+        self.sound.start()
 
     async def stop(self):
         self._go_local()
         self._cancel_crossing()
+        await self.sound.stop()
         for task in [*self._tasks, *self._handlers]:
             task.cancel()
         if self._server:
@@ -379,6 +402,7 @@ class Host:
         self.config.save()
         if id in self.links:
             await self._drop(self.links[id])
+        self.sound.update()
 
     def do_switch(self, id=None):
         if id is None:
@@ -422,6 +446,8 @@ class Host:
             id_, channel = await self._handshake(connection)
             if channel == "files":
                 await self._serve_files(connection, id_)
+            elif channel == "sound":
+                await self.sound.serve(connection, id_)
             else:
                 link = await self._connect_link(connection, id_)
                 await self._serve(link)
@@ -468,6 +494,7 @@ class Host:
         if id_ in self.links:  # a reconnect replaces the stale link
             await self._drop(self.links[id_])
         link = self.links[id_] = Link(connection, id_, device, screen)
+        self.sound.update()
         return link
 
     async def _pair(self, connection, id_, name, os_name):
@@ -513,12 +540,20 @@ class Host:
                     link.width, link.height = read_screen(message)
                 elif message["t"] == "clip":
                     await self.engine.receive_clip(("text", message.get("text")), link.id)
+                elif message["t"] == "route":
+                    try:
+                        self.sound.set_route(message.get("name"), message.get("changes"))
+                    except (TypeError, ValueError) as e:
+                        raise ProtocolError("malformed message") from e
+                elif message["t"] == "stream_failed":
+                    self.sound.failed(link, message)
         finally:
             pinger.cancel()
 
     async def _drop(self, link):
         if self.links.get(link.id) is link:
             del self.links[link.id]
+            self.sound.dropped(link)
         if self.active is link:
             self._go_local()  # never strand the user on a computer that is gone
         await link.connection.close()
@@ -761,6 +796,7 @@ class Guest:
 
     def __init__(self, engine):
         self.engine, self.config, self.backend = engine, engine.config, engine.backend
+        self.sound = GuestSound(self)
         self.found = {}  # id -> name, address, port, seen
         self.sessions = {}  # host id -> Connection
         self.status = {}  # host id -> message explaining why it is not connected
@@ -935,6 +971,7 @@ class Guest:
                 task.cancel()
             if self.sessions.get(id_) is connection:
                 del self.sessions[id_]
+                await self.sound.closed(id_)
             if self.controlled_by is connection:
                 self._release()
             await connection.close()
@@ -956,18 +993,18 @@ class Guest:
     def peer_name(self, id_):
         return self.config["hosts"][id_]["name"] if id_ in self.sessions else None
 
-    async def _file_connection(self, id_):
+    async def open_channel(self, id_, channel):
         host = self.config["hosts"][id_]
         connection = await self._connect(host["address"], host["port"])
         try:
-            await self._authenticate(connection, host, "files")
+            await self._authenticate(connection, host, channel)
         except BaseException:
             await connection.close()
             raise
         return connection
 
     async def deliver(self, transfer, target, read):
-        connection = await self._file_connection(target)
+        connection = await self.open_channel(target, "files")
         try:
             connection.send("put", purpose=transfer.purpose, name=transfer.name, size=transfer.size)
             await self.engine.transfers.send(connection, transfer, read)
@@ -977,7 +1014,7 @@ class Guest:
     async def _collect(self, id_, offer):
         """Fetch something the host has offered."""
         try:
-            connection = await self._file_connection(id_)
+            connection = await self.open_channel(id_, "files")
         except NETWORK_ERRORS:
             return  # the host notices that nobody came
         try:
@@ -1006,6 +1043,8 @@ class Guest:
                 await self.engine.receive_clip(("text", m["text"]), id_)
             elif kind == "offer":
                 self.engine.spawn(self._collect(id_, m["id"]))
+            elif kind in ("sound", "volume", "stream"):
+                self.sound.handle(id_, connection, m)
             elif kind == "error":
                 raise ProtocolError(str(m.get("message"))[:200])
             elif self.controlled_by is not connection:
