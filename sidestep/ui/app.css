@@ -470,6 +470,13 @@ kbd { min-width: 24px; padding: 0 7px; border-radius: 8px; background: var(--gro
 .rings b { width: 16px; height: 16px; background: var(--lime); box-shadow: 0 0 0 7px rgb(255 255 255 / .45), 0 0 18px 10px rgb(255 255 255 / .35); }
 @keyframes ring { from { scale: .2; opacity: 0; } 20% { opacity: .9; } to { scale: 1; opacity: 0; } }
 
+.pair-page { display: grid; gap: 20px; }
+#hosts { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+#hosts .tile { min-height: 360px; border-radius: 33px; }
+#hosts .tile.offline { min-height: 220px; }
+#hosts .tile .label b { font-size: 24px; }
+#hosts .rings { margin: 0 auto; }
+
 /* Tiles for connected computers */
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
 .tiles:empty { display: none; }

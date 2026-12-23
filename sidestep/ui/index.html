@@ -96,27 +96,33 @@
     </section>
 
     <section id="page-link" class="link-page">
-      <div id="hosts" class="tiles"></div>
-      <header>
-        <h1 id="pair-title"></h1>
-        <p class="soft">On the computer with the mouse and keyboard, choose Add computer. Then enter the code it shows.</p>
+      <header id="main-title">
+        <h1></h1>
+        <p class="soft" id="main-hint"></p>
       </header>
-      <div id="searching" class="aura pink searching">
-        <div class="rings" aria-hidden="true"><i></i><i></i><i></i><b></b></div>
-        <span id="searching-text"></span>
+      <div id="hosts" class="tiles"></div>
+      <div id="pair-page" class="pair-page">
+        <header>
+          <h1 id="pair-title"></h1>
+          <p class="soft">On the computer with the mouse and keyboard, choose Add computer. Then enter the code it shows.</p>
+        </header>
+        <div id="searching" class="aura pink searching">
+          <div class="rings" aria-hidden="true"><i></i><i></i><i></i><b></b></div>
+          <span id="searching-text"></span>
+        </div>
+        <form id="pair" class="card pair" novalidate>
+          <div id="found" hidden>
+            <h2>Found nearby</h2>
+            <div id="found-list" class="pills"></div>
+          </div>
+          <div class="fields">
+            <label>Address <input id="address" autocomplete="off" spellcheck="false" placeholder="192.168.1.20"></label>
+            <label>6-digit code <input id="code" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="000 000"></label>
+            <button class="dark">Connect</button>
+          </div>
+          <p id="pair-error" class="error" role="alert"></p>
+        </form>
       </div>
-      <form id="pair" class="card pair" novalidate>
-        <div id="found" hidden>
-          <h2>Found nearby</h2>
-          <div id="found-list" class="pills"></div>
-        </div>
-        <div class="fields">
-          <label>Address <input id="address" autocomplete="off" spellcheck="false" placeholder="192.168.1.20"></label>
-          <label>6-digit code <input id="code" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="000 000"></label>
-          <button class="dark">Connect</button>
-        </div>
-        <p id="pair-error" class="error" role="alert"></p>
-      </form>
     </section>
 
     <section id="page-files">

@@ -240,7 +240,7 @@ function row(id, name, status, os, peer) {
     node.classList.toggle("picked", picked);
     pill.id = "pill-" + id;
     pill.setAttribute("aria-pressed", picked);
-    pill.onclick = () => { selected = id; show("desk"); };
+    pill.onclick = () => { selected = id; adding = false; show("desk"); };
     acceptFiles(pill, peer.online ? id : null);
     const close = node.querySelector(".round");
     close.title = close.ariaLabel = `Close ${name}`;
@@ -257,6 +257,13 @@ function renderSide() {
     row("here", state.name, "Here", state.os),
     ...peers().map((p) => row(p.id, p.name, p.id === state.active ? "In control" : p.online ? "Online" : "Offline", p.os, p)),
   ];
+  if (!host && state.hosts.length) {
+    const add = rows.get("another") || el("button", { id: "another", className: "pill", onclick: () => { adding = true; selected = null; show("desk"); } },
+      icon("plus"), el("span", { className: "name", textContent: "Connect another" }));
+    rows.set("another", add);
+    add.setAttribute("aria-pressed", adding && page === "desk");
+    wanted.push(add);
+  }
   if (host) wanted.push($("add") || el("button", { id: "add", className: "pill", onclick: () => run("start_pairing") },
     icon("plus"), el("span", { className: "name", textContent: "Add computer" })));
   for (const [id, node] of rows) if (!wanted.includes(node)) rows.delete(id);
@@ -279,7 +286,8 @@ function renderSide() {
     say(live, state.controlled ? "Live" : online ? "Ready" : "Waiting");
     say($("summary"), state.controlled ? "Being controlled now" : online ? "Connected" : "Not connected");
     say($("summary-more"), state.controlled ? "Your main computer's cursor is here."
-      : online ? "Move the cursor here from your main computer." : "Connect to your main computer to begin.");
+      : online ? "Move the cursor here from your main computer." 
+      : state.hosts.length ? "Open Sidestep on your main computer." : "Connect to your main computer to begin.");
   }
   live.classList.toggle("on", Boolean(active || state.controlled));
 }
@@ -677,13 +685,27 @@ function buildPanel(d) {
     }));
 }
 
-/* Guest: connecting to the main computer */
+/* Guest: the main computer, and connecting to one */
+
+let adding = false; // whether the page is for connecting to another one
+
+const RINGS = () => el("div", { className: "rings", ariaHidden: "true" }, el("i"), el("i"), el("i"), el("b"));
+const SEARCHING = "Looking for this computer on the network.";
 
 function renderGuest() {
+  const paired = state.hosts.length > 0, form = adding || !paired;
+  $("hosts").hidden = $("main-title").hidden = form;
+  $("pair-page").hidden = !form;
+  const online = state.hosts.some((h) => h.online);
+  $("main-title").firstElementChild.textContent = state.hosts.length > 1 ? "Your main computers" : "Your main computer";
+  say($("main-hint"), online ? "Move its cursor off the edge of its screen to use this one."
+    : "Open Sidestep on it, and the two connect by themselves.");
   keep($("hosts"), state.hosts, () => state.hosts.map((h) => {
-    const tile = el("div", { className: `tile aura ${h.online ? h.look : "offline"}` },
-      el("div", { className: "label" }, el("b", { textContent: h.name }),
-        el("span", { textContent: h.online ? "Connected" : h.status || "Connecting" })),
+    const looking = !h.online && (!h.status || h.status === SEARCHING);
+    const tile = el("div", { className: `tile aura ${h.online || looking ? h.look : "offline"}` },
+      looking ? RINGS() : null,
+      el("div", { className: "label" }, el("b", { textContent: looking ? `Looking for ${h.name}` : h.name }),
+        looking ? null : el("span", { textContent: h.online ? "Connected" : h.status })),
         el("div", { className: "actions" },
           h.online ? el("button", { id: "send-" + h.id, className: "solid", textContent: "Send files", onclick: () => chooseFiles(h.id) }) : null,
           el("button", {
@@ -696,11 +718,10 @@ function renderGuest() {
     acceptFiles(tile, h.online ? h.id : null);
     return tile;
   }));
-  for (const tile of $("hosts").children) tile.classList.toggle("selected", tile.dataset.id === selected);
-  $("pair-title").textContent = state.hosts.length ? "Connect to another computer" : "Connect to your main computer";
+  for (const tile of $("hosts").children) tile.classList.toggle("selected", state.hosts.length > 1 && tile.dataset.id === selected);
+  $("pair-title").textContent = paired ? "Connect to another computer" : "Connect to your main computer";
   $("found").hidden = !state.found.length;
-  $("searching").hidden = state.hosts.some((h) => h.online);
-  say($("searching-text"), state.found.length ? `Found ${state.found[0].name}` : "Looking for your main computer");
+  say($("searching-text"), state.found.length ? `Found ${state.found[0].name}` : "Looking for a computer to connect to");
   keep($("found-list"), state.found, () => state.found.map((f) => {
     const found = el("button", {
       type: "button", id: "use-" + f.id, className: "pill",
@@ -720,6 +741,7 @@ $("pair").onsubmit = async (e) => {
   try {
     await send("pair", { address: $("address").value, code: $("code").value });
     e.target.reset();
+    adding = false;
   } catch (error) {
     $("pair-error").textContent = error.message;
   }
