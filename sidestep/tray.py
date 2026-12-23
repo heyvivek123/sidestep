@@ -81,6 +81,48 @@ def _install_macos(show, go_local, quit_app):
     return lambda: None  # goes away with the app
 
 
+def free_page(window):
+    """Give back the memory and processor time of the page inside a hidden window."""
+    if sys.platform == "darwin":
+        from PyObjCTools import AppHelper
+        from webview.platforms.cocoa import BrowserView
+
+        def free():
+            view = BrowserView.instances[window.uid].webview
+            if view.respondsToSelector_("_killWebContentProcessAndResetState"):
+                view._killWebContentProcessAndResetState()
+            else:
+                window.load_url("about:blank")
+
+        AppHelper.callAfter(free)
+    elif sys.platform == "win32":
+        from System import Func, Type
+
+        def free():
+            view = window.native.browser.webview
+            window.native.browser.clear_user_data()  # also ends the browser's processes
+            window.native.Controls.Remove(view)
+
+        window.native.Invoke(Func[Type](free))
+
+
+def restore_page(window, url):
+    """Undo free_page."""
+    if sys.platform == "darwin":
+        window.load_url(url)
+    elif sys.platform == "win32":
+        from System import Func, Type
+        from webview.platforms import winforms
+        from webview.platforms.edgechromium import EdgeChrome
+
+        def restore():
+            form = window.native
+            form.browser = EdgeChrome(form, window, winforms.cache_dir)
+            form.webview = form.browser.webview
+
+        window.native.Invoke(Func[Type](restore))
+
+
 def set_appearance(window, mode):
     """Match the title bar to the page."""
     if sys.platform == "darwin":

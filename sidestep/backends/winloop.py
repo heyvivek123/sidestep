@@ -9,7 +9,7 @@ import os
 import threading
 from ctypes import wintypes as w
 
-from .volume import _call, _guid, _release
+from .volume import _call, _guid, _method, _release
 
 AUDIO_CLIENT = _guid("1CB9AD4C-DBFA-4C32-B178-C2F568A703B2")
 CAPTURE_CLIENT = _guid("C8ADBD64-E71E-48A0-A4DE-185C395CD317")
@@ -139,16 +139,21 @@ class Loopback:
         _call(client, 10)
 
     def _record(self, capture, event):
+        # Prepared once, as this runs a hundred times a second.
         data, frames, flags = ctypes.c_void_p(), ctypes.c_uint32(), w.DWORD()
+        pointer = ctypes.c_void_p
+        get = _method(capture, 3, pointer, pointer, pointer, pointer, pointer)
+        done, waiting = _method(capture, 4, ctypes.c_uint32), _method(capture, 5, pointer)
+        to_data, to_frames, to_flags = ctypes.byref(data), ctypes.byref(frames), ctypes.byref(flags)
         while not self._stop:
             kernel32.WaitForSingleObject(event, 100)
             while not self._stop:
-                _call(capture, 5, ctypes.byref(frames))
+                waiting(capture, to_frames)
                 if not frames.value:
                     break
-                _call(capture, 3, ctypes.byref(data), ctypes.byref(frames), ctypes.byref(flags), None, None)
+                get(capture, to_data, to_frames, to_flags, None, None)
                 size = frames.value * 4
                 # 2 marks silence, whatever the data holds.
                 sound = bytes(size) if flags.value & 2 or not data else ctypes.string_at(data, size)
-                _call(capture, 4, ctypes.c_uint32(frames.value))
+                done(capture, frames.value)
                 self._emit(sound)

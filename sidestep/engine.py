@@ -208,7 +208,10 @@ class Engine:
             if transfer.error:
                 raise UserError(transfer.error)
 
-        asyncio.run_coroutine_threadsafe(send(), self.loop).result()
+        try:
+            asyncio.run_coroutine_threadsafe(send(), self.loop).result()
+        finally:
+            self.transfers.latest = time.monotonic()
 
     async def _deliver(self, transfer, target, read):
         try:
@@ -335,6 +338,9 @@ class Host:
         self._server = None
         self.notice = None  # why the cursor last had to come back
         self._recaptures = []  # when capturing had to be started again
+        self._cursor = self._cursor_was = None
+        self._measured = 0.0  # when the screen was last measured
+        self._room = self._moved = 0  # pixels to the nearest edge; when the cursor last moved
         self._crossing = None  # (direction, timer) while pushing against an edge
         self._tasks = []
         self._handlers = set()
@@ -660,27 +666,40 @@ class Host:
     async def _watch_edges(self):
         """Notice the local cursor resting against an edge that leads somewhere."""
         while True:
-            pause = 0.008
+            pause = 0.2
             try:
                 if self.active:
                     self._check_capture()
                     pause = 0.05
-                elif self.locked or not self.links:
-                    pause = 0.05
-                else:
+                elif not self.locked and self.links:
                     self._push(self._local_edge())
+                    pause = self._pace()
             except Exception as e:  # one bad moment must not end crossing for good
                 log(f"watching the screen edges: {e!r}")
                 pause = 0.5
             await asyncio.sleep(pause)
 
     def _local_edge(self):
-        left, top, width, height = self.backend.screen()
-        cursor = self.backend.cursor()
+        now = time.monotonic()
+        if now - self._measured > 0.5:  # asking every time is slow
+            self._screen, self._measured = self.backend.screen(), now
+        left, top, width, height = self._screen
+        cursor = self._cursor = self.backend.cursor()
         # Neither is known while the computer is locked, asleep or changing displays.
         if not cursor or width <= 0 or height <= 0:
             return None
+        x, y = cursor[0] - left, cursor[1] - top
+        self._room = min(x, y, width - x, height - y)
         return self._edge(cursor[0] - left, cursor[1] - top, width, height)
+
+    def _pace(self):
+        """How long until the cursor needs another look: often only where it could cross soon."""
+        now = time.monotonic()
+        if self._cursor != self._cursor_was:
+            self._cursor_was, self._moved = self._cursor, now
+        if now - self._moved > 1:
+            return 0.03
+        return 0.008 if self._room < 200 else 0.016
 
     def _check_capture(self):
         """Take the input back when the system has stopped giving it to us."""

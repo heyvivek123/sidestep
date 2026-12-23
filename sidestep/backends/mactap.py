@@ -33,9 +33,8 @@ class Tap:
         version = tuple(int(part) for part in platform.mac_ver()[0].split(".")[:2])
         if version < (14, 2):
             raise SoundError("Sharing this Mac's sound needs macOS 14.2 or newer.")
-        space = {}
-        objc.loadBundle("CoreAudio", space, "/System/Library/Frameworks/CoreAudio.framework")
-        tap = space["CATapDescription"].alloc().initStereoGlobalTapButExcludeProcesses_(_own_process())
+        # Not objc.loadBundle: it wraps every class there is, which takes 250 MB.
+        tap = objc.lookUpClass("CATapDescription").alloc().initStereoGlobalTapButExcludeProcesses_(_own_process())
         tap.setName_(NAME)
         tap.setPrivate_(True)
         tap.setMuteBehavior_(2 if muted else 0)  # 2: silent here only while we listen

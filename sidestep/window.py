@@ -33,7 +33,7 @@ class Server(ThreadingHTTPServer):
             super().handle_error(request, client_address)
 
 
-def serve(engine, on_show, on_quit):
+def serve(engine, on_show, on_hide, on_quit):
     """Return a server (not yet running) and the address to open."""
     secret = secrets.token_urlsafe(24)
     prefix = f"/{secret}/"
@@ -96,6 +96,9 @@ def serve(engine, on_show, on_quit):
             elif self.path == prefix + "show":
                 self._reply(200, b"{}")
                 on_show()
+            elif self.path == prefix + "hide":
+                self._reply(200, b"{}")
+                on_hide()
             elif self.path.startswith(prefix + "send?"):
                 self._send_file(self.path.partition("?")[2])
             elif self.path.startswith(prefix + "do/"):

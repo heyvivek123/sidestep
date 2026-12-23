@@ -12,6 +12,7 @@ from . import __version__, backends, tray, window
 from .config import Config, config_dir
 from .engine import Engine
 
+FREE_AFTER = 8  # seconds a window stays ready to reopen at once
 WINDOWED = getattr(sys, "frozen", False) or sys.stderr is None
 
 
@@ -65,11 +66,14 @@ class App:
     def __init__(self, config):
         self.config = config
         self.window = None
+        self.page = threading.Lock()  # held while the page is freed or restored
+        self.page_freed = self.hidden = False
+        self.free_timer = None
         self.quitting = False
         self.done = threading.Event()
         self.engine = Engine(config, backends.load())
         self.engine.start()
-        self.server, self.url = window.serve(self.engine, self.show, self.quit)
+        self.server, self.url = window.serve(self.engine, self.show, self.hide, self.quit)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         address = config.dir / "address"
         address.unlink(missing_ok=True)
@@ -78,11 +82,46 @@ class App:
             f.write(self.url)
 
     def show(self):
-        if self.window:
+        if not self.window:
+            webbrowser.open(self.url)
+            return
+        with self.page:
+            self.hidden = False
+            if self.page_freed:
+                tray.restore_page(self.window, self.url)
+                self.page_freed = False
             self.window.show()
             self.window.restore()
-        else:
-            webbrowser.open(self.url)
+
+    def hide(self):
+        """Close the window but keep running in the background."""
+        if not self.window:
+            return
+        with self.page:
+            self.window.hide()
+            self.hidden = True
+            self._free_soon()
+
+    def _free_soon(self):
+        if self.free_timer:
+            self.free_timer.cancel()
+        self.free_timer = threading.Timer(FREE_AFTER, self._free)
+        self.free_timer.daemon = True
+        self.free_timer.start()
+
+    def _free(self):
+        """The page needs far more memory than the rest of the app, so do without it."""
+        with self.page:
+            if self.quitting or self.page_freed or not self.hidden:
+                return
+            if self.engine.transfers.busy():  # the page may be the one reading the file
+                self._free_soon()
+                return
+            try:
+                tray.free_page(self.window)
+                self.page_freed = True
+            except Exception as e:
+                print(f"The window's memory could not be freed: {e!r}")
 
     def quit(self, terminating=False):
         """Close everything. terminating: macOS is about to end the process itself."""
@@ -93,6 +132,8 @@ class App:
             self.engine.stop()
             return
         self.done.set()
+        if self.free_timer:
+            self.free_timer.cancel()
         if self.window:
             # Off this thread, which may be the one that has to close the window.
             threading.Timer(0.05, self.window.destroy).start()
@@ -100,8 +141,8 @@ class App:
     def _closing(self):
         if self.quitting:
             return True
-        threading.Timer(0.05, self.window.hide).start()
-        return False  # keep running in the background
+        threading.Timer(0.05, self.hide).start()
+        return False
 
     def _loaded(self):  # the title bar exists only from here on
         self.engine.on_appearance = lambda mode: tray.set_appearance(self.window, mode)
@@ -110,6 +151,7 @@ class App:
     def run_window(self, hidden):
         import webview
 
+        self.hidden = hidden
         self.window = webview.create_window(
             "Sidestep", self.url, width=1280, height=800, min_size=(420, 560), hidden=hidden,
             background_color="#111215" if self.config["appearance"] == "dark" else "#ECEEF0")
@@ -120,6 +162,10 @@ class App:
         def started():
             remove.append(tray.install(
                 self.show, lambda: self.engine.do_if_host("switch"), self.quit))
+            if hidden:
+                self.window.events.loaded.wait(30)
+                with self.page:
+                    self._free_soon()
 
         webview.start(started)
         for action in filter(None, remove):
