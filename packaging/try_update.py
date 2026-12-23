@@ -58,20 +58,31 @@ def call(command):
     return json.load(urllib.request.urlopen(request, timeout=30))
 
 
+began = time.monotonic()
+
+
+def note(text):
+    print(f"{time.monotonic() - began:5.1f} s  {text}", flush=True)
+
+
 (home / "address").unlink(missing_ok=True)
 process = subprocess.Popen([program], env={**os.environ, "SIDESTEP_UPDATES": address})
 first, before = url(), program.stat()
 assert call("state")["update"]["able"], "the app thinks that it cannot update itself"
+note("open")
 call("do/update")
 try:
     process.wait(90)
 except subprocess.TimeoutExpired:
     raise SystemExit(f"it did not close: {call('state')['update']}")
-second = first = url(other_than=first)
+note("closed for the update")
+first = url(other_than=first)
+note("open again")
 after = program.stat()
 assert (before.st_ino, before.st_ctime_ns) != (after.st_ino, after.st_ctime_ns), "the program was not replaced"
 update = call("state")["update"]
-print(update)
+note(update)
+print((home / "sidestep.log").read_text("utf-8")[-3000:])
 # It is the same build under another number, so the new copy must notice that it is not 99.0.0.
 assert "99.0.0 could not be installed" in update["error"]
 left = [p.name for p in program.parents[2].parent.glob("*Sidestep*")] if sys.platform == "darwin" else []

@@ -71,6 +71,22 @@ def test_installs_a_newer_version(site):
     assert make(site).error is None
 
 
+def test_looking_by_itself_keeps_what_the_last_update_said(site, monkeypatch):
+    monkeypatch.setattr(updates, "FIRST", 0)
+    it = make(site)
+
+    async def look():
+        with pytest.raises(asyncio.TimeoutError):
+            await asyncio.wait_for(it.watch(), 0.5)
+
+    asyncio.run(look())
+    assert it.error is None  # there is no release at all, but nobody asked
+    it.error = "It could not be installed."
+    site.publish("v99.0.0")
+    asyncio.run(look())
+    assert it.state()["latest"] == "99.0.0" and it.error == "It could not be installed."
+
+
 def test_ignores_the_same_or_an_older_version(site):
     for version in (updates.__version__, "0.1.0", "v0.1", "nonsense"):
         site.publish(version)

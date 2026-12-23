@@ -5,6 +5,7 @@ matches the checksum GitHub lists for it.
 """
 
 import asyncio
+import contextlib
 import hashlib
 import json
 import os
@@ -23,6 +24,7 @@ from . import __version__
 
 SOURCE = "https://api.github.com/repos/heyvivek123/sidestep/releases/latest"
 FILES = {"win32": "Sidestep-Setup.exe", "darwin": "Sidestep-Mac.dmg"}
+FIRST = 20  # seconds after the start
 EVERY = 24 * 3600
 MAX_SIZE = 500 * 1024 * 1024
 
@@ -105,13 +107,13 @@ class Updates:
 
     async def watch(self):
         """Look for a new version now and then."""
-        await asyncio.sleep(20)
+        await asyncio.sleep(FIRST)
         while True:
             if self.status == "idle":
-                try:
+                error = self.error
+                with contextlib.suppress(UpdateError):
                     await self.check()
-                except UpdateError:
-                    self.error = None  # nobody asked, so say nothing
+                self.error = error  # nobody asked, so say nothing new, and keep what an update said
             await asyncio.sleep(EVERY)
 
     async def check(self):

@@ -225,12 +225,13 @@ function row(id, name, status, os, peer) {
   let node = rows.get(id);
   if (!node) {
     node = el("div", { className: "line" },
-      el(peer ? "button" : "div", { className: "pill" }, icon(os === "macos" ? "laptop" : "screen"), el("span", { className: "name" }), badge("")),
+      el(peer ? "button" : "div", { className: "pill" }, icon("screen"), el("span", { className: "name" }), badge("")),
       peer ? el("div", { className: "slot" }, el("button", { className: "round" }, icon("close"))) : null);
     rows.set(id, node);
     if (entered) reveal([node]);
   }
   const pill = node.firstChild;
+  pill.querySelector("use").setAttribute("href", os === "macos" ? "#i-laptop" : "#i-screen");
   pill.querySelector(".name").textContent = pill.title = name;
   const tag = pill.querySelector(".badge");
   say(tag, status);
@@ -286,7 +287,7 @@ function renderSide() {
     say(live, state.controlled ? "Live" : online ? "Ready" : "Waiting");
     say($("summary"), state.controlled ? "Being controlled now" : online ? "Connected" : "Not connected");
     say($("summary-more"), state.controlled ? "Your main computer's cursor is here."
-      : online ? "Move the cursor here from your main computer." 
+      : online ? "Move the cursor here from your main computer."
       : state.hosts.length ? "Open Sidestep on your main computer." : "Connect to your main computer to begin.");
   }
   live.classList.toggle("on", Boolean(active || state.controlled));
