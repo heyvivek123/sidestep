@@ -207,8 +207,9 @@ def test_no_crossing_while_dragging_or_locked(pair):
     tool(HOST, "mousemove", 999, 400)
     time.sleep(0.4)
     assert active(host) is None
-    tool(HOST, "mouseup", 1)
+    # Leave the edge first: letting go while resting on it switches, as it should.
     tool(HOST, "mousemove", 500, 400)
+    tool(HOST, "mouseup", 1)
     host.do("set_locked", {"locked": True})
     tool(HOST, "mousemove", 999, 400)
     time.sleep(0.4)

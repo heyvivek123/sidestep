@@ -69,6 +69,8 @@ def serve(engine, on_show, on_quit):
                 self._run("state", {})
             elif name in FILES:
                 file, kind = FILES[name]
+                if name == "app.js":
+                    print("Window opened")
                 self._reply(200, (UI / file).read_bytes(), kind)
             else:
                 self._reply(404, b"{}")

@@ -63,9 +63,10 @@ try:
     time.sleep(5)  # long enough for a window or tray problem to show up
 
     # Opening the app again must hand over to the running copy.
-    home, env, process = copies[0]
-    subprocess.run([program], env=env, timeout=30, check=True)
-    assert process.poll() is None, "the running copy stopped"
+    for home, env, process in copies:
+        subprocess.run([program], env=env, timeout=30, check=True)
+        time.sleep(1)
+        assert process.poll() is None, f"{home.name} stopped"
     print("host state:", call(host, "state"))
     if os.environ.get("SCREENSHOT"):
         subprocess.run(json.loads(os.environ["SCREENSHOT"]), check=False)
@@ -78,6 +79,8 @@ finally:
         print(f"--- {home.name} log\n" + (log.read_text("utf-8") if log.exists() else "(none)"))
         if process.poll() is None:
             process.kill()
-logs = "".join(log.read_text("utf-8") for log in root.glob("*/sidestep.log"))
-assert "Traceback" not in logs and "No native window" not in logs, "the app window failed to open"
+for log in root.glob("*/sidestep.log"):
+    text = log.read_text("utf-8")
+    assert "Traceback" not in text and "No native window" not in text, "the app window failed to open"
+    assert "Window opened" in text, "the app window stayed blank"
 print("Smoke test passed")
