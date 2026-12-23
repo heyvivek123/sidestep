@@ -149,6 +149,8 @@ class Player:
         self.buffer = Buffer()
         self.push = self.buffer.push
         device = _cable(ma) if what == "mic" else None
+        if device:
+            _keep_private()
         try:
             # Two periods in the device instead of three, as the buffer already evens things out.
             self._device = _device_class(ma.PlaybackDevice)(
@@ -285,6 +287,19 @@ def outputs():
         return {"leaks": _plays_into_cable(ma), "others": sorted(set(real))}
     except Exception:  # no sound system at all
         return {"leaks": False, "others": []}
+
+
+def _keep_private():
+    """Before a microphone goes into the cable, get everything else that plays here out of it.
+    Installing the cable can make it the main output, and then callers hear it all."""
+    found = outputs()
+    if found["leaks"] and found["others"]:
+        likely = ("speaker", "headphone", "headset", "earphone", "realtek")  # rather than a screen
+        best = min(found["others"], key=lambda name: not any(word in name.lower() for word in likely))
+        try:
+            play_through(best)
+        except SoundError:
+            pass  # the window says what to do
 
 
 def play_through(name):

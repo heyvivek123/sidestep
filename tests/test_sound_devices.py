@@ -33,13 +33,15 @@ d.start(g); print("playing", flush=True); time.sleep(30)
 """
 
 
-@pytest.fixture(scope="module", autouse=True)
+@pytest.fixture(autouse=True)
 def cable_is_main():
-    """As it is after installing VB-CABLE. The second output of the test machine took its place."""
+    """As it is after installing VB-CABLE, whatever the test before did."""
+    ma = audio._library()
+    name = next(n for n, _, _ in audio._outputs(ma) if audio.CABLE[1] in n)
+    if not audio.outputs()["leaks"]:
+        audio.play_through(name)
     if sys.platform == "win32":
         from sidestep.backends import volume
-        ma = audio._library()
-        audio.play_through(next(n for n, _, _ in audio._outputs(ma) if audio.CABLE[1] in n))
         id_ = next(d["id"] for d in ma.Devices().get_captures() if audio.CABLE[1] in d["name"])
         volume.make_main(ma.ffi.string(ma.ffi.cast("wchar_t*", id_)))
         time.sleep(1)
@@ -123,6 +125,7 @@ def test_a_shared_microphone_does_not_come_back(left_out, monkeypatch):
         if sys.platform != "win32":
             pytest.skip("the Mac always leaves us out")
         monkeypatch.setattr(audio.Capture, "_without_us", lambda *args: False)
+    monkeypatch.setattr(audio, "_keep_private", lambda: None)
     loud = array.array("h", (int(9000 * math.sin(i * 0.06)) for i in range(480) for _ in "LR")).tobytes()
     player = audio.Player("mic")
     heard, came = bytearray(), bytearray()
@@ -178,8 +181,7 @@ def test_a_missing_microphone_is_named():
         audio.Capture("mic", False, "Old headset", lambda data: None)
 
 
-def test_sound_no_longer_leaks_into_the_microphone(tone):
-    """Run last, as it changes the main output."""
+def test_callers_do_not_hear_what_the_computer_plays(tone):
     before = audio.outputs()
     print("outputs", before)
     assert before["leaks"]
@@ -187,14 +189,14 @@ def test_sound_no_longer_leaks_into_the_microphone(tone):
         audio.play_through("Old speakers")
     if not before["others"]:
         pytest.skip("there is nothing else to play through")
-    cable = next(n for n, _, _ in audio._outputs(audio._library()) if audio.CABLE[1] in n)
     leaked = level(record("mic", False)[-500 * MS:])
-    audio.play_through(before["others"][0])
+    player = audio.Player("mic")  # sharing a microphone is all it takes
     try:
+        time.sleep(1)
         now = level(record("mic", False)[-500 * MS:])
-        print("in the microphone before", leaked, "and after", now)
-        assert leaked > 1000 and now < 5
-        assert not audio.outputs()["leaks"]
+        still = level(record("system", True)[-500 * MS:])
     finally:
-        audio.play_through(cable)
-    assert audio.outputs()["leaks"]
+        player.close()
+    print("in the microphone before", leaked, "and after", now, "still heard by Listen", still)
+    assert leaked > 1000 and now < 5 and still > 1000
+    assert not audio.outputs()["leaks"]
