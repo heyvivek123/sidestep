@@ -3,8 +3,7 @@
 /* The moving graphics, drawn on canvases. Each draws real data; see app.js for where it comes from.
    Sizes are the design's, times .68 like everything else. */
 
-const GREEN = "#66b95f", LIME = "#dcf72b";
-const calm = matchMedia("(prefers-reduced-motion: reduce)");
+const GREEN = "#66b95f";
 
 /** Clear a canvas and return what is needed to draw on it, or null while it is not on screen. */
 function sheet(canvas) {
@@ -37,12 +36,6 @@ function line(g, points) {
   g.beginPath();
   points.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
   g.stroke();
-}
-
-/** On a gradient, a soft shadow keeps white shapes visible over its pale parts. */
-function lift(g) {
-  g.shadowColor = "rgba(60, 25, 15, .5)";
-  g.shadowBlur = 6 * (window.devicePixelRatio || 1);
 }
 
 /* Sound */
@@ -124,9 +117,8 @@ function drawBars(canvas, sound) {
   const s = sheet(canvas);
   if (!s) return;
   const { g, width, height } = s, pitch = 9.4, rise = 8.2, r = 2;
-  const columns = Math.min(40, Math.floor((width - 2 * r) / pitch) + 1), rows = Math.floor((height - 2 * r - 4) / rise) + 1;
+  const columns = Math.floor((width - 2 * r) / pitch) + 1, rows = Math.floor((height - 2 * r - 4) / rise) + 1;
   const left = (width - (columns - 1) * pitch) / 2;
-  lift(g);
   for (let c = 0; c < columns; c++) {
     const at = (c / Math.max(1, columns - 1)) * (sound.bands.length - 1), i = Math.floor(at);
     const next = sound.bands[Math.min(i + 1, sound.bands.length - 1)];
@@ -134,38 +126,10 @@ function drawBars(canvas, sound) {
     for (let row = 0; row < rows; row++) {
       const lit = Math.min(1, Math.max(0, value - row));
       if (!lit && row) continue;
-      g.globalAlpha = row ? lit : .4 + .6 * lit;
+      g.globalAlpha = row ? lit : .25 + .75 * lit;
       dot(g, left + c * pitch, height - r - 2 - row * rise, r);
     }
   }
-}
-
-/** Three strands that twist around each other, wider as the sound gets louder. */
-function drawWaves(canvas, sound, time, volume = 1) {
-  const s = sheet(canvas);
-  if (!s) return;
-  const { g, width, height } = s, left = 6, right = width - 6, middle = height / 2;
-  const mean = (from, to) => sound.bands.slice(from, to).reduce((a, b) => a + b, 0) / (to - from);
-  const room = height / 2 - 7, moving = sound.playing && !calm.matches ? time / 1000 : 0;
-  const size = (part) => room * (.3 + .7 * Math.min(1, part * 1.25) * Math.sqrt(volume));
-  lift(g);
-  const strands = [[size(mean(0, 9)), 2, 0, 1, 1.3], [size(mean(6, 16)), 2.35, Math.PI, .62, 1.1], [size(mean(14, 24)), 1.5, .9, .38, .9]];
-  let end = middle;
-  for (const [i, [tall, turns, phase, alpha, thick]] of strands.entries()) {
-    const points = [];
-    for (let x = left; x <= right; x += 2) {
-      const t = (x - left) / (right - left);
-      const pinched = Math.min(1, t * 6) * (1 - .55 * t); // together at the start, loose at the end
-      points.push([x, middle + Math.sin(t * turns * 2 * Math.PI + phase - moving * (3 + i)) * tall * pinched]);
-    }
-    g.globalAlpha = alpha;
-    g.lineWidth = thick;
-    line(g, points);
-    if (!i) end = points.at(-1)[1];
-  }
-  g.globalAlpha = 1;
-  dot(g, right, end, 2.8);
-  dot(g, left, middle, 4, LIME);
 }
 
 /** A pulse line that moves along as you speak, over a ruler whose needle shows how loud it is. */
@@ -173,7 +137,6 @@ function drawPulse(canvas, sound, time, every) {
   const s = sheet(canvas);
   if (!s) return;
   const { g, width, height } = s, ruler = 26, room = height - ruler - 10, middle = room * .56, gap = 15;
-  lift(g);
   g.lineWidth = 1;
   g.globalAlpha = .45;
   g.setLineDash([3, 3]);
@@ -195,6 +158,7 @@ function drawPulse(canvas, sound, time, every) {
   g.beginPath();
   g.rect(0, 0, width, room + 4);
   g.clip();
+  g.strokeStyle = GREEN;
   g.globalAlpha = .4;
   for (let x = 4; x < width; x += 6) if (Math.abs(at(x) - middle) > 1) line(g, [[x, middle], [x, at(x)]]);
   g.globalAlpha = 1;
@@ -203,14 +167,15 @@ function drawPulse(canvas, sound, time, every) {
   g.restore();
   const seen = points.filter(([x]) => x > 5 && x < width - 5);
   const top = seen.reduce((a, b) => (b[1] < a[1] ? b : a), [0, middle]), low = seen.reduce((a, b) => (b[1] > a[1] ? b : a), [0, middle]);
+  g.globalAlpha = 1;
   if (low[1] > middle + 3) dot(g, ...low, 2.7);
-  if (top[1] < middle - 3) dot(g, ...top, 3.4, LIME);
+  if (top[1] < middle - 3) glow(g, ...top);
 
   g.strokeStyle = getComputedStyle(canvas).color;
   const step = 8, ticks = Math.floor((width - 4) / step), start = (width - ticks * step) / 2, needle = Math.round(sound.level * ticks);
   for (let i = 0; i <= ticks; i++) {
     const long = i === needle ? ruler : i % 5 ? 12 : 18;
-    g.globalAlpha = i === needle ? 1 : i % 5 ? .75 : .95;
+    g.globalAlpha = i === needle ? 1 : i % 5 ? .25 : .5;
     g.lineWidth = i === needle ? 2.4 : 1;
     line(g, [[start + i * step, height - 2], [start + i * step, height - 2 - long + 2]]);
   }

@@ -731,8 +731,7 @@ function drawSound(time = performance.now()) {
     const card = cards[name];
     if (!card) continue;
     sound.ease();
-    (name === "mic" ? drawPulse : drawBars)(card.from.graph, sound, time, WAVES_EVERY);
-    drawWaves(card.to.graph, sound, time, card.route.volume);
+    (name === "mic" ? drawPulse : drawBars)(card.graph, sound, time, WAVES_EVERY);
   }
 }
 
@@ -762,10 +761,10 @@ function routeCard(name) {
   const text = ROUTES[name];
   const change = (changes) => run("set_sound", { name, changes });
   const end = (side) => {
-    const label = el("b"), graph = el("canvas", { ariaHidden: "true" }), pick = el("select", { ariaLabel: text[side], onchange: (e) => change({ [side]: e.target.value }) });
+    const label = el("b"), pick = el("select", { ariaLabel: text[side], onchange: (e) => change({ [side]: e.target.value }) });
     const tile = el("div", { className: "tile end" },
-      el("div", { className: "label" }, el("span", { textContent: text[side] }), label), icon("down"), graph, pick);
-    return { tile, label, pick, graph };
+      el("div", { className: "label" }, el("span", { textContent: text[side] }), label), icon("down"), pick);
+    return { tile, label, pick };
   };
   const card = { from: end("from"), to: end("to"), status: badge(""), number: el("span", { className: "dots" }) };
   card.on = el("input", { type: "checkbox", className: "switch", id: name + "-on", onchange: (e) => change({ on: e.target.checked }) });
@@ -776,6 +775,7 @@ function routeCard(name) {
   card.swap = el("button", { className: "swap", id: name + "-swap", ariaLabel: "Swap the two computers", title: "Swap",
     onclick: () => { card.turns = (card.turns || 0) + 1; card.swap.firstChild.style.rotate = card.turns * 180 + "deg"; change({ from: card.route.to }); } },
     icon("swap"));
+  card.graph = el("canvas", { ariaHidden: "true" });
   card.note = el("p", { className: "soft" });
   card.help = el("button", { className: "dark", id: name + "-help" });
   card.trouble = el("div", { className: "trouble" }, card.note, card.help);
@@ -785,6 +785,7 @@ function routeCard(name) {
     el("div", { className: "row" }, el("h2", { textContent: text.title }), card.status),
     el("p", { className: "soft", textContent: text.hint }),
     el("div", { className: "ends" }, card.from.tile, card.swap, card.to.tile),
+    el("div", { className: "graph" }, card.graph),
     card.trouble,
     el("div", { className: "rows" },
       el("label", {}, name === "mic" ? "Share the microphone" : "Play the sound there", card.on),
