@@ -449,13 +449,13 @@ function fill(range) {
 let panel; // the parts of the panel that change, for the computer it was built for
 
 function renderPanel(d) {
-  const hidden = $("panel").hidden;
+  const hidden = $("panel").hidden, width = $("desk").offsetWidth;
   $("panel").hidden = !d;
   $("page-desk").classList.toggle("alone", !d);
   if (!d) {
     // The desk grows into the space the panel leaves.
     if (!hidden && entered && !still.matches) $("desk").animate(
-      [{ clipPath: "inset(0 292px 0 0 round 29px)" }, { clipPath: "inset(0 0 0 0 round 29px)" }],
+      [{ clipPath: `inset(0 ${$("desk").offsetWidth - width}px 0 0 round 33px)` }, { clipPath: "inset(0 0 0 0 round 33px)" }],
       { duration: 420, easing: "cubic-bezier(.2, .8, .2, 1)" });
     panel = null;
     return;
