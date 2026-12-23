@@ -43,7 +43,7 @@ def tone(tmp_path):
     if sys.platform == "win32":  # not as our child, because what those play is left out too
         script = tmp_path / "tone.py"
         script.write_text(TONE)
-        run = "(Invoke-CimMethod Win32_Process Create @{CommandLine='\"%s\" \"%s\"'}).ProcessId" % (sys.executable, script)
+        run = "(Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine='\"%s\" \"%s\"'}).ProcessId" % (sys.executable, script)
         pid = subprocess.check_output(["powershell", "-Command", run], text=True).strip()
         time.sleep(3)
         yield
