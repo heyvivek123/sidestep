@@ -164,3 +164,25 @@ def test_a_missing_microphone_is_named():
     print("microphones", audio.microphones())
     with pytest.raises(audio.SoundError, match="Old headset is not connected"):
         audio.Capture("mic", False, "Old headset", lambda data: None)
+
+
+def test_sound_no_longer_leaks_into_the_microphone(tone):
+    """Run last, as it changes the main output."""
+    before = audio.outputs()
+    print("outputs", before)
+    assert before["leaks"]
+    with pytest.raises(audio.SoundError):
+        audio.play_through("Old speakers")
+    if not before["others"]:
+        pytest.skip("there is nothing else to play through")
+    cable = next(n for n, _, _ in audio._outputs(audio._library()) if audio.CABLE[1] in n)
+    leaked = level(record("mic", False)[-500 * MS:])
+    audio.play_through(before["others"][0])
+    try:
+        now = level(record("mic", False)[-500 * MS:])
+        print("in the microphone before", leaked, "and after", now)
+        assert leaked > 1000 and now < 5
+        assert not audio.outputs()["leaks"]
+    finally:
+        audio.play_through(cable)
+    assert audio.outputs()["leaks"]

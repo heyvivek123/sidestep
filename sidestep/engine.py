@@ -159,6 +159,14 @@ class Engine:
         except ProtocolError as e:
             raise UserError(str(e)) from None
 
+    async def do_set_output(self, id, name):
+        if not self.role:
+            raise UserError("Choose what this computer does first.")
+        try:
+            await self.role.sound.set_output(id, name)
+        except audio.SoundError as e:
+            raise UserError(str(e)) from None
+
     def do_get_cable(self, os):
         """Open the page of the driver that lets other programs use a shared microphone."""
         cable = audio.CABLES.get({"windows": "win32", "macos": "darwin"}.get(os))
@@ -589,13 +597,21 @@ class Host:
                     if message.get("look") in LOOKS:
                         self.do_set_look(message["look"], link.id)
                 elif message["t"] == "microphones":
-                    self.sound.heard_of(link.id, message.get("names"))
+                    self.sound.heard_of(link.id, message.get("names"), message.get("outputs"))
+                elif message["t"] == "output":
+                    self.engine.spawn(self._set_output(message.get("id"), message.get("name")))
                 elif message["t"] == "stream_failed":
                     self.sound.failed(link, message)
         finally:
             pinger.cancel()
             timer.cancel()
             wifi.close()
+
+    async def _set_output(self, id_, name):
+        try:
+            await self.sound.set_output(id_, name)
+        except audio.SoundError as e:
+            log(f"choosing the output: {e}")
 
     async def _time(self, link):
         """Measure how quickly the other computer answers."""
@@ -1151,7 +1167,7 @@ class Guest:
                 await self.engine.receive_clip(("text", m["text"]), id_)
             elif kind == "offer":
                 self.engine.spawn(self._collect(id_, m["id"]))
-            elif kind in ("sound", "volume", "stream"):
+            elif kind in ("sound", "volume", "stream", "output"):
                 if kind == "sound":
                     self._take_looks(id_, m["view"]["computers"])
                 self.sound.handle(id_, connection, m)

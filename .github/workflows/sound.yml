@@ -43,6 +43,21 @@ jobs:
           }
           Start-Sleep 5
           Get-CimInstance Win32_SoundDevice | Format-Table Name, Status
+      - name: Install a second output
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          Invoke-WebRequest https://download.vb-audio.com/Download_CABLE/HiFiCableAsioBridgeSetup_v1007.zip -OutFile hifi.zip
+          Expand-Archive hifi.zip hifi
+          Get-ChildItem hifi -Recurse | Format-Table Name
+          Get-ChildItem hifi -Recurse -Filter *.cat | ForEach-Object {
+            (Get-AuthenticodeSignature $_.FullName).SignerCertificate | Export-Certificate -FilePath hifi/signer.cer | Out-Null
+            Import-Certificate hifi/signer.cer -CertStoreLocation Cert:\LocalMachine\TrustedPublisher | Out-Null
+          }
+          $setup = Get-ChildItem hifi -Recurse -Filter *Setup*.exe | Select-Object -First 1
+          $p = Start-Process $setup.FullName -ArgumentList '-i','-h' -PassThru
+          if (-not $p.WaitForExit(30000)) { $p.Kill() }
+          Get-CimInstance Win32_SoundDevice | Format-Table Name, Status
       - run: pytest -v -s tests/test_sound_devices.py
 
   mac:

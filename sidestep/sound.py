@@ -16,7 +16,7 @@ from .protocol import ProtocolError
 ROUTES = {"sound": "system", "mic": "mic"}
 MOST_QUEUED = 60 * audio.MS  # what is late is dropped rather than delaying the rest
 RETRY = 3
-LOOK = 4  # seconds between looks for microphones
+LOOK = 4  # seconds between looks for devices
 
 
 def write(connection, data):
@@ -32,14 +32,18 @@ async def read(connection):
     return await connection.reader.readexactly(size)
 
 
-async def watch_microphones(tell):
-    """Call tell(names) at first and whenever a microphone comes or goes."""
+def _devices():
+    return audio.microphones(), audio.outputs()
+
+
+async def watch_devices(tell):
+    """Call tell(microphones, outputs) at first and whenever a device comes, goes or changes."""
     known = None
     while True:
-        names = await asyncio.to_thread(audio.microphones)
-        if names != known:
-            known = names
-            tell(names)
+        found = await asyncio.to_thread(_devices)
+        if found != known:
+            known = found
+            tell(*found)
         await asyncio.sleep(LOOK)
 
 
@@ -113,12 +117,13 @@ class HostSound:
         self.scopes = _scopes()
         self._tasks = []
         self.microphones = {}  # computer id -> names
+        self.outputs = {}  # computer id -> what audio.outputs() says there
 
     def start(self):
         here = self.config["id"]
         self._tasks = [
             asyncio.create_task(self._publish()),
-            asyncio.create_task(watch_microphones(lambda names: self.heard_of(here, names)))]
+            asyncio.create_task(watch_devices(lambda *found: self.heard_of(here, *found)))]
         self.update()
 
     async def stop(self):
@@ -128,10 +133,30 @@ class HostSound:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
 
-    def heard_of(self, id_, names):
-        """A computer has said which microphones it has."""
+    def heard_of(self, id_, names, outputs=None):
+        """A computer has said which sound devices it has."""
         if isinstance(names, list):
             self.microphones[id_] = [str(name)[:200] for name in names[:50]]
+        if isinstance(outputs, dict) and isinstance(outputs.get("others"), list):
+            before, leaks = self.outputs.get(id_), bool(outputs.get("leaks"))
+            self.outputs[id_] = {"leaks": leaks, "others": [str(name)[:200] for name in outputs["others"][:50]]}
+            run = self.runs.get("sound")
+            if before and before["leaks"] != leaks and run and run.route["from"] == id_:
+                # What to mute there depends on the main output, so start again.
+                del self.runs["sound"]
+                run.task.cancel()
+                self.update()
+
+    async def set_output(self, id_, name):
+        """Choose what a computer plays through."""
+        name = str(name)[:200]
+        if id_ == self.config["id"]:
+            await asyncio.to_thread(audio.play_through, name)
+            self.heard_of(id_, *await asyncio.to_thread(_devices))
+        elif id_ in self.host.links:
+            self.host.links[id_].connection.send("output", name=name)
+        else:
+            raise SoundError("That computer is not connected.")
 
     # Settings
 
@@ -181,6 +206,7 @@ class HostSound:
               for id_, d in self.config["devices"].items())]}
         for computer in view["computers"]:
             computer["microphones"] = self.microphones.get(computer["id"], [])
+            computer["outputs"] = self.outputs.get(computer["id"])
         for name in ROUTES:
             route, run = self._route(name), self.runs.get(name)
             status = "off" if not route["on"] else run.status if run else "waiting"
@@ -321,10 +347,24 @@ class GuestSound:
             return
         raise ProtocolError("Connect to your main computer first.")
 
+    async def set_output(self, id_, name):
+        for host in self.views:
+            self.guest.sessions[host].send("output", id=id_, name=name)
+            return
+        raise SoundError("Connect to your main computer first.")
+
+    async def _play_through(self, connection, name):
+        try:
+            await asyncio.to_thread(audio.play_through, str(name))
+        except SoundError:
+            pass  # the list sent next shows that nothing changed
+        names, outputs = await asyncio.to_thread(_devices)
+        connection.send("microphones", names=names, outputs=outputs)
+
     def opened(self, id_, connection):
         """A host has been reached."""
         task = asyncio.create_task(
-            watch_microphones(lambda names: connection.send("microphones", names=names)))
+            watch_devices(lambda names, outputs: connection.send("microphones", names=names, outputs=outputs)))
         self._tasks.setdefault(id_, set()).add(task)
 
     def handle(self, id_, connection, m):
@@ -332,8 +372,9 @@ class GuestSound:
             self.views[id_] = m["view"]
         elif m["t"] == "volume" and m["id"] in self._players:
             self._players[m["id"]].volume = m["value"]
-        elif m["t"] == "stream":
-            task = asyncio.create_task(self._stream(id_, connection, m))
+        elif m["t"] in ("stream", "output"):
+            task = asyncio.create_task(
+                self._stream(id_, connection, m) if m["t"] == "stream" else self._play_through(connection, m["name"]))
             tasks = self._tasks.setdefault(id_, set())
             tasks.add(task)
             task.add_done_callback(tasks.discard)

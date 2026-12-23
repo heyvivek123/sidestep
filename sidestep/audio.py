@@ -262,14 +262,47 @@ def _device_class(kind, type_=None):
     return Device
 
 
+def _outputs(ma):
+    """(name, id, whether it is the main one) of each playback device."""
+    devices, found, count = ma.Devices(), ma.ffi.new("ma_device_info**"), ma.ffi.new("ma_uint32*")
+    if ma.lib.ma_context_get_devices(devices._context, found, count, ma.ffi.NULL, ma.ffi.NULL):
+        return []
+    return [(ma.ffi.string(d.name).decode(), bytes(ma.ffi.buffer(ma.ffi.addressof(d, "id"))), bool(d.isDefault))
+            for d in (found[0][i] for i in range(count[0]))]
+
+
 def _plays_into_cable(ma):
     """Whether a virtual cable is the main output. Muting it would silence a shared microphone."""
-    found, count = ma.ffi.new("ma_device_info**"), ma.ffi.new("ma_uint32*")
-    devices = ma.Devices()
-    if ma.lib.ma_context_get_devices(devices._context, found, count, ma.ffi.NULL, ma.ffi.NULL):
-        return False
-    return any(found[0][i].isDefault and CABLE[1] in ma.ffi.string(found[0][i].name).decode()
-               for i in range(count[0]))
+    return bool(CABLE) and any(main and CABLE[1] in name for name, _, main in _outputs(ma))
+
+
+def outputs():
+    """What this computer can play through. When its main output is the cable ("leaks"), people
+    who hear a shared microphone also hear everything the computer plays."""
+    try:
+        ma = _library()
+        real = [name for name, _, _ in _outputs(ma) if not CABLE or CABLE[1] not in name]
+        return {"leaks": _plays_into_cable(ma), "others": sorted(set(real))}
+    except Exception:  # no sound system at all
+        return {"leaks": False, "others": []}
+
+
+def play_through(name):
+    """Make the playback device with this name the computer's main one."""
+    for found, id_, _ in _outputs(_library()):
+        if found == name:
+            break
+    else:
+        raise SoundError(f"{name} is not connected.")
+    try:
+        if sys.platform == "win32":
+            from .backends.volume import make_main
+            make_main(id_.decode("utf-16-le").split("\0")[0])
+        elif sys.platform == "darwin":
+            from .backends.mactap import make_main
+            make_main(id_.split(b"\0")[0].decode())
+    except OSError as e:
+        raise SoundError(f"{name} could not be chosen. Choose it in this computer's sound settings.") from e
 
 
 def _cable(ma):
@@ -304,10 +337,11 @@ def _microphone(ma, name):
 def _allow_microphone():
     if sys.platform != "darwin":
         return
+    import ctypes
     import objc
-    space = {}
-    objc.loadBundle("AVFoundation", space, "/System/Library/Frameworks/AVFoundation.framework")
+    # Not objc.loadBundle: it wraps every class there is, which takes 250 MB.
+    ctypes.CDLL("/System/Library/Frameworks/AVFoundation.framework/AVFoundation")
     # 1 is restricted, 2 is denied. While undecided, opening the microphone asks.
-    if space["AVCaptureDevice"].authorizationStatusForMediaType_("soun") in (1, 2):
+    if objc.lookUpClass("AVCaptureDevice").authorizationStatusForMediaType_("soun") in (1, 2):
         raise SoundError("macOS is blocking the microphone. Allow Sidestep under System Settings, "
                          "Privacy & Security, Microphone.")

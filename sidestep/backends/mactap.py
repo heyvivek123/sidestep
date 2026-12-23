@@ -18,6 +18,21 @@ class _Address(ctypes.Structure):
     _fields_ = [("selector", ctypes.c_uint32), ("scope", ctypes.c_uint32), ("element", ctypes.c_uint32)]
 
 
+def make_main(uid):
+    """Make the playback device with this identifier the main one."""
+    wanted, device, size = objc.lookUpClass("NSString").stringWithString_(uid), ctypes.c_uint32(), ctypes.c_uint32(4)
+    text = ctypes.c_void_p(objc.pyobjc_id(wanted))
+    address = _Address(*(int.from_bytes(code, "big") for code in (b"uidd", b"glob")), 0)
+    status = core.AudioObjectGetPropertyData(
+        SYSTEM, ctypes.byref(address), 8, ctypes.byref(text), ctypes.byref(size), ctypes.byref(device))
+    if not status and device.value:
+        address = _Address(*(int.from_bytes(code, "big") for code in (b"dOut", b"glob")), 0)
+        status = core.AudioObjectSetPropertyData(
+            SYSTEM, ctypes.byref(address), 0, None, 4, ctypes.byref(device))
+    if status or not device.value:
+        raise OSError(f"no such device ({status})")
+
+
 def _own_process():
     """Our own number for the audio system, so that we never record ourselves."""
     address = _Address(*(int.from_bytes(code, "big") for code in (b"id2p", b"glob")), 0)

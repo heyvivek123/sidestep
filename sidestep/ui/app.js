@@ -808,7 +808,9 @@ function routeCard(name) {
   card.graph = el("canvas", { ariaHidden: "true" });
   card.note = el("p", { className: "soft" });
   card.help = el("button", { className: "dark", id: name + "-help" });
-  card.trouble = el("div", { className: "trouble" }, card.note, card.help);
+  card.output = el("select", { id: name + "-output", ariaLabel: "Play its sound through" });
+  card.outputBox = el("span", { className: "select" }, card.output, icon("down"));
+  card.trouble = el("div", { className: "trouble" }, card.note, card.outputBox, card.help);
   card.device = el("select", { id: name + "-device", onchange: (e) => change({ device: e.target.value }) });
   card.keepRow = el("label", {}, el("span"), card.keep);
   card.node = el("section", { className: "card route" },
@@ -879,12 +881,18 @@ function keepOptions(pick, computers, chosen) {
 }
 
 function renderTrouble(card, name, route, from, to) {
-  let note = "", help = null;
+  let note = "", help = null, others = [];
   const cable = state.cable[{ windows: "win32", macos: "darwin" }[to.os]];
   if (route.status === "driver" && cable) {
     note = `${to.name} needs ${cable[0]}, a free add-on that lets other programs use a shared microphone. `
       + `Install it on ${to.name} and restart it. If its sound stops afterwards, choose your speakers again in its sound settings.`;
     help = [`Get ${cable[0]}`, () => run("get_cable", { os: to.os })];
+  } else if (name === "mic" && route.on && to.online && to.outputs?.leaks) {
+    others = to.outputs.others;
+    note = `People also hear everything ${to.name} plays, because its main sound output is the virtual cable. `
+      + (others.length ? "Choose where its sound should come out instead:"
+        : `It has no other output. Connect speakers, headphones or a screen with sound to ${to.name}, then choose them here.`);
+    if (others.length) help = ["Use this output", () => run("set_output", { id: to.id, name: card.output.value })];
   } else if (route.detail) {
     note = route.detail;
   } else if (route.status === "waiting") {
@@ -897,6 +905,9 @@ function renderTrouble(card, name, route, from, to) {
   const appears = note && card.trouble.hidden;
   card.trouble.hidden = !note;
   card.note.textContent = note;
+  card.outputBox.hidden = !others.length;
+  if (others.length) keepOptions(card.output, others.map((n) => ({ id: n, name: n })),
+    others.includes(card.output.value) ? card.output.value : others[0]);
   card.help.hidden = !help;
   if (help) [card.help.textContent, card.help.onclick] = help;
   if (appears) reveal([card.trouble]);
