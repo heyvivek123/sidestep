@@ -7,6 +7,7 @@ call_soon_threadsafe (captured input) and Engine.do (commands from the window).
 import asyncio
 import base64
 import io
+import itertools
 import json
 import socket
 import subprocess
@@ -33,6 +34,10 @@ GRID = 3  # computers sit on a grid from -3 to 3 around this one
 MODIFIER_KEYS = {side + end for side in ("Control", "Shift", "Alt", "Meta") for end in ("Left", "Right")}
 CORNER = 48  # pixels
 SWITCHES = ("clipboard", "keep_awake", "lock_together", "stay_full_screen", "ignore_corners")
+DESK_SETTINGS = (*SWITCHES[1:], "edge_delay_ms")  # decided by the host for all of them
+# What a computer may ask its host to do, so that both windows can do the same.
+SHARED = ("move_device", "set_device", "set_look", "switch", "set_locked", "forget_device",
+          "start_pairing", "cancel_pairing", "set_setting")
 DEVICE_OPTIONS = {
     "speed": lambda v: min(3.0, max(0.25, float(v))),
     "swap_ctrl_meta": bool,
@@ -100,15 +105,16 @@ class Engine:
 
     def do(self, command, args):
         """Run a window command and wait for its result."""
+        return asyncio.run_coroutine_threadsafe(self.obey(command, args), self.loop).result(30)
+
+    async def obey(self, command, args):
         handler = getattr(self, "do_" + command, None) or getattr(self.role, "do_" + command, None)
         if not handler:
-            raise UserError("That action is not available right now.")
-
-        async def call():
-            result = handler(**args)
-            return await result if asyncio.iscoroutine(result) else result
-
-        return asyncio.run_coroutine_threadsafe(call(), self.loop).result(30)
+            if command not in SHARED or not isinstance(self.role, Guest):
+                raise UserError("That action is not available right now.")
+            return await self.role.ask(command, args)
+        result = handler(**args)
+        return await result if asyncio.iscoroutine(result) else result
 
     def do_if_host(self, command):
         """Run a host command, or nothing when this computer is not the host."""
@@ -198,8 +204,12 @@ class Engine:
         if not name:
             raise UserError("Enter a name for this computer.")
         self.config["name"] = name
+        if isinstance(self.role, Guest):
+            self.role.renamed()
 
     def do_set_setting(self, key, value):
+        if key in DESK_SETTINGS and isinstance(self.role, Guest):
+            return self.role.ask("set_setting", {"key": key, "value": value})
         if key in SWITCHES:
             self.config[key] = bool(value)
             if key == "clipboard" and not value:
@@ -390,7 +400,7 @@ class Link:
         self.connection, self.id, self.options = connection, device_id, options
         self.width, self.height = screen
         self.version = version
-        self.sound = None  # what its window last heard about sound
+        self.sound = self.desk = None  # what its window last heard about sound and the desk
         self.delays = deque(maxlen=60)  # milliseconds there and back, newest last
 
 
@@ -437,7 +447,7 @@ class Host:
                 "then restart Sidestep.")
             return
         self._tasks = [asyncio.create_task(self._watch_edges()), asyncio.create_task(self._announce()),
-                       asyncio.create_task(self._watch_lock())]
+                       asyncio.create_task(self._watch_lock()), asyncio.create_task(self._share_desk())]
         self._stop_shortcuts = self.backend.watch_shortcuts(
             lambda digit: self.engine.loop.call_soon_threadsafe(self._shortcut, digit))
         self.sound.start()
@@ -456,7 +466,7 @@ class Host:
     def state(self):
         return {
             "error": self.error or self.notice,
-            "code": self.code["value"] if self._pairing_open() else None,
+            "code": self._code(None),
             "locked": self.locked,
             "active": self.active.id if self.active else None,
             "devices": [
@@ -471,10 +481,50 @@ class Host:
             ],
         }
 
+    def desk(self, link):
+        """The state that the window of a connected computer shows too."""
+        state = self.state()
+        return {
+            **{key: self.config[key] for key in ("id", "name", "look", *DESK_SETTINGS)},
+            **{key: state[key] for key in ("locked", "active", "devices")},
+            "os": self.backend.os_name, "address": lan_address(), "code": self._code(link.id),
+        }
+
+    async def _share_desk(self):
+        while True:
+            for link in list(self.links.values()):
+                self._show_desk(link)
+            await asyncio.sleep(0.3)
+
+    def _show_desk(self, link):
+        desk = self.desk(link)
+        if desk != link.desk:
+            link.desk = desk
+            link.connection.send("desk", desk=desk)
+
+    async def _obey(self, link, m):
+        """Do what was asked in the window of a connected computer."""
+        command, args, problem = m.get("command"), m.get("args"), None
+        try:
+            if command not in SHARED or not isinstance(args, dict):
+                raise ProtocolError("malformed message")
+            if command == "set_setting" and args.get("key") not in DESK_SETTINGS:
+                raise ProtocolError("malformed message")
+            if command == "start_pairing":
+                args = {"by": link.id}
+            await self.engine.obey(command, args)
+        except (UserError, ProtocolError) as e:
+            problem = str(e)
+        except (KeyError, TypeError, ValueError, OverflowError):
+            problem = "That is not possible right now."
+        self._show_desk(link)  # first, so that its window never shows the old state again
+        link.connection.send("done", n=m.get("n"), problem=problem)
+
     # Commands
 
-    def do_start_pairing(self):
+    def do_start_pairing(self, by=None):
         self.code = {
+            "by": by,  # the computer whose window shows it, or None for this one
             "value": security.new_code(),
             "expires": time.monotonic() + PAIRING_SECONDS,
             "attempts": PAIRING_ATTEMPTS,
@@ -574,6 +624,9 @@ class Host:
                 except OSError:
                     pass  # no network at the moment
                 await asyncio.sleep(2)
+
+    def _code(self, by):
+        return self.code["value"] if self._pairing_open() and self.code["by"] == by else None
 
     def _pairing_open(self):
         c = self.code
@@ -697,7 +750,12 @@ class Host:
                     sent = message.get("at")
                     if isinstance(sent, float):
                         link.delays.append(round(max(0.0, time.monotonic() - sent) * 1000, 1))
-                elif message["t"] == "look":
+                elif message["t"] == "do":
+                    self.engine.spawn(self._obey(link, message))
+                elif message["t"] == "name":
+                    link.options["name"] = str(message.get("name"))[:64] or link.options["name"]
+                    self.config.save()
+                elif message["t"] == "look":  # from before version 0.10
                     if message.get("look") in LOOKS:
                         self.do_set_look(message["look"], link.id)
                 elif message["t"] == "microphones":
@@ -1004,6 +1062,9 @@ class Guest:
         self.sound = GuestSound(self)
         self.found = {}  # id -> name, address, port, seen
         self.sessions = {}  # host id -> Connection
+        self.desks = {}  # host id -> what its window shows, while connected
+        self._asked = {}  # number -> Future for the answer of a host
+        self._numbers = itertools.count()
         self.versions = {}  # host id -> which Sidestep it runs
         self.awake = set()  # hosts that ask this computer not to sleep
         self.status = {}  # host id -> message explaining why it is not connected
@@ -1037,6 +1098,7 @@ class Guest:
         now = time.monotonic()
         return {
             "controlled": self.controlled_by is not None,
+            "desk": self.desk(),
             "hosts": [
                 {"id": id_, "name": h["name"], "look": h["look"], "online": id_ in self.sessions,
                  "version": self.version(id_),
@@ -1050,7 +1112,58 @@ class Guest:
             ],
         }
 
+    def _main(self):
+        """The host whose desk the window shows: one that is connected if possible."""
+        hosts = [id_ for id_, h in self.config["hosts"].items() if id_ in self.desks or h.get("desk")]
+        return next((id_ for id_ in hosts if id_ in self.desks), hosts[0] if hosts else None)
+
+    def desk(self):
+        id_ = self._main()
+        if id_ in self.desks:
+            return {**self.desks[id_], "online": True}
+        if not id_:
+            return None
+        # As it was when that computer was last here.
+        host = self.config["hosts"][id_]
+        return {**host["desk"], "look": host["look"], "online": False, "locked": False, "active": None, "code": None,
+                "devices": [{**d, "online": False, "version": None, "delays": []} for d in host["desk"]["devices"]]}
+
+    def _take_desk(self, id_, desk):
+        host = self.config["hosts"][id_]
+        self.desks[id_] = desk
+        passing = ("online", "version", "delays", "locked", "active", "code", "address")
+        lasting = {k: v for k, v in desk.items() if k not in passing}
+        lasting["devices"] = [{k: v for k, v in d.items() if k not in passing} for d in desk["devices"]]
+        name = str(desk["name"])[:64]
+        if (host.get("desk"), host["name"]) != (lasting, name):
+            host["desk"], host["name"] = lasting, name
+            self.config.save()
+
     # Commands
+
+    async def ask(self, command, args):
+        """Have the host do something, as its own window would."""
+        id_ = self._main()
+        connection = self.sessions.get(id_)
+        if not connection:
+            name = self.config["hosts"][id_]["name"] if id_ else "Your main computer"
+            raise UserError(f"{name} is not connected. Open Sidestep there first.")
+        n = next(self._numbers)
+        answer = self._asked[n] = self.engine.loop.create_future()
+        connection.send("do", n=n, command=command, args=args)
+        try:
+            async with asyncio.timeout(5):
+                problem = await answer
+        except TimeoutError:
+            raise UserError(f"{self.config['hosts'][id_]['name']} did not answer. Try again.") from None
+        finally:
+            del self._asked[n]
+        if problem:
+            raise UserError(str(problem)[:300])
+
+    def renamed(self):
+        for connection in self.sessions.values():
+            connection.send("name", name=self.config["name"])
 
     async def do_pair(self, address, code, port=None):
         address = str(address).strip()
@@ -1157,14 +1270,9 @@ class Guest:
             host["look"] = look
             self.config.save()
 
-    def do_set_look(self, look, id=None):
+    async def do_set_look(self, look, id=None):
         """The host decides, so that this computer looks the same everywhere."""
-        if look not in LOOKS:
-            raise UserError("Unknown gradient.")
-        if not self.sessions:
-            raise UserError("Connect to your main computer first.")
-        for connection in self.sessions.values():
-            connection.send("look", look=look)
+        await self.ask("set_look", {"look": look, "id": id or self.config["id"]})
 
     def _take_looks(self, id_, computers):
         """Follow gradients chosen on the host."""
@@ -1208,6 +1316,7 @@ class Guest:
                 wifi.close()
             if self.sessions.get(id_) is connection:
                 del self.sessions[id_]
+                self.desks.pop(id_, None)
                 await self.sound.closed(id_)
                 self._stay_up(id_, False)
             if self.controlled_by is connection:
@@ -1307,6 +1416,12 @@ class Guest:
                 if kind == "sound":
                     self._take_looks(id_, m["view"]["computers"])
                 self.sound.handle(id_, connection, m)
+            elif kind == "desk":
+                self._take_desk(id_, m["desk"])
+            elif kind == "done":
+                answer = self._asked.get(m["n"])
+                if answer and not answer.done():
+                    answer.set_result(m["problem"])
             elif kind == "awake":
                 self._stay_up(id_, bool(m["on"]))
             elif kind == "lock":

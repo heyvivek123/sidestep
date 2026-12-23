@@ -102,10 +102,13 @@
       </header>
       <div id="hosts" class="tiles"></div>
       <div id="pair-page" class="pair-page">
-        <header>
-          <h1 id="pair-title"></h1>
-          <p class="soft">On the computer with the mouse and keyboard, choose Add computer. Then enter the code it shows.</p>
-        </header>
+        <div class="row">
+          <header>
+            <h1 id="pair-title"></h1>
+            <p class="soft">On the computer with the mouse and keyboard, choose Add computer. Then enter the code it shows.</p>
+          </header>
+          <button id="stop-adding" class="white">Back to the desk</button>
+        </div>
         <div id="searching" class="aura pink searching">
           <div class="rings" aria-hidden="true"><i></i><i></i><i></i><b></b></div>
           <span id="searching-text"></span>
@@ -182,30 +185,32 @@
             </select><svg><use href="#i-down"/></svg></span>
           </label>
           <div class="line-row" id="look-row"><span>Gradient</span><div id="own-look"></div></div>
+          <div class="line-row" id="main-row"><span>Main computer<span id="main-name" class="soft"></span></span>
+            <button id="another" class="white">Connect another</button></div>
           <label>Start when I log in <input type="checkbox" class="switch" id="autostart"></label>
         </div>
         <div class="card rows">
           <h2>Together</h2>
           <label>Share copied text and images <input type="checkbox" class="switch" id="clipboard"></label>
-          <label class="for-host"><span>Keep my computers awake<span class="soft">While they are connected</span></span>
+          <label class="for-desk"><span>Keep my computers awake<span class="soft">While they are connected</span></span>
             <input type="checkbox" class="switch" id="keep_awake"></label>
-          <label class="for-host">Lock them all when I lock this one <input type="checkbox" class="switch" id="lock_together"></label>
+          <label class="for-desk"><span id="lock-label"></span> <input type="checkbox" class="switch" id="lock_together"></label>
         </div>
         <div class="row start">
           <button id="change-role" class="white">Change role</button>
           <button id="quit" class="white">Quit Sidestep</button>
         </div>
-        <div class="card rows for-host">
+        <div class="card rows for-desk">
           <h2>Crossing the edge</h2>
           <div class="volume">
             <div class="row"><label for="delay">Time at the edge before switching</label><span class="unit"><span id="delay-value" class="dots"></span><span class="soft">ms</span></span></div>
             <input type="range" id="delay" min="0" max="500" step="10">
           </div>
-          <label><span>Stay here in full screen apps<span class="soft">Games and videos keep the cursor</span></span>
+          <label><span><span id="full-label"></span><span class="soft">Games and videos keep the cursor</span></span>
             <input type="checkbox" class="switch" id="stay_full_screen"></label>
           <label>Ignore the corners <input type="checkbox" class="switch" id="ignore_corners"></label>
         </div>
-        <div class="card rows for-host">
+        <div class="card rows for-desk">
           <h2>Shortcuts</h2>
           <div id="shortcuts"></div>
         </div>
@@ -234,7 +239,7 @@
   <ol>
     <li>Open Sidestep on the other computer.</li>
     <li>Choose <b>I want to control it from another computer</b>.</li>
-    <li>Pick this computer, or enter its address, then enter the code.</li>
+    <li>Pick <b id="pairing-where"></b>, or enter its address, then enter the code.</li>
   </ol>
   <p class="soft">The code works once and expires after 5 minutes.</p>
   <button id="stop-pairing" class="white">Stop adding</button>

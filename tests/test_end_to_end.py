@@ -543,3 +543,81 @@ def test_an_update_reaches_every_computer(pair, monkeypatch):
     wait(lambda: set(begun) == set(pair))
     assert pair[0].do("state", {})["devices"][0]["version"] == pair[0].do("state", {})["update"]["version"]
     assert pair[1].do("state", {})["hosts"][0]["version"]
+
+
+def test_both_windows_show_and_change_the_same_desk(pair):
+    host, guest = pair
+    me = guest.config["id"]
+
+    def desk():
+        return guest.do("state", {})["desk"]
+
+    wait(desk)
+    for command, args, check in (
+        ("move_device", {"id": me, "x": 0, "y": -1}, lambda d: (d["x"], d["y"]) == (0, -1)),
+        ("set_device", {"id": me, "key": "speed", "value": 1.5}, lambda d: d["speed"] == 1.5),
+        ("set_look", {"id": me, "look": "coral"}, lambda d: d["look"] == "coral"),
+    ):
+        guest.do(command, args)
+        # The answer comes after the news, so neither window ever jumps back.
+        assert check(desk()["devices"][0]) and check(host.do("state", {})["devices"][0])
+    for key, value in (("edge_delay_ms", 200), ("ignore_corners", True), ("keep_awake", True)):
+        guest.do("set_setting", {"key": key, "value": value})
+        assert host.config[key] == desk()[key] == value
+    guest.do("switch", {"id": me})
+    assert active(host) and desk()["active"] == me
+    guest.do("switch", {"id": None})
+    assert not active(host) and desk()["active"] is None
+    guest.do("set_locked", {"locked": True})
+    assert host.do("state", {})["locked"] and desk()["locked"]
+    host.do("set_locked", {"locked": False})
+    wait(lambda: not desk()["locked"])
+    guest.do("set_name", {"name": "Renamed"})
+    host.do("set_name", {"name": "Tower"})
+    wait(lambda: host.do("state", {})["devices"][0]["name"] == "Renamed" == desk()["devices"][0]["name"])
+    wait(lambda: desk()["name"] == guest.do("state", {})["hosts"][0]["name"] == "Tower")
+
+
+def test_a_computer_can_only_ask_for_what_its_window_offers(pair):
+    host, guest = pair
+    wait(lambda: guest.do("state", {})["desk"])
+
+    def ask(command, **args):
+        import asyncio
+        asyncio.run_coroutine_threadsafe(guest.role.ask(command, args), guest.loop).result(5)
+
+    name = host.config["name"]
+    for command, args in (("set_name", {"name": "x"}), ("set_role", {"role": "guest"}), ("clear_copied", {}),
+                          ("set_setting", {"key": "autostart", "value": True}), ("update", {}),
+                          ("set_setting", {"key": "clipboard", "value": False}), ("move_device", {"id": "nobody", "x": 1, "y": 1}),
+                          ("set_device", {"id": guest.config["id"], "key": "token", "value": "x"}), ("switch", {"wrong": 1}),
+                          ("move_device", {"id": guest.config["id"], "x": 0, "y": 0})):
+        with pytest.raises(UserError):
+            ask(command, **args)
+    assert host.config["name"] == name and host.config["clipboard"] and host.config["role"] == "host"
+    assert "token" not in str(guest.do("state", {})["desk"])
+
+
+def test_adding_a_computer_from_the_other_window(pair):
+    host, guest = pair
+    wait(lambda: guest.do("state", {})["desk"])
+    guest.do("start_pairing", {})
+    code = guest.do("state", {})["desk"]["code"]
+    assert len(code) == 6 and host.role.code["value"] == code
+    assert host.do("state", {})["code"] is None  # only the window that asked shows it
+    guest.do("cancel_pairing", {})
+    assert guest.do("state", {})["desk"]["code"] is None and host.role.code is None
+
+
+def test_the_desk_stays_when_the_main_computer_is_off(pair):
+    host, guest = pair
+    wait(lambda: guest.do("state", {})["desk"])
+    guest.do("move_device", {"id": guest.config["id"], "x": -1, "y": 0})
+    host.do("set_role", {"role": "guest"})
+    wait(lambda: not guest.do("state", {})["desk"]["online"])
+    desk = guest.do("state", {})["desk"]
+    assert (desk["name"], desk["devices"][0]["x"], desk["devices"][0]["online"]) == ("Host", -1, False)
+    with pytest.raises(UserError, match="Host is not connected"):
+        guest.do("move_device", {"id": guest.config["id"], "x": 1, "y": 0})
+    host.do("set_role", {"role": "host"})
+    wait(lambda: guest.do("state", {})["desk"]["online"], 10)

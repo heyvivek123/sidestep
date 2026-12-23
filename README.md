@@ -27,6 +27,8 @@ Every computer needs the same version of Sidestep. The installed app looks for a
 2. On the other computer, choose **I want to control it from another computer** and enter the code.
 3. Drag the computers in the window to match your desk.
 
+The window is the same on every computer, and a change made on one shows on the others.
+
 Closing the window keeps Sidestep running in the menu bar (macOS) or notification area (Windows).
 Quit from there. Turn on **Start Sidestep when I log in** under **Settings** to never think about it again.
 
@@ -66,7 +68,8 @@ These are left out on keyboards where AltGr types something with that digit.
 
 All traffic is encrypted with TLS 1.3. Pairing uses SPAKE2, so the 6-digit code cannot be
 read or guessed offline, and it stops working after five wrong tries. After pairing, each
-computer only accepts the exact computer it paired with. Sidestep uses TCP port 24850, and
+computer only accepts the exact computer it paired with. A paired computer can change the desk
+and the shared settings of the main one, and can add or remove computers there, so only pair your own. Sidestep uses TCP port 24850, and
 UDP port 24851 to find computers on the local network. There is no cloud service.
 
 Settings and pairing keys are stored in `%APPDATA%\Sidestep`,

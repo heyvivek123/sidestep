@@ -149,6 +149,7 @@ async function refresh() {
   if (document.hidden) return; // nobody is looking
   try {
     state = await request("state");
+    desk = state.role === "host" ? { ...state, online: true } : state.desk;
   } catch (e) {
     $("summary").textContent = e.message;
     return;
@@ -157,7 +158,7 @@ async function refresh() {
   const next = JSON.stringify(state, (key, value) => (key === "delays" ? value.length > 0 : value));
   if (dragging) return;
   if (next === shown) {
-    if (page === "desk" && state.role === "host") renderPace(state.devices.find((d) => d.id === selected));
+    if (page === "desk" && desk) renderPace(find(selected));
     return;
   }
   shown = next;
@@ -166,7 +167,25 @@ async function refresh() {
 
 /* Drawing */
 
+/** The computer with the mouse and keyboard and those around it, as both windows show them. Null before the first time. */
+let desk = null;
+
+/** Those that this one talks to. */
 const peers = () => (state.role === "host" ? state.devices : state.hosts) || [];
+
+/** Every computer on the desk: this one, the main one, then the rest. */
+function computers() {
+  const all = desk ? [{ id: desk.id, name: desk.name, look: desk.look, os: desk.os, online: desk.online, x: 0, y: 0, main: true }, ...desk.devices]
+    : [{ id: state.id, name: state.name, look: state.look, os: state.os, online: true }, ...peers()];
+  const own = all.findIndex((c) => c.id === state.id);
+  if (own < 0) return all;
+  const here = { ...all[own], name: state.name, here: true, lit: true };
+  return [here, ...all.filter((c, i) => i !== own)].map((c) => ({ ...c, lit: c.lit || c.online }));
+}
+
+const find = (id) => computers().find((c) => c.id === id);
+/** Whether the cursor is on this computer. */
+const hasCursor = (c) => desk.online && (c.main ? !desk.active : c.id === desk.active);
 
 let entered; // the page last shown, to animate only when it changes
 
@@ -189,21 +208,22 @@ function render() {
       if (button.dataset.page === page) button.setAttribute("aria-current", "page");
       else button.removeAttribute("aria-current");
     }
-    $("page-desk").hidden = page !== "desk" || state.role !== "host";
-    $("page-link").hidden = page !== "desk" || state.role !== "guest";
+    if (state.role === "host") adding = false;
+    $("page-desk").hidden = page !== "desk" || !desk || adding;
+    $("page-link").hidden = page !== "desk" || (desk && !adding);
     $("page-files").hidden = page !== "files";
     $("page-sound").hidden = page !== "sound";
     $("page-copied").hidden = page !== "copied";
     $("page-settings").hidden = page !== "settings";
     renderSide();
-    if (state.role === "host") renderHost();
-    else renderGuest();
+    if (desk) renderDesk();
+    if (state.role === "guest") renderGuest();
     renderFiles();
     renderSound();
     renderCopied();
     renderSettings();
   }
-  const now = state.role ? `${state.role} ${page}` : "choose";
+  const now = state.role ? `${state.role} ${page} ${!desk || adding}` : "choose";
   if (now !== entered) {
     if (!entered || entered === "choose") reveal(document.querySelectorAll(".choose:not([hidden]) > *, .side:not([hidden]) > *"));
     const section = document.querySelector(".page > section:not([hidden])");
@@ -218,15 +238,18 @@ function show(name) {
   render();
 }
 
+/** Whether files can go straight there from here. */
+const reaches = (id) => peers().some((p) => p.id === id && p.online);
+
 const rows = new Map(); // kept between draws so that selecting animates
 
 /** A line in the sidebar. Selecting one makes it narrower and pops out a button that closes it. */
-function row(id, name, status, os, peer) {
+function row({ id, name, os, lit, here }) {
   let node = rows.get(id);
   if (!node) {
     node = el("div", { className: "line" },
-      el(peer ? "button" : "div", { className: "pill" }, icon("screen"), el("span", { className: "name" }), badge("")),
-      peer ? el("div", { className: "slot" }, el("button", { className: "round" }, icon("close"))) : null);
+      el("button", { className: "pill" }, icon("screen"), el("span", { className: "name" }), badge("")),
+      el("div", { className: "slot" }, el("button", { className: "round" }, icon("close"))));
     rows.set(id, node);
     if (entered) reveal([node]);
   }
@@ -234,38 +257,26 @@ function row(id, name, status, os, peer) {
   pill.querySelector("use").setAttribute("href", os === "macos" ? "#i-laptop" : "#i-screen");
   pill.querySelector(".name").textContent = pill.title = name;
   const tag = pill.querySelector(".badge");
-  say(tag, status);
-  tag.classList.toggle("on", status === "In control");
-  if (peer) {
-    const picked = page === "desk" && id === selected;
-    node.classList.toggle("picked", picked);
-    pill.id = "pill-" + id;
-    pill.setAttribute("aria-pressed", picked);
-    pill.onclick = () => { selected = id; adding = false; show("desk"); };
-    acceptFiles(pill, peer.online ? id : null);
-    const close = node.querySelector(".round");
-    close.title = close.ariaLabel = `Close ${name}`;
-    close.onclick = () => { selected = null; pill.focus({ focusVisible: false }); render(); };
-  }
+  const active = !here && desk?.active === id;
+  say(tag, here ? "Here" : active ? "In control" : lit ? "Online" : "Offline");
+  tag.classList.toggle("on", active);
+  const picked = page === "desk" && id === selected && !adding;
+  node.classList.toggle("picked", picked);
+  pill.id = "pill-" + id;
+  pill.setAttribute("aria-pressed", picked);
+  pill.onclick = () => { selected = id; adding = false; show("desk"); };
+  acceptFiles(pill, reaches(id) ? id : null);
+  const close = node.querySelector(".round");
+  close.title = close.ariaLabel = `Close ${name}`;
+  close.onclick = () => { selected = null; pill.focus({ focusVisible: false }); render(); };
   return node;
 }
 
 function renderSide() {
-  const host = state.role === "host";
-  if (selected !== null && !peers().some((d) => d.id === selected)) selected = host ? peers()[0]?.id : undefined;
-  const active = host && state.devices.find((d) => d.id === state.active);
-  const wanted = [
-    row("here", state.name, "Here", state.os),
-    ...peers().map((p) => row(p.id, p.name, p.id === state.active ? "In control" : p.online ? "Online" : "Offline", p.os, p)),
-  ];
-  if (!host && state.hosts.length) {
-    const add = rows.get("another") || el("button", { id: "another", className: "pill", onclick: () => { adding = true; selected = null; show("desk"); } },
-      icon("plus"), el("span", { className: "name", textContent: "Connect another" }));
-    rows.set("another", add);
-    add.setAttribute("aria-pressed", adding && page === "desk");
-    wanted.push(add);
-  }
-  if (host) wanted.push($("add") || el("button", { id: "add", className: "pill", onclick: () => run("start_pairing") },
+  const all = computers();
+  if (selected !== null && !find(selected)) selected = all.find((c) => !c.here)?.id;
+  const wanted = all.map(row);
+  if (desk) wanted.push($("add") || el("button", { id: "add", className: "pill", onclick: () => run("start_pairing") },
     icon("plus"), el("span", { className: "name", textContent: "Add computer" })));
   for (const [id, node] of rows) if (!wanted.includes(node)) rows.delete(id);
   for (const node of [...$("computers").children]) if (!wanted.includes(node)) node.remove();
@@ -273,27 +284,27 @@ function renderSide() {
     if ($("computers").children[i] !== node) $("computers").insertBefore(node, $("computers").children[i] || null);
   });
 
-  const online = peers().filter((p) => p.online).length;
+  const online = all.filter((c) => !c.here && c.online).length;
   const live = $("live"), action = $("dock-action");
-  action.hidden = !host || (!online && !state.locked);
-  if (host) {
-    say(live, active ? "Live" : state.locked ? "Locked" : online ? "Ready" : "Waiting");
-    say($("summary"), active ? `Controlling ${active.name}` : state.locked ? "The cursor stays here" : "The cursor is here");
-    say($("summary-more"), active ? "Press Ctrl+Alt+Esc to come back."
+  action.hidden = !desk?.online || (!online && !desk.locked);
+  if (desk?.online) {
+    const { active, locked } = desk, at = all.find(hasCursor);
+    say(live, active ? "Live" : locked ? "Locked" : online ? "Ready" : "Waiting");
+    say($("summary"), `The cursor ${locked ? "stays" : "is"} ${at.here ? "here" : "on " + at.name}`);
+    say($("summary-more"), active ? "Press Ctrl+Alt+Esc to bring it back."
       : online ? `${online} ${online === 1 ? "computer" : "computers"} connected` : "No other computers connected");
-    say(action, active ? "Bring cursor back" : state.locked ? "Unlock cursor" : "Lock cursor here");
-    action.onclick = () => (active ? run("switch", { id: null }) : run("set_locked", { locked: !state.locked }));
+    say(action, active ? (at.here ? "Send cursor back" : "Bring cursor back") : locked ? "Unlock cursor" : at.here ? "Lock cursor here" : "Lock cursor there");
+    action.onclick = () => (active ? run("switch", { id: null }) : run("set_locked", { locked: !locked }));
   } else {
-    say(live, state.controlled ? "Live" : online ? "Ready" : "Waiting");
-    say($("summary"), state.controlled ? "Being controlled now" : online ? "Connected" : "Not connected");
-    say($("summary-more"), state.controlled ? "Your main computer's cursor is here."
-      : online ? "Move the cursor here from your main computer."
+    say(live, online ? "Ready" : "Waiting");
+    say($("summary"), online ? "Connected" : "Not connected");
+    say($("summary-more"), online ? "Move the cursor here from your main computer."
       : state.hosts.length ? "Open Sidestep on your main computer." : "Connect to your main computer to begin.");
   }
-  live.classList.toggle("on", Boolean(active || state.controlled));
+  live.classList.toggle("on", Boolean(desk?.active));
 }
 
-/* Host: the desk */
+/* The desk */
 
 const GAP = 12, SHAPE = .92; // around each computer, and how wide its place is for its height
 
@@ -302,7 +313,7 @@ let view = null; // the part of the desk being looked at, { w, x, y }, or null f
 
 /** The view that shows every computer. */
 function wholeDesk() {
-  const xs = [0, ...state.devices.map((d) => d.x)], ys = [0, ...state.devices.map((d) => d.y)];
+  const xs = [0, ...desk.devices.map((d) => d.x)], ys = [0, ...desk.devices.map((d) => d.y)];
   const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
   const { clientWidth, clientHeight } = $("desk");
   return {
@@ -338,20 +349,21 @@ function where(d) {
 const tiles = new Map(); // kept between draws so that moves animate
 const isLaptop = (d) => (d.os === "macos" ? !/mini|imac|studio|mac pro/i.test(d.name) : /laptop|book/i.test(d.name));
 
-function renderHost() {
-  const { devices } = state;
-  $("desk-hint").textContent = devices.length
+function renderDesk() {
+  $("desk-hint").textContent = !desk.online ? `${desk.name} is off or not connected. Open Sidestep on it, and the two connect by themselves.`
+    : desk.devices.length
     ? `Place each screen as it sits on your desk. ${/Mac/.test(navigator.platform) ? "Pinch" : "Ctrl and scroll"} to zoom, drag the background to move.`
     : "Add your first computer and its screen will appear next to this one.";
-  renderPanel(devices.find((d) => d.id === selected));
-  renderPace(devices.find((d) => d.id === selected));
+  renderPanel(find(selected));
+  renderPace(find(selected));
   if (!$("page-desk").hidden) drawDesk();
 
-  if (state.code) {
+  if (desk.code) {
     const fresh = !$("pairing").open;
-    drawDots($("pairing-code"), state.code.slice(0, 3) + " " + state.code.slice(3), "Code " + [...state.code].join(" "));
-    $("pairing-address").textContent = state.address
-      ? "Address " + state.address : "Connect this computer to your network first";
+    drawDots($("pairing-code"), desk.code.slice(0, 3) + " " + desk.code.slice(3), "Code " + [...desk.code].join(" "));
+    say($("pairing-where"), desk.name);
+    $("pairing-address").textContent = desk.address
+      ? "Address " + desk.address : "Connect this computer to your network first";
     openDialog($("pairing"));
     if (fresh) reveal($("pairing-code").children, 24, 160);
   } else {
@@ -360,9 +372,10 @@ function renderHost() {
 }
 
 function drawDesk() {
-  if (view && state.devices.length !== tiles.size - 1) view = null; // show the computer that came
-  const desk = $("desk"), box = layout();
-  for (const spot of desk.querySelectorAll(".spot")) spot.remove();
+  const wanted = computers();
+  if (view && wanted.length !== tiles.size) view = null; // show the computer that came
+  const table = $("desk"), box = layout();
+  for (const spot of table.querySelectorAll(".spot")) spot.remove();
   for (let y = box.top; y <= box.bottom; y++) {
     for (let x = box.left; x <= box.right; x++) {
       if (!x && !y) continue;
@@ -370,29 +383,26 @@ function drawDesk() {
       spot.dataset.x = x;
       spot.dataset.y = y;
       place(spot, x, y, box);
-      desk.prepend(spot);
+      table.prepend(spot);
     }
   }
-  const here = { id: "here", name: state.name, os: state.os, look: state.look, x: 0, y: 0 };
-  const wanted = [here, ...state.devices];
   for (const [id, tile] of tiles) {
     if (!wanted.some((d) => d.id === id)) { tile.remove(); tiles.delete(id); }
   }
   for (const d of wanted) {
     let tile = tiles.get(d.id);
     if (!tile) {
-      tile = el(d === here ? "div" : "button", { id: "tile-" + d.id });
+      tile = el("button", { id: "tile-" + d.id });
       tiles.set(d.id, tile);
-      desk.append(tile);
+      table.append(tile);
       tile.device = new Device(tile, el("span"));
       tile.append(el("span", { className: "label" }));
       turnWithPointer(tile);
       reveal([tile], 24, tiles.size * 60);
     }
-    const active = d === here ? !state.active : d.id === state.active;
-    const status = d === here ? "This computer" : active ? "In control" : d.online ? "Connected" : "Offline";
-    const lit = d === here || d.online;
-    tile.className = ["screen", !lit && "offline", d.id === selected && "selected"].filter(Boolean).join(" ");
+    const active = hasCursor(d), { lit } = d;
+    const status = d.here ? "This computer" : active && !d.main ? "In control" : lit ? "Connected" : "Offline";
+    tile.className = ["screen", d.main && "fixed", !lit && "offline", d.id === selected && "selected"].filter(Boolean).join(" ");
     tile.device.face.className = `face aura ${lit ? d.look : "offline"}`;
     const shows = [d.name, status, active && lit].join();
     if (tile.dataset.shows !== shows) {
@@ -404,7 +414,7 @@ function drawDesk() {
     }
     // Those at the sides are turned a little towards the middle.
     tile.device.set({ laptop: isLaptop(d), yaw: d.x ? -.32 * Math.sign(d.x) : .12, faint: !lit });
-    if (d !== here) wireTile(tile, d, status);
+    wireTile(tile, d, status);
   }
   placeDesk();
 }
@@ -415,7 +425,7 @@ function placeDesk() {
   $("desk").classList.toggle("small", box.small);
   for (const spot of $("desk").querySelectorAll(".spot")) place(spot, spot.dataset.x, spot.dataset.y, box);
   for (const [id, tile] of tiles) {
-    const { x, y } = state.devices.find((d) => d.id === id) || { x: 0, y: 0 };
+    const { x, y } = desk.devices.find((d) => d.id === id) || { x: 0, y: 0 };
     place(tile, x, y, box);
   }
   $("zoom-now").textContent = Math.round((box.w + GAP) / FULL * 100) + "%";
@@ -450,9 +460,9 @@ function pan(dx, dy) {
 }
 
 function wireDesk() {
-  const desk = $("desk"), width = () => (view || wholeDesk()).w;
-  const page = desk.closest(".page");
-  desk.addEventListener("wheel", (e) => {
+  const table = $("desk"), width = () => (view || wholeDesk()).w;
+  const page = table.closest(".page");
+  table.addEventListener("wheel", (e) => {
     const lines = e.deltaMode ? 30 : 1, [dx, dy] = [e.deltaX * lines, e.deltaY * lines];
     if (e.ctrlKey || e.metaKey) {
       e.preventDefault();
@@ -464,20 +474,20 @@ function wireDesk() {
   }, { passive: false });
   // A pinch on a Mac's trackpad.
   let pinched = 0;
-  desk.addEventListener("gesturestart", (e) => { e.preventDefault(); pinched = width(); });
-  desk.addEventListener("gesturechange", (e) => { e.preventDefault(); zoomTo(pinched * e.scale, e, true); });
-  desk.addEventListener("gestureend", (e) => { e.preventDefault(); pinched = 0; });
+  table.addEventListener("gesturestart", (e) => { e.preventDefault(); pinched = width(); });
+  table.addEventListener("gesturechange", (e) => { e.preventDefault(); zoomTo(pinched * e.scale, e, true); });
+  table.addEventListener("gestureend", (e) => { e.preventDefault(); pinched = 0; });
 
   // The background with the left button, or anything with the middle one.
-  desk.addEventListener("pointerdown", (e) => {
-    const background = e.target === desk || e.target.classList.contains("spot");
+  table.addEventListener("pointerdown", (e) => {
+    const background = e.target === table || e.target.classList.contains("spot");
     if (e.pointerType === "touch" || !(e.button === 1 || (e.button === 0 && background))) return;
     e.preventDefault();
-    desk.setPointerCapture(e.pointerId);
-    desk.classList.add("panning");
+    table.setPointerCapture(e.pointerId);
+    table.classList.add("panning");
     let last = e;
-    desk.onpointermove = (now) => { pan(now.clientX - last.clientX, now.clientY - last.clientY); last = now; };
-    desk.onlostpointercapture = () => { desk.onpointermove = null; desk.classList.remove("panning"); };
+    table.onpointermove = (now) => { pan(now.clientX - last.clientX, now.clientY - last.clientY); last = now; };
+    table.onlostpointercapture = () => { table.onpointermove = null; table.classList.remove("panning"); };
   });
 
   const near = (by) => zoomTo(width() * by, null, false);
@@ -485,7 +495,7 @@ function wireDesk() {
   $("zoom-out").onclick = () => near(.8);
   $("zoom-fit").onclick = () => look(null, false);
   addEventListener("keydown", (e) => {
-    if (!(e.ctrlKey || e.metaKey) || desk.closest("section").hidden || !state?.role) return;
+    if (!(e.ctrlKey || e.metaKey) || table.closest("section").hidden || !state?.role) return;
     const act = { "=": () => near(1.25), "+": () => near(1.25), "-": () => near(.8), 0: () => look(null, false) }[e.key];
     if (act) { e.preventDefault(); act(); }
   });
@@ -505,10 +515,13 @@ function turnWithPointer(tile) {
 }
 
 function wireTile(tile, d, status) {
-  tile.title = `${d.name}. Drag it, or press the arrow keys, to move it.`;
-  tile.setAttribute("aria-label", `${d.name}, ${status}, ${where(d)}`);
+  tile.title = d.main ? d.name : `${d.name}. Drag it, or press the arrow keys, to move it.`;
+  tile.setAttribute("aria-label", [d.name, status, where(d)].filter(Boolean).join(", "));
   tile.setAttribute("aria-pressed", d.id === selected);
   tile.onclick = () => { selected = d.id; render(); };
+  acceptFiles(tile, reaches(d.id) ? d.id : null);
+  tile.onkeydown = tile.onpointerdown = null;
+  if (d.main) return; // the others are placed around it
   tile.onkeydown = (e) => {
     const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
     if (!step) return;
@@ -518,7 +531,6 @@ function wireTile(tile, d, status) {
     if (Math.max(Math.abs(x), Math.abs(y)) <= 3) run("move_device", { id: d.id, x, y });
   };
   tile.onpointerdown = (e) => startDrag(e, d, tile);
-  acceptFiles(tile, d.online ? d.id : null);
 }
 
 function startDrag(start, d, tile) {
@@ -599,8 +611,7 @@ function lookPicker(id) {
 /** Show which gradient is chosen, and who else uses the others. */
 function showLooks(node, chosen) {
   LOOKS.forEach((look, i) => {
-    const button = node.children[i], owner = state.role === "host"
-      && [{ name: state.name, look: state.look }, ...state.devices].find((c) => c.look === look);
+    const button = node.children[i], owner = computers().find((c) => c.look === look);
     button.setAttribute("aria-pressed", look === chosen);
     button.title = look[0].toUpperCase() + look.slice(1) + (owner && look !== chosen ? `: trades with ${owner.name}` : "");
     button.ariaLabel = button.title;
@@ -619,27 +630,36 @@ function renderPanel(d) {
     panel = null;
     return;
   }
-  if (panel?.id !== d.id) {
+  if (panel?.id !== d.id || panel.main !== d.main || panel.here !== d.here) {
     buildPanel(d);
     if (entered) reveal($("panel").children);
   }
-  const active = d.id === state.active;
+  const active = !d.main && hasCursor(d);
   panel.hero.className = `hero aura ${d.look}`;
   const arrived = active && panel.tag.hidden;
   panel.tag.hidden = !active;
   if (arrived) reveal([panel.tag], 10);
   say(panel.name, d.name);
-  say(panel.about, d.online ? (OS[d.os] ? OS[d.os] + ", connected" : "Connected") : "Offline. Open Sidestep there to reconnect.");
-  panel.jump.hidden = panel.send.hidden = !d.online;
-  say(panel.jumpText, active ? "Return to this computer" : "Switch to it now");
-  panel.jump.onclick = () => run("switch", { id: active ? null : d.id });
-  if (document.activeElement !== panel.speed) panel.showSpeed(panel.speed.value = d.speed);
+  say(panel.about, d.here ? (OS[d.os] ? OS[d.os] + ", this computer" : "This computer")
+    : d.online ? (OS[d.os] ? OS[d.os] + ", connected" : "Connected") : "Offline. Open Sidestep there to reconnect.");
+  // The cursor can go to a computer that is connected, or back to the main one.
+  panel.jump.hidden = !desk.online || (d.main ? !desk.active : !d.online);
+  const main = desk.id === state.id ? "this computer" : desk.name;
+  say(panel.jumpText, active ? `Return to ${main}` : d.here ? "Bring the cursor here" : "Switch to it now");
+  panel.jump.onclick = () => run("switch", { id: active || d.main ? null : d.id });
+  panel.send.hidden = !reaches(d.id);
   showLooks(panel.looks, d.look);
+  if (d.main) return;
+  if (document.activeElement !== panel.speed) panel.showSpeed(panel.speed.value = d.speed);
   for (const [key, box] of Object.entries(panel.options)) box.checked = d[key];
 }
 
-/** How quickly the selected computer answers. */
+/** How quickly the selected computer answers. The time between the main one and this one is the same from both ends. */
 function renderPace(d) {
+  if (d?.main || d?.here) {
+    const [one, other] = [find(state.id), find(desk.id)];
+    d = d.main && one.main ? null : { name: d.main ? other.name : one.name, delays: one.delays };
+  }
   const delays = d?.delays || [], was = $("pace").hidden;
   $("pace").hidden = !delays.length;
   if (!delays.length) return;
@@ -654,6 +674,7 @@ function renderPace(d) {
 function buildPanel(d) {
   const set = (key, value) => run("set_device", { id: d.id, key, value });
   const option = (key) => el("input", { type: "checkbox", className: "switch", id: key, onchange: (e) => set(key, e.target.checked) });
+  if (d.main) return buildMainPanel(d);
   const number = el("span", { className: "dots" });
   const showSpeed = () => { drawDots(number, Math.round(speed.value * 100) + "%"); fill(speed); };
   const speed = el("input", {
@@ -662,15 +683,9 @@ function buildPanel(d) {
   });
   showSpeed();
   panel = {
-    id: d.id, speed, showSpeed, looks: lookPicker(d.id),
-    hero: el("div"), tag: badge("In control", true), name: el("b"), about: el("span"), jumpText: el("span"),
-    jump: el("button", { id: "switch", className: "dark" }),
-    send: el("button", { id: "send", className: "white", onclick: () => chooseFiles(d.id) }, icon("file"), "Send files"),
+    ...panelTop(d), speed, showSpeed,
     options: { swap_ctrl_meta: option("swap_ctrl_meta"), invert_scroll: option("invert_scroll") },
   };
-  panel.tag.hidden = true;
-  panel.hero.append(panel.tag, el("div", { className: "label" }, panel.name, panel.about));
-  panel.jump.append(panel.jumpText, icon("right"));
   $("panel").replaceChildren(panel.hero, panel.jump, panel.send,
     el("div", { className: "card slider-card" },
       el("div", { className: "row" }, el("label", { htmlFor: "speed", textContent: "Cursor speed" }), number), speed),
@@ -678,7 +693,7 @@ function buildPanel(d) {
     el("div", { className: "card rows" },
       el("label", {}, "Swap Ctrl with Cmd or Windows key", panel.options.swap_ctrl_meta),
       el("label", {}, "Reverse scroll direction", panel.options.invert_scroll)),
-    el("button", {
+    d.here ? "" : el("button", {
       id: "forget", className: "plain danger", textContent: "Remove computer",
       onclick: () => confirmAction(`Remove ${panel.name.textContent}?`,
         "It will disconnect now. To use it again, you will need a new code.",
@@ -686,7 +701,34 @@ function buildPanel(d) {
     }));
 }
 
-/* Guest: the main computer, and connecting to one */
+/** What the panel of every computer has. */
+function panelTop(d) {
+  const top = {
+    id: d.id, main: d.main, here: d.here, looks: lookPicker(d.id),
+    hero: el("div"), tag: badge("In control", true), name: el("b"), about: el("span"), jumpText: el("span"),
+    jump: el("button", { id: "switch", className: "dark" }),
+    send: el("button", { id: "send", className: "white", onclick: () => chooseFiles(d.id) }, icon("file"), "Send files"),
+  };
+  top.tag.hidden = true;
+  top.hero.append(top.tag, el("div", { className: "label" }, top.name, top.about));
+  top.jump.append(top.jumpText, icon("right"));
+  return top;
+}
+
+/** The computer with the mouse and keyboard has nothing to set about its own cursor. */
+function buildMainPanel(d) {
+  panel = panelTop(d);
+  $("panel").replaceChildren(panel.hero, panel.jump, panel.send,
+    el("div", { className: "card slider-card" }, el("span", { textContent: "Gradient" }), panel.looks),
+    d.here ? "" : el("button", { id: "forget", className: "plain danger", textContent: "Forget computer", onclick: () => forgetHost(d) }));
+}
+
+function forgetHost(h) {
+  confirmAction(`Forget ${h.name}?`, "It will no longer be able to control this computer.",
+    `Forget ${h.name}`, () => run("forget_host", { id: h.id }));
+}
+
+/* Guest: connecting to a main computer */
 
 let adding = false; // whether the page is for connecting to another one
 
@@ -711,15 +753,14 @@ function renderGuest() {
           h.online ? el("button", { id: "send-" + h.id, className: "solid", textContent: "Send files", onclick: () => chooseFiles(h.id) }) : null,
           el("button", {
             id: "forget-" + h.id, className: "plain", textContent: "Forget computer",
-            onclick: () => confirmAction(`Forget ${h.name}?`,
-              "It will no longer be able to control this computer.",
-              `Forget ${h.name}`, () => run("forget_host", { id: h.id })),
+            onclick: () => forgetHost(h),
           })));
     tile.dataset.id = h.id;
     acceptFiles(tile, h.online ? h.id : null);
     return tile;
   }));
   for (const tile of $("hosts").children) tile.classList.toggle("selected", state.hosts.length > 1 && tile.dataset.id === selected);
+  $("stop-adding").hidden = !paired;
   $("pair-title").textContent = paired ? "Connect to another computer" : "Connect to your main computer";
   $("found").hidden = !state.found.length;
   say($("searching-text"), state.found.length ? `Found ${state.found[0].name}` : "Looking for a computer to connect to");
@@ -1113,8 +1154,7 @@ const ago = (at) => {
 };
 
 function renderCopied() {
-  const computers = [{ id: state.id, name: state.name, look: state.look }, ...peers()];
-  const list = state.copied, find = (id) => computers.find((c) => c.id === id);
+  const list = state.copied;
   $("clear-copied").hidden = !list.length;
   $("clips").hidden = !list.length;
   $("no-clips").hidden = Boolean(list.length);
@@ -1139,7 +1179,7 @@ function tellTime() {
   for (const node of $("clips").children) {
     const clip = state.copied.find((c) => c.id === Number(node.dataset.id));
     if (!clip) continue;
-    const from = clip.from === state.id ? state.name : peers().find((p) => p.id === clip.from)?.name;
+    const from = find(clip.from)?.name;
     node.querySelector(".soft").textContent = [from, ago(clip.at)].filter(Boolean).join(", ");
   }
 }
@@ -1160,8 +1200,8 @@ async function copyAgain(id) {
 const SWITCHES = ["clipboard", "keep_awake", "lock_together", "stay_full_screen", "ignore_corners"];
 
 function renderShortcuts() {
-  const keys = state.os === "macos" ? ["Ctrl", "Option"] : ["Ctrl", "Alt"];
-  const lines = [[state.name, "1"], ...state.devices.slice(0, 8).map((d, i) => [d.name, String(i + 2)]),
+  const keys = desk.os === "macos" ? ["Ctrl", "Option"] : ["Ctrl", "Alt"];
+  const lines = [[desk.name, "1"], ...desk.devices.slice(0, 8).map((d, i) => [d.name, String(i + 2)]),
     ["Bring the cursor back", "Esc"], ["Lock the cursor where it is", "0"]];
   keep($("shortcuts"), [keys, lines], () => lines.map(([name, key]) => el("div", { className: "line-row" },
     el("span", { textContent: name }), el("span", { className: "keys" }, ...[...keys, key].map((k) => el("kbd", { textContent: k }))))));
@@ -1195,14 +1235,23 @@ function renderSettings() {
   if (document.activeElement !== $("name")) $("name").value = state.name;
   $("appearance").value = state.appearance;
   if (!$("own-look").firstChild) $("own-look").append(lookPicker(null));
-  for (const node of document.querySelectorAll(".for-host")) node.hidden = state.role !== "host";
-  $("look-row").hidden = state.role !== "host" && !state.hosts.some((h) => h.online);
+  const guest = state.role === "guest", main = guest ? desk?.name : "this one";
+  for (const node of document.querySelectorAll(".for-desk")) node.hidden = !desk;
+  $("main-row").hidden = !guest || !state.hosts.length;
+  say($("main-name"), state.hosts?.map((h) => h.name).join(", ") || "");
+  $("look-row").hidden = !desk;
+  say($("lock-label"), `Lock them all when I lock ${main}`);
+  say($("full-label"), guest ? `Stay on ${main} in full screen apps` : "Stay here in full screen apps");
   showLooks($("own-look").firstChild, state.look);
   $("autostart").checked = state.autostart;
-  for (const key of SWITCHES) $(key).checked = state[key];
-  if (state.role === "host") renderShortcuts();
+  // Sharing what is copied is up to each computer. The rest is the same for all of them.
+  $("clipboard").checked = state.clipboard;
+  if (desk) {
+    for (const key of SWITCHES.slice(1)) $(key).checked = desk[key];
+    renderShortcuts();
+  }
   renderUpdate();
-  if (document.activeElement !== $("delay")) $("delay").value = state.edge_delay_ms;
+  if (desk && document.activeElement !== $("delay")) $("delay").value = desk.edge_delay_ms;
   drawDelay();
 }
 
@@ -1235,8 +1284,10 @@ for (const button of document.querySelectorAll("[data-role]")) {
   button.onclick = () => run("set_role", { role: button.dataset.role });
 }
 for (const button of document.querySelectorAll("[data-page]")) {
-  button.onclick = () => show(button.dataset.page);
+  button.onclick = () => { adding = false; show(button.dataset.page); };
 }
+$("another").onclick = () => { adding = true; show("desk"); };
+$("stop-adding").onclick = () => { adding = false; show("desk"); };
 $("stop-pairing").onclick = () => run("cancel_pairing");
 $("pairing").oncancel = () => run("cancel_pairing");
 $("confirm-no").onclick = () => closeDialog($("confirm"));
@@ -1254,7 +1305,7 @@ $("folder-picker").onchange = (e) => {
 addEventListener("dragover", (e) => e.preventDefault());
 addEventListener("drop", (e) => e.preventDefault());
 addEventListener("resize", () => state && render());
-new ResizeObserver(() => state?.role === "host" && !$("page-desk").hidden && !dragging && drawDesk()).observe($("desk"));
+new ResizeObserver(() => state?.role && desk && !$("page-desk").hidden && !dragging && drawDesk()).observe($("desk"));
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => state && render());
 
 refresh();

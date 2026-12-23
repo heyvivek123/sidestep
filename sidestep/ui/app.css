@@ -338,6 +338,7 @@ button.pill:hover { background: var(--card); }
   transition: left var(--glide), top var(--glide), width var(--glide), height var(--glide), scale var(--glide);
 }
 button.screen { cursor: grab; }
+button.screen.fixed { cursor: pointer; }
 button.screen:active { scale: 1; }
 button.screen.lifted { z-index: 3; scale: 1.08; cursor: grabbing; transition: scale var(--glide); }
 /* The picture is wider than its place, so that a computer has room to turn. */
@@ -403,7 +404,7 @@ button.screen.lifted { z-index: 3; scale: 1.08; cursor: grabbing; transition: sc
 .set .start { break-inside: avoid; margin-bottom: 16px; }
 .set h2 { padding-bottom: 4px; }
 .set h2 + * { border-top: 0; }
-.set label > span > .soft, .set .line-row > span > .soft, #update-title { display: block; }
+.set label > span > .soft, .set .line-row > span > .soft, #full-label, #update-title { display: block; }
 .set .soft { line-height: 1.35; }
 .set .volume { padding: 12px 0 8px; }
 .set .volume label { min-height: 0; padding: 0; border: 0; }
