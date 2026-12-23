@@ -463,7 +463,7 @@ function acceptFiles(node, id) {
     return;
   }
   node.ondragover = (e) => { e.preventDefault(); node.classList.add("drop"); };
-  node.ondragleave = () => node.classList.remove("drop");
+  node.ondragleave = (e) => { if (!node.contains(e.relatedTarget)) node.classList.remove("drop"); };
   node.ondrop = (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -486,16 +486,21 @@ function fileSize(bytes) {
 
 function renderFiles() {
   const online = peers().filter((p) => p.online);
-  $("drops").replaceChildren(...online.map((p) => {
-    const tile = el("div", { className: `tile aura ${wallpaper(p.id)}` },
-      el("div", { className: "label" }, el("b", { textContent: p.name }), el("span", { textContent: "Drop files here" })),
-        el("div", { className: "actions" },
-          el("button", { id: "choose-" + p.id, className: "solid", textContent: "Choose files", onclick: () => chooseFiles(p.id) })));
-    acceptFiles(tile, p.id);
-    return tile;
-  }));
-  if (!online.length) {
-    $("drops").append(el("p", { className: "soft", textContent: "Connect a computer first. It will show up here." }));
+  // Kept while the computers stay the same, so that progress updates do not restart the animation.
+  const drawn = JSON.stringify(online.map((p) => [p.id, p.name, wallpaper(p.id)]));
+  if ($("drops").dataset.drawn !== drawn) {
+    $("drops").dataset.drawn = drawn;
+    $("drops").replaceChildren(...online.map((p) => {
+      const tile = el("div", { className: `tile opens aura ${wallpaper(p.id)}`, onclick: () => chooseFiles(p.id) },
+        el("div", { className: "label" }, el("b", { textContent: p.name })),
+        el("div", { className: "more" }, el("div", {},
+          el("button", { id: "choose-" + p.id, className: "solid", textContent: "Choose files", ariaLabel: `Choose files for ${p.name}` }))));
+      acceptFiles(tile, p.id);
+      return tile;
+    }));
+    if (!online.length) {
+      $("drops").append(el("p", { className: "soft", textContent: "Connect a computer first. It will show up here." }));
+    }
   }
 
   const list = state.transfers;

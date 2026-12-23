@@ -303,6 +303,29 @@ button.screen { cursor: grab; }
 .tile .plain { color: inherit; padding: 0 16px; }
 .tile .plain:hover { text-decoration: underline; }
 
+/* Shows only the name until it is pointed at, focused, or has files dragged over it. */
+.tile.opens {
+  gap: 0;
+  cursor: pointer;
+  background-size: 100% 100%;
+  background-position: center;
+  transition: background-size .5s cubic-bezier(.2, .8, .2, 1), box-shadow .15s;
+}
+.tile .more {
+  display: grid;
+  grid-template-rows: 0fr;
+  justify-items: center;
+  opacity: 0;
+  transition: grid-template-rows .35s cubic-bezier(.2, .8, .2, 1), opacity .25s;
+}
+.tile .more > div { min-height: 0; overflow: hidden; padding: 0 4px; }
+.tile .more button { margin: 14px 0 4px; }
+.tile.opens:is(:hover, :focus-within, .drop) { background-size: 150% 150%; }
+.tile.opens:is(:hover, :focus-within, .drop) .more { grid-template-rows: 1fr; opacity: 1; }
+@media (hover: none) {
+  .tile .more { grid-template-rows: 1fr; opacity: 1; }
+}
+
 .pair { display: grid; gap: 20px; padding: 22px; }
 #found { display: grid; gap: 10px; }
 #found .pill { background: var(--raised); padding-right: 16px; }
