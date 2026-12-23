@@ -2,7 +2,6 @@
 
 const $ = (id) => document.getElementById(id);
 const OS = { windows: "Windows", macos: "macOS", linux: "Linux" };
-const WALLPAPERS = ["ember", "teal", "pink", "sunset"]; // green is always this computer
 let state = null;
 let shown = "";
 let page = "desk";
@@ -114,7 +113,6 @@ async function refresh() {
 /* Drawing */
 
 const peers = () => (state.role === "host" ? state.devices : state.hosts) || [];
-const wallpaper = (id) => WALLPAPERS[Math.max(0, peers().findIndex((p) => p.id === id)) % WALLPAPERS.length];
 
 function render() {
   // Parts are rebuilt on change, so put keyboard focus back where it was.
@@ -261,7 +259,7 @@ function drawDesk() {
       desk.prepend(spot);
     }
   }
-  const here = { id: "here", name: state.name, x: 0, y: 0 };
+  const here = { id: "here", name: state.name, look: state.look, x: 0, y: 0 };
   const wanted = [here, ...state.devices];
   for (const [id, tile] of tiles) {
     if (!wanted.some((d) => d.id === id)) { tile.remove(); tiles.delete(id); }
@@ -276,7 +274,7 @@ function drawDesk() {
     const active = d === here ? !state.active : d.id === state.active;
     const status = d === here ? "This computer" : active ? "In control" : d.online ? "Connected" : "Offline";
     const lit = d === here || d.online;
-    tile.className = ["screen aura", d === here ? "green" : wallpaper(d.id),
+    tile.className = ["screen aura", d.look,
       !lit && "offline", d.id === selected && "selected"].filter(Boolean).join(" ");
     tile.replaceChildren(
       ...(active && lit ? [el("span", { className: "beacon" })] : []),
@@ -365,7 +363,7 @@ function renderPanel(d) {
   fill(speed);
 
   $("panel").replaceChildren(...[
-    el("div", { className: `hero aura ${wallpaper(d.id)}` },
+    el("div", { className: `hero aura ${d.look}` },
       active ? badge("In control", true) : null,
       el("div", { className: "label" }, el("b", { textContent: d.name }),
         el("span", { textContent: d.online ? (OS[d.os] ? OS[d.os] + ", connected" : "Connected") : "Offline. Open Sidestep there to reconnect." }))),
@@ -391,7 +389,7 @@ function renderPanel(d) {
 
 function renderGuest() {
   $("hosts").replaceChildren(...state.hosts.map((h) => {
-    const tile = el("div", { className: `tile aura ${h.online ? wallpaper(h.id) : "offline"}` },
+    const tile = el("div", { className: `tile aura ${h.online ? h.look : "offline"}` },
       el("div", { className: "label" }, el("b", { textContent: h.name }),
         el("span", { textContent: h.online ? "Connected" : h.status || "Connecting" })),
         el("div", { className: "actions" },
@@ -487,11 +485,11 @@ function fileSize(bytes) {
 function renderFiles() {
   const online = peers().filter((p) => p.online);
   // Kept while the computers stay the same, so that progress updates do not restart the animation.
-  const drawn = JSON.stringify(online.map((p) => [p.id, p.name, wallpaper(p.id)]));
+  const drawn = JSON.stringify(online.map((p) => [p.id, p.name, p.look]));
   if ($("drops").dataset.drawn !== drawn) {
     $("drops").dataset.drawn = drawn;
     $("drops").replaceChildren(...online.map((p) => {
-      const tile = el("div", { className: `tile opens aura ${wallpaper(p.id)}`, onclick: () => chooseFiles(p.id) },
+      const tile = el("div", { className: `tile opens aura ${p.look}`, onclick: () => chooseFiles(p.id) },
         el("div", { className: "label" }, el("b", { textContent: p.name })),
         el("div", { className: "more" }, el("div", {},
           el("button", { id: "choose-" + p.id, className: "solid", textContent: "Choose files", ariaLabel: `Choose files for ${p.name}` }))));

@@ -2,6 +2,7 @@
 
 import json
 import os
+import random
 import socket
 import sys
 import tempfile
@@ -17,6 +18,17 @@ DEFAULTS = {
     "devices": {},  # host side: id -> name, token, x, y, os and per-computer options
     "hosts": {},  # guest side: id -> name, token, fingerprint, address, port
 }
+
+
+# The gradients in ui/app.css. Every computer gets its own and keeps it.
+LOOKS = ("green", "ember", "pink", "amber", "sunset", "teal", "coral", "meadow")
+
+
+def pick_look(used):
+    """A random gradient nobody uses, or one of the least used when all are taken."""
+    used = list(used)
+    fewest = min(map(used.count, LOOKS))
+    return random.choice([look for look in LOOKS if used.count(look) == fewest])
 
 
 def config_dir():
@@ -43,6 +55,13 @@ class Config:
                 self.path.replace(self.dir / "config.damaged.json")
         self.data.setdefault("id", uuid.uuid4().hex)
         self.data.setdefault("name", socket.gethostname().removesuffix(".local") or "Computer")
+        self.data.setdefault("look", pick_look([]))
+        for paired, used in ((self.data["devices"], [self.data["look"]]), (self.data["hosts"], [])):
+            used += [p["look"] for p in paired.values() if "look" in p]
+            for p in paired.values():  # paired before gradients were kept
+                if "look" not in p:
+                    p["look"] = pick_look(used)
+                    used.append(p["look"])
         self.save()
 
     def __getitem__(self, key):

@@ -1,0 +1,34 @@
+"""Every computer has its own gradient."""
+
+import json
+import re
+from pathlib import Path
+
+from sidestep.config import LOOKS, Config, pick_look
+
+
+def test_looks_are_random_and_unique_until_they_run_out():
+    orders = set()
+    for _ in range(20):
+        used = []
+        for _ in LOOKS:
+            used.append(pick_look(used))
+        assert sorted(used) == sorted(LOOKS)
+        orders.add(tuple(used))
+    assert len(orders) > 1
+    assert pick_look([*LOOKS, *LOOKS[1:]]) == LOOKS[0]
+
+
+def test_computers_paired_before_looks_get_one_and_keep_it(tmp_path):
+    devices = {str(n): {"name": "PC"} for n in range(5)}
+    (tmp_path / "config.json").write_text(json.dumps({"devices": devices}))
+    first = Config(tmp_path)
+    looks = [first["look"], *(d["look"] for d in first["devices"].values())]
+    assert len(set(looks)) == 6
+    again = Config(tmp_path)
+    assert looks == [again["look"], *(d["look"] for d in again["devices"].values())]
+
+
+def test_every_look_is_drawn():
+    css = (Path(__file__).parent.parent / "sidestep/ui/app.css").read_text("utf-8")
+    assert all(re.search(rf"^\.{look} {{ background: ", css, re.M) for look in LOOKS)

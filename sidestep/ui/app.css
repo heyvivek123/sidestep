@@ -46,12 +46,12 @@ body {
   -webkit-font-smoothing: antialiased; /* macOS thickens text otherwise */
 }
 h1, h2, p, ul, ol { margin: 0; }
-h1 { font-size: 28px; line-height: 1.15; font-weight: 400; letter-spacing: -.02em; }
-h2 { font-size: 18px; line-height: 1.3; font-weight: 500; }
+h1 { font-size: 29px; line-height: 1.1; font-weight: 400; letter-spacing: -.024em; }
+h2 { font-size: 16px; line-height: 1.3; font-weight: 500; }
 b { font-weight: 500; }
 svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
-.soft { color: var(--soft); font-size: 14px; max-width: 62ch; }
+.soft { color: var(--soft); font-size: 13px; max-width: 76ch; }
 .error { color: var(--danger); }
 .error:empty { display: none; }
 .card { background: var(--card); border-radius: 24px; }
@@ -71,6 +71,7 @@ button {
   border: 0;
   border-radius: 999px;
   background: none;
+  font-size: 14px;
   font-weight: 500;
   cursor: pointer;
   transition: background-color .15s, box-shadow .15s;
@@ -169,11 +170,17 @@ input[type="range"]::-moz-range-thumb {
 .teal { background: linear-gradient(170deg, #bdccde 0%, #5794a6 36%, #38707a 80%); }
 .pink { background: radial-gradient(ellipse 55.6% 55.6% at 50% 46.7%, #eb3878 0%, #ed6394 31%, #f08fb0 62%, #f0b4c8 81%, #f0d9e0 100%); }
 .ember { background: radial-gradient(ellipse 55.6% 70.3%, #f25e21 0%, rgb(237 125 56 / .44) 52%, rgb(218 156 124 / .445) 69%, rgb(199 186 191 / .45) 86%, rgb(189 204 217 / 0) 100%) #bfcbd6; }
+.amber { background: linear-gradient(155deg, #c7cccc 0%, #d6a66b 35%, #dbb829 78%); }
+/* These two are turned so that their pale end is at the top, clear of the text. */
+.coral { background: linear-gradient(0deg, rgb(235 92 82 / .92) 0%, rgb(242 158 102 / .85) 42%, rgb(199 214 224 / .65) 78%, rgb(224 232 237 / .55) 100%) #f7f8f9; }
+.meadow { background: linear-gradient(0deg, #6b8f70 0%, #adc97a 36%, #7a9e73 66%, #ebedf0 82%, #f5f7f7 100%); }
+.coral, .meadow { outline: 1px solid var(--line); outline-offset: -1px; }
+.coral:focus-visible, .meadow:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .aura .solid, .aura .badge { text-shadow: none; }
 .aura.offline { background: var(--sunk); color: var(--ink); text-shadow: none; }
 .label { display: block; width: 100%; min-width: 0; }
 .label b, .label span { display: block; overflow: hidden; text-overflow: ellipsis; }
-.label b { font-size: 21px; line-height: 1.25; font-weight: 500; letter-spacing: -.01em; }
+.label b { font-size: 19px; line-height: 1.25; font-weight: 500; letter-spacing: -.018em; }
 .label span { font-size: 14px; font-weight: 500; }
 
 /* First run */
@@ -196,16 +203,16 @@ input[type="range"]::-moz-range-thumb {
 .choices button:hover { box-shadow: 0 0 0 3px var(--ground), 0 0 0 5px var(--ink); }
 
 /* Shell */
-.brand { font-weight: 600; font-size: 17px; letter-spacing: -.02em; }
+.brand { font-weight: 600; font-size: 19px; letter-spacing: -.02em; }
 .app { height: 100%; display: grid; grid-template-columns: 276px minmax(0, 1fr); }
 .side { display: flex; flex-direction: column; gap: 14px; padding: 24px 0 24px 24px; min-height: 0; }
-.side nav { display: flex; gap: 16px; margin-bottom: 8px; }
+.side nav { display: flex; gap: 14px; margin-bottom: 8px; }
 .side nav button {
   min-height: 36px;
   padding: 0;
   border-radius: 6px;
   color: var(--soft);
-  font-size: 25px;
+  font-size: 28px;
   font-weight: 400;
   letter-spacing: -.025em;
 }
@@ -221,6 +228,7 @@ input[type="range"]::-moz-range-thumb {
   justify-content: flex-start;
   border-radius: 999px;
   background: var(--card);
+  font-size: 15px;
   font-weight: 400;
   text-align: left;
 }
@@ -262,14 +270,14 @@ button.screen { cursor: grab; }
 .screen.lifted { z-index: 3; cursor: grabbing; transition: none; box-shadow: 0 14px 30px rgb(0 0 0 / .16); }
 .screen.drop, .tile.drop, .pill.drop { box-shadow: 0 0 0 3px var(--card), 0 0 0 6px var(--lime); }
 .screen .label { line-height: 1.25; }
-.screen .label b { font-size: 16px; }
-.screen .label span { font-size: 13px; }
+.screen .label b { font-size: 15px; }
+.screen .label span { font-size: 12px; }
 .screen .label b, .screen .label span { white-space: nowrap; }
 .small .screen { padding: 22px 8px 0; border-radius: 14px; }
-.small .screen .label b { font-size: 14px; }
+.small .screen .label b { font-size: 13px; }
 .small .screen .label span { display: none; }
 /* Marks the screen that has the cursor. */
-.beacon { position: absolute; left: 50%; top: 21%; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: var(--lime); }
+.beacon { position: absolute; left: 50%; top: 21%; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 0 1px rgb(26 29 33 / .25); }
 .beacon::before, .beacon::after {
   content: "";
   position: absolute;

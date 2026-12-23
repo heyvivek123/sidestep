@@ -14,6 +14,7 @@ import threading
 import time
 
 from . import autostart, protocol, security
+from .config import LOOKS, pick_look
 from .keymap import SWAP_CTRL_META
 from .protocol import Connection, ProtocolError
 from .transfers import MAX_IMAGE, Offer, Transfers
@@ -115,6 +116,7 @@ class Engine:
         return {
             "role": self.config["role"],
             "name": self.config["name"],
+            "look": self.config["look"],
             "os": self.backend.os_name,
             "problem": self.backend.problem(),
             "fixable": hasattr(self.backend, "fix_problem"),
@@ -330,7 +332,7 @@ class Host:
             "devices": [
                 {
                     "id": id_, "name": d["name"], "os": d["os"], "x": d["x"], "y": d["y"],
-                    "online": id_ in self.links,
+                    "look": d["look"], "online": id_ in self.links,
                     **{key: d[key] for key in DEVICE_OPTIONS},
                 }
                 for id_, d in self.config["devices"].items()
@@ -446,7 +448,7 @@ class Host:
         parts = (nonce, str(answer.get("nonce")), self.engine.fingerprint)
         if not security.same(answer.get("proof"), security.prove(device["token"], "guest", *parts)):
             raise ProtocolError("not paired")
-        connection.send("welcome", proof=security.prove(device["token"], "host", *parts))
+        connection.send("welcome", proof=security.prove(device["token"], "host", *parts), look=self.config["look"])
         connection.limit = protocol.MAX_MESSAGE
         device["name"], device["os"] = name or device["name"], os_name
         self.config.save()
@@ -477,11 +479,13 @@ class Host:
             raise ProtocolError("That code is not right. Check it and try again.")
         self.code = None
         connection.send("paired", proof=pairing.proof("host"),
-                        id=self.config["id"], name=self.config["name"])
+                        id=self.config["id"], name=self.config["name"], look=self.config["look"])
         devices = self.config["devices"]
         previous = devices.get(id_)
         x, y = (previous["x"], previous["y"]) if previous else self._free_spot()
+        used = [self.config["look"], *(d["look"] for d in devices.values())]
         devices[id_] = {
+            "look": previous["look"] if previous else pick_look(used),
             "name": name or "Computer", "os": os_name, "token": pairing.token, "x": x, "y": y,
             "speed": 1.0, "swap_ctrl_meta": False, "invert_scroll": False,
         }
@@ -739,7 +743,7 @@ class Guest:
         return {
             "controlled": self.controlled_by is not None,
             "hosts": [
-                {"id": id_, "name": h["name"], "online": id_ in self.sessions,
+                {"id": id_, "name": h["name"], "look": h["look"], "online": id_ in self.sessions,
                  "status": self.status.get(id_)}
                 for id_, h in self.config["hosts"].items()
             ],
@@ -780,8 +784,9 @@ class Guest:
             if not security.same(done.get("proof"), pairing.proof("host")):
                 raise ProtocolError("Pairing failed.")
             id_ = str(done["id"])
+            self.config["hosts"].pop(id_, None)
             self.config["hosts"][id_] = {
-                "name": str(done["name"])[:64], "token": pairing.token,
+                "look": self._host_look(done), "name": str(done["name"])[:64], "token": pairing.token,
                 "fingerprint": fingerprint, "address": address, "port": port,
             }
             self.config.save()
@@ -849,6 +854,18 @@ class Guest:
         if not security.same(welcome.get("proof"), security.prove(host["token"], "host", *parts)):
             raise ProtocolError("The other computer could not prove its identity.")
         connection.limit = protocol.MAX_MESSAGE
+        look = self._host_look(welcome, host)
+        if look != host["look"]:
+            host["look"] = look
+            self.config.save()
+
+    def _host_look(self, message, host=None):
+        """The gradient a host uses for itself, unless another host here already has it."""
+        used = [h["look"] for h in self.config["hosts"].values() if h is not host]
+        look = message.get("look")
+        if look in LOOKS and look not in used:
+            return look
+        return host["look"] if host else pick_look(used)
 
     async def _session(self, id_, host, place):
         connection = await self._connect(*place)

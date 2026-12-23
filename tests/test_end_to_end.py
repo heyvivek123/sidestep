@@ -261,6 +261,13 @@ def test_wrong_code_is_refused_and_attempts_run_out(pair):
         guest.do("pair", {"address": "127.0.0.1", "code": code})
 
 
+def test_both_computers_agree_on_the_hosts_gradient(pair):
+    host, guest = pair
+    mine, theirs = host.do("state", {}), guest.do("state", {})["hosts"][0]
+    assert mine["look"] == theirs["look"]
+    assert mine["devices"][0]["look"] != mine["look"]
+
+
 def test_forgotten_guest_cannot_come_back(pair):
     host, guest = pair
     id_ = host.do("state", {})["devices"][0]["id"]
