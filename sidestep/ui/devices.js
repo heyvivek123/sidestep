@@ -145,7 +145,12 @@ class Device {
     this.body = document.createElement("canvas");
     this.face = face;
     node.prepend(this.body, face);
-    new ResizeObserver(() => this.kind && this.draw()).observe(this.body);
+    new ResizeObserver(() => {
+      if (!this.kind) return;
+      this.draw(true);
+      clearTimeout(this.finish);
+      this.finish = setTimeout(() => this.moving || this.draw(), 150);
+    }).observe(this.body);
   }
 
   set({ laptop, yaw, faint }) {
@@ -170,18 +175,21 @@ class Device {
         this.push[way] *= .88;
         left += Math.abs(gap) + Math.abs(this.push[way]);
       }
-      this.draw();
       this.moving = left > .002 && this.node.isConnected && !document.hidden;
+      this.draw(this.moving);
       if (this.moving) requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
   }
 
-  draw() {
+  /** hurried draws a large picture less finely, for one that is replaced at once. */
+  draw(hurried = false) {
     const width = this.body.clientWidth, height = this.body.clientHeight;
     if (!width || !height) return;
     const { yaw, pitch } = this.now, dark = document.documentElement.dataset.theme === "dark";
-    const looks = [width, height, yaw.toFixed(3), pitch.toFixed(3), dark, this.faint, this.kind.id, devicePixelRatio].join();
+    const ratio = devicePixelRatio || 1, [pw, ph] = [Math.round(width * ratio), Math.round(height * ratio)];
+    const fine = Math.min(2, (hurried ? 900 : 2200) / pw);
+    const looks = [width, height, yaw.toFixed(3), pitch.toFixed(3), dark, this.faint, this.kind.id, ratio, fine].join();
     if (looks === this.drawn) return;
     this.drawn = looks;
     const [cy, sy, cp, sp] = [Math.cos(yaw), Math.sin(yaw), Math.cos(pitch), Math.sin(pitch)];
@@ -196,9 +204,8 @@ class Device {
 
     if (studio === undefined) studio = openStudio();
     if (!studio) return;
-    const { canvas, gl, at } = studio, ratio = devicePixelRatio || 1, fine = 2;
-    const [pw, ph] = [Math.round(width * ratio), Math.round(height * ratio)];
-    if (canvas.width !== pw * fine || canvas.height !== ph * fine) [canvas.width, canvas.height] = [pw * fine, ph * fine];
+    const { canvas, gl, at } = studio, [gw, gh] = [Math.round(pw * fine), Math.round(ph * fine)];
+    if (canvas.width !== gw || canvas.height !== gh) [canvas.width, canvas.height] = [gw, gh];
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.uniform2f(at.size, canvas.width, canvas.height);
     gl.uniformMatrix3fv(at.turn, false, [cy, sp * sy, -cp * sy, 0, cp, sp, sy, -sp * cy, cp * cy]);

@@ -286,19 +286,27 @@ function renderSide() {
 
 const GAP = 12, SHAPE = .92; // around each computer, and how wide its place is for its height
 
-/** Tile size and origin that fit every computer, with room around them for drop targets. */
-function layout() {
+const FULL = 240; // the width of a computer's place at 100%
+let view = null; // the part of the desk being looked at, { w, x, y }, or null for all of it
+
+/** The view that shows every computer. */
+function wholeDesk() {
   const xs = [0, ...state.devices.map((d) => d.x)], ys = [0, ...state.devices.map((d) => d.y)];
   const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
   const { clientWidth, clientHeight } = $("desk");
-  const w = Math.min(280, clientWidth / (right - left + 1.35), (clientHeight / (bottom - top + 1.3)) * SHAPE);
-  const h = w / SHAPE;
+  return {
+    w: Math.min(280, clientWidth / (right - left + 1.35), (clientHeight / (bottom - top + 1.3)) * SHAPE),
+    x: (left + right) / 2, y: (top + bottom) / 2, left, right, top, bottom,
+  };
+}
+
+/** Tile size and origin for the view, and the places around the computers where one can be dropped. */
+function layout() {
+  const { left, right, top, bottom, ...whole } = wholeDesk(), { w, x: midX, y: midY } = view || whole, h = w / SHAPE;
+  const { clientWidth, clientHeight } = $("desk");
   return {
     w: w - GAP, h: h - GAP, small: w < 135,
-    at: (x, y) => [
-      clientWidth / 2 + (x - (left + right) / 2) * w - (w - GAP) / 2,
-      clientHeight / 2 + (y - (top + bottom) / 2) * h - (h - GAP) / 2,
-    ],
+    at: (x, y) => [clientWidth / 2 + (x - midX) * w - (w - GAP) / 2, clientHeight / 2 + (y - midY) * h - (h - GAP) / 2],
     left: Math.max(-3, left - 1), right: Math.min(3, right + 1),
     top: Math.max(-3, top - 1), bottom: Math.min(3, bottom + 1),
   };
@@ -322,7 +330,7 @@ const isLaptop = (d) => (d.os === "macos" ? !/mini|imac|studio|mac pro/i.test(d.
 function renderHost() {
   const { devices } = state;
   $("desk-hint").textContent = devices.length
-    ? "Drag each screen to where it sits on your desk. With the keyboard, select one and press the arrow keys."
+    ? `Place each screen as it sits on your desk. ${/Mac/.test(navigator.platform) ? "Pinch" : "Ctrl and scroll"} to zoom, drag the background to move.`
     : "Add your first computer and its screen will appear next to this one.";
   renderPanel(devices.find((d) => d.id === selected));
   renderPace(devices.find((d) => d.id === selected));
@@ -341,8 +349,8 @@ function renderHost() {
 }
 
 function drawDesk() {
+  if (view && state.devices.length !== tiles.size - 1) view = null; // show the computer that came
   const desk = $("desk"), box = layout();
-  desk.classList.toggle("small", box.small);
   for (const spot of desk.querySelectorAll(".spot")) spot.remove();
   for (let y = box.top; y <= box.bottom; y++) {
     for (let x = box.left; x <= box.right; x++) {
@@ -383,12 +391,95 @@ function drawDesk() {
       tile.device.face.replaceChildren(...(beacon ? [beacon] : []));
       tile.querySelector(".label").replaceChildren(el("b", { textContent: d.name }), el("span", { textContent: status }));
     }
-    place(tile, d.x, d.y, box);
     // Those at the sides are turned a little towards the middle.
     tile.device.set({ laptop: isLaptop(d), yaw: d.x ? -.32 * Math.sign(d.x) : .12, faint: !lit });
     if (d !== here) wireTile(tile, d, status);
   }
+  placeDesk();
 }
+
+/** Put everything on the desk where the view has it. */
+function placeDesk() {
+  const box = layout();
+  $("desk").classList.toggle("small", box.small);
+  for (const spot of $("desk").querySelectorAll(".spot")) place(spot, spot.dataset.x, spot.dataset.y, box);
+  for (const [id, tile] of tiles) {
+    const { x, y } = state.devices.find((d) => d.id === id) || { x: 0, y: 0 };
+    place(tile, x, y, box);
+  }
+  $("zoom-now").textContent = Math.round((box.w + GAP) / FULL * 100) + "%";
+  $("zoom-fit").hidden = !view;
+}
+
+let settling, placing;
+
+/** Look at another part of the desk. A hand that moves it is followed at once; a button glides there. */
+function look(next, byHand = true) {
+  const { left, right, top, bottom } = wholeDesk(), within = (v, least, most) => Math.min(most, Math.max(least, v));
+  view = next && { w: within(next.w, FULL / 4, FULL * 4), x: within(next.x, left - 1, right + 1), y: within(next.y, top - 1, bottom + 1) };
+  if (byHand) {
+    $("desk").classList.add("held");
+    clearTimeout(settling);
+    settling = setTimeout(() => $("desk").classList.remove("held"), 160);
+  }
+  placing ||= requestAnimationFrame(() => { placing = 0; placeDesk(); });
+}
+
+/** Zoom to a width for each place, keeping what is at a point of the window where it is. */
+function zoomTo(w, at, byHand) {
+  const from = view || wholeDesk(), r = $("desk").getBoundingClientRect();
+  const [px, py] = at ? [at.clientX - r.x - r.width / 2, at.clientY - r.y - r.height / 2] : [0, 0];
+  w = Math.min(FULL * 4, Math.max(FULL / 4, w));
+  look({ w, x: from.x + px / from.w - px / w, y: from.y + (py / from.w - py / w) * SHAPE }, byHand);
+}
+
+function pan(dx, dy) {
+  const from = view || wholeDesk();
+  look({ w: from.w, x: from.x - dx / from.w, y: from.y - (dy / from.w) * SHAPE });
+}
+
+function wireDesk() {
+  const desk = $("desk"), width = () => (view || wholeDesk()).w;
+  const page = desk.closest(".page");
+  desk.addEventListener("wheel", (e) => {
+    const lines = e.deltaMode ? 30 : 1, [dx, dy] = [e.deltaX * lines, e.deltaY * lines];
+    if (e.ctrlKey || e.metaKey) {
+      e.preventDefault();
+      if (!pinched) zoomTo(width() * Math.exp(-Math.max(-25, Math.min(25, dy)) * .01), e, true);
+    } else if (page.scrollHeight <= page.clientHeight + 1 && document.documentElement.scrollHeight <= innerHeight + 1) {
+      e.preventDefault(); // where the page itself scrolls, let it
+      pan(-dx, -dy);
+    }
+  }, { passive: false });
+  // A pinch on a Mac's trackpad.
+  let pinched = 0;
+  desk.addEventListener("gesturestart", (e) => { e.preventDefault(); pinched = width(); });
+  desk.addEventListener("gesturechange", (e) => { e.preventDefault(); zoomTo(pinched * e.scale, e, true); });
+  desk.addEventListener("gestureend", (e) => { e.preventDefault(); pinched = 0; });
+
+  // The background with the left button, or anything with the middle one.
+  desk.addEventListener("pointerdown", (e) => {
+    const background = e.target === desk || e.target.classList.contains("spot");
+    if (e.pointerType === "touch" || !(e.button === 1 || (e.button === 0 && background))) return;
+    e.preventDefault();
+    desk.setPointerCapture(e.pointerId);
+    desk.classList.add("panning");
+    let last = e;
+    desk.onpointermove = (now) => { pan(now.clientX - last.clientX, now.clientY - last.clientY); last = now; };
+    desk.onlostpointercapture = () => { desk.onpointermove = null; desk.classList.remove("panning"); };
+  });
+
+  const near = (by) => zoomTo(width() * by, null, false);
+  $("zoom-in").onclick = () => near(1.25);
+  $("zoom-out").onclick = () => near(.8);
+  $("zoom-fit").onclick = () => look(null, false);
+  addEventListener("keydown", (e) => {
+    if (!(e.ctrlKey || e.metaKey) || desk.closest("section").hidden || !state?.role) return;
+    const act = { "=": () => near(1.25), "+": () => near(1.25), "-": () => near(.8), 0: () => look(null, false) }[e.key];
+    if (act) { e.preventDefault(); act(); }
+  });
+}
+wireDesk();
 
 /** Turn a computer after the pointer while it is over it. */
 function turnWithPointer(tile) {
@@ -403,7 +494,7 @@ function turnWithPointer(tile) {
 }
 
 function wireTile(tile, d, status) {
-  tile.title = d.name;
+  tile.title = `${d.name}. Drag it, or press the arrow keys, to move it.`;
   tile.setAttribute("aria-label", `${d.name}, ${status}, ${where(d)}`);
   tile.setAttribute("aria-pressed", d.id === selected);
   tile.onclick = () => { selected = d.id; render(); };

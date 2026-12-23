@@ -314,7 +314,14 @@ button.pill:hover { background: var(--card); }
 .desk-page.alone { grid-template-columns: minmax(0, 1fr); }
 .desk-main { display: flex; flex-direction: column; gap: 18px; min-height: 0; }
 .desk { border-radius: 33px; flex: 1; min-height: 280px; position: relative; overflow: hidden; }
-.desk.dragging { cursor: grabbing; }
+.desk { cursor: grab; }
+.desk.dragging, .desk.panning, .desk.panning * { cursor: grabbing; }
+.desk.held .screen { transition: scale var(--glide); }
+.zoom { position: absolute; z-index: 4; right: 16px; bottom: 16px; display: flex; align-items: center; padding: 3px; border-radius: 999px; background: var(--raised); box-shadow: 0 4px 14px rgb(20 26 36 / .07); cursor: default; }
+.zoom button { min-height: 32px; min-width: 32px; padding: 0; }
+.zoom button:hover { background: var(--ground); }
+.zoom .plain { padding: 0 12px; }
+.zoom span { min-width: 5ch; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; }
 .spot, .screen { position: absolute; border-radius: 26px; }
 .spot { border: 1.5px dashed var(--line); opacity: 0; transition: opacity .15s; }
 .dragging .spot { opacity: 1; }
@@ -334,7 +341,7 @@ button.screen.lifted { z-index: 3; scale: 1.08; cursor: grabbing; transition: sc
 .screen canvas { position: absolute; left: -12%; top: -8px; width: 124%; height: calc(100% - 32px); pointer-events: none; }
 .face { position: absolute; left: -12%; top: -8px; width: 240px; height: 145px; border-radius: 7px; transform-origin: 0 0; pointer-events: none; }
 .face.coral, .face.meadow { outline: 0; }
-.screen .label { position: absolute; left: 50%; bottom: 0; width: max-content; max-width: calc(100% + 8px); translate: -50% 0; padding: 4px 13px 5px; border-radius: 14px; line-height: 1.25; transition: background-color .15s; }
+.screen .label { position: absolute; left: 50%; top: calc(92.5% - 18px); width: max-content; max-width: calc(100% + 8px); translate: -50% 0; padding: 4px 13px 5px; border-radius: 14px; line-height: 1.25; transition: background-color .15s; }
 .screen .label b { font-size: 14px; letter-spacing: -.01em; }
 .screen .label span { font-size: 12px; font-weight: 400; color: var(--quiet); }
 .screen .label b, .screen .label span { white-space: nowrap; }
@@ -345,7 +352,7 @@ button.screen.lifted { z-index: 3; scale: 1.08; cursor: grabbing; transition: sc
 .small .screen .label span { display: none; }
 .small .screen canvas { height: calc(100% - 14px); }
 /* Marks the screen that has the cursor. */
-.beacon { position: absolute; left: 50%; top: 21%; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 0 1px rgb(26 29 33 / .25); }
+.beacon { position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 0 1px rgb(26 29 33 / .25); }
 .beacon::before, .beacon::after {
   content: "";
   position: absolute;
