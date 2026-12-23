@@ -26,13 +26,7 @@ jobs:
       - run: pytest -q
 
   mac:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { runner: macos-15, name: Sidestep-Mac-Apple-silicon }
-          - { runner: macos-15-intel, name: Sidestep-Mac-Intel }
-    runs-on: ${{ matrix.runner }}
+    runs-on: macos-15 # Apple silicon
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -51,11 +45,11 @@ jobs:
           mkdir dist/image
           cp -R dist/Sidestep.app dist/image/
           ln -s /Applications dist/image/Applications
-          hdiutil create -volname Sidestep -srcfolder dist/image -format UDZO -ov dist/${{ matrix.name }}.dmg
+          hdiutil create -volname Sidestep -srcfolder dist/image -format UDZO -ov dist/Sidestep-Mac.dmg
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ${{ matrix.name }}
+          name: Sidestep-Mac
           path: |
             dist/*.dmg
             dist/screenshot.png
