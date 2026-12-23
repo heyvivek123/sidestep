@@ -39,7 +39,16 @@ def level(data):
 
 
 @pytest.fixture
-def tone():
+def tone(tmp_path):
+    if sys.platform == "win32":  # not as our child, because what those play is left out too
+        script = tmp_path / "tone.py"
+        script.write_text(TONE)
+        run = "(Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine='\"%s\" \"%s\"'}).ProcessId" % (sys.executable, script)
+        pid = subprocess.check_output(["powershell", "-Command", run], text=True).strip()
+        time.sleep(3)
+        yield
+        subprocess.run(["taskkill", "/F", "/PID", pid], check=True)
+        return
     p = subprocess.Popen([sys.executable, "-c", TONE], stdout=subprocess.PIPE, text=True)
     assert p.stdout.readline().strip() == "playing"
     yield
@@ -77,13 +86,47 @@ def test_speakers_are_muted_and_given_back():
             speakers.close()
     assert not muted()
     capture = audio.Capture("system", False, "", lambda data: None)
-    assert muted()
+    assert not muted()  # the main output is the cable here, which carries the microphone
     capture.close()
-    assert not muted()
     volume.mute()  # as if we crashed here
     assert muted()
     volume.unmute()
     assert not muted()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows mutes the device itself")
+def test_muted_speakers_are_still_heard_elsewhere(tone):
+    from sidestep.backends import volume
+    volume.mute()
+    try:
+        assert level(record("system", True)[-500 * MS:]) > 1000
+    finally:
+        volume.unmute()
+
+
+@pytest.mark.parametrize("left_out", [True, False])
+def test_a_shared_microphone_does_not_come_back(left_out, monkeypatch):
+    """The cable is the main output here, as it can be after installing it."""
+    if not left_out:  # shows that it would come back otherwise
+        if sys.platform != "win32":
+            pytest.skip("the Mac always leaves us out")
+        monkeypatch.setattr(audio.Capture, "_without_us", lambda *args: False)
+    loud = array.array("h", (int(9000 * math.sin(i * 0.06)) for i in range(480) for _ in "LR")).tobytes()
+    player = audio.Player("mic")
+    heard, came = bytearray(), bytearray()
+    system = audio.Capture("system", True, "", heard.extend)
+    cable = audio.Capture("mic", False, "", came.extend)
+    try:
+        start = time.monotonic()
+        for i in range(150):
+            player.push(loud)
+            time.sleep(max(0, start + (i + 1) * 0.01 - time.monotonic()))
+    finally:
+        for device in (cable, system, player):
+            device.close()
+    print("in the cable", level(came[-500 * MS:]), "coming back", level(heard[-500 * MS:]))
+    assert level(came[-500 * MS:]) > 500
+    assert level(heard[-500 * MS:]) < 5 if left_out else level(heard[-500 * MS:]) > 500
 
 
 def test_microphone_comes_out_of_the_cable_with_little_delay():

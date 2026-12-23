@@ -196,12 +196,13 @@ class Capture:
             elif sys.platform != "win32":
                 raise SoundError("Only Windows and macOS can share the sound they play.")
             loopback = what == "system" and sys.platform == "win32"
-            self._device = _device_class(ma, loopback)(
-                ma.SampleFormat.SIGNED16, 2, RATE, PERIOD, device, app_name="Sidestep")
-            self._undo.append(self._device.close)
-            self._device.stop_callback = on_stop
-            self._device.start(_started(self._drain(emit)))
-            if loopback and not keep:
+            if not (loopback and self._without_us(emit, on_stop)):
+                self._device = _device_class(ma, loopback)(
+                    ma.SampleFormat.SIGNED16, 2, RATE, PERIOD, device, app_name="Sidestep")
+                self._undo.append(self._device.close)
+                self._device.stop_callback = on_stop
+                self._device.start(_started(self._drain(emit)))
+            if loopback and not keep and not _plays_into_cable(ma):
                 from .backends import volume
                 volume.mute()
                 self._undo.append(volume.unmute)
@@ -214,6 +215,17 @@ class Capture:
                 raise SoundError("No microphone was found." if what == "mic"
                                  else "This computer's sound could not be recorded.") from e
             raise
+
+    def _without_us(self, emit, on_stop):
+        """Record what Windows plays, without the microphone we may be playing into a cable."""
+        from .backends.winloop import Loopback
+        try:
+            self._device = Loopback(RATE, emit)
+        except OSError:  # an older Windows; everything is recorded instead
+            return False
+        self._undo.append(self._device.close)
+        self._device.stop_callback = on_stop
+        return True
 
     @staticmethod
     def _drain(emit):
@@ -248,6 +260,16 @@ def _device_class(ma, loopback):
             return super()._make_context(*args)
 
     return Loopback
+
+
+def _plays_into_cable(ma):
+    """Whether a virtual cable is the main output. Muting it would silence a shared microphone."""
+    found, count = ma.ffi.new("ma_device_info**"), ma.ffi.new("ma_uint32*")
+    devices = ma.Devices()
+    if ma.lib.ma_context_get_devices(devices._context, found, count, ma.ffi.NULL, ma.ffi.NULL):
+        return False
+    return any(found[0][i].isDefault and CABLE[1] in ma.ffi.string(found[0][i].name).decode()
+               for i in range(count[0]))
 
 
 def _cable(ma):

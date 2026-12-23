@@ -6,6 +6,7 @@ on:
       - sidestep/audio.py
       - sidestep/backends/mactap.py
       - sidestep/backends/volume.py
+      - sidestep/backends/winloop.py
       - tests/test_sound_devices.py
       - .github/workflows/sound.yml
 
