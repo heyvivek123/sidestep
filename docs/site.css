@@ -36,7 +36,14 @@ main > section + section { margin-top: var(--space); }
 .skip:focus { top: 16px; }
 .button { padding: 0 var(--s6); }
 .buttons { display: flex; flex-wrap: wrap; gap: var(--s3); }
-.brand { padding: var(--s3) 0; white-space: nowrap; }
+.brand { padding: var(--s1) 0; }
+/* The letters of the icon (packaging/make_icon.py), written one stroke after the other. */
+.brand svg { display: block; height: 36px; aspect-ratio: 1709 / 647; fill: none; stroke: currentColor; stroke-width: 106; stroke-linecap: round; stroke-linejoin: round; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not(.inside) .brand path { stroke-dasharray: 1 2; animation: write var(--for) calc(.25s + var(--at)) cubic-bezier(.45, .1, .4, 1) backwards; }
+}
+/* Unseen until its turn: the round end of the pen would show as a dot. */
+@keyframes write { from { stroke-dashoffset: 1; opacity: 0; } 1% { opacity: 1; } }
 
 .nav { display: flex; align-items: center; gap: var(--s6); height: 88px; }
 .nav nav { display: flex; gap: clamp(16px, 2vw, 32px); margin-left: auto; }

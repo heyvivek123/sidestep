@@ -18,15 +18,17 @@
   let look;
   try { look = localStorage.look; } catch { /* storage may be off */ }
   document.documentElement.dataset.theme = look || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  // The name draws itself for who arrives, not again on every page of the site.
+  if (document.referrer.startsWith(location.origin)) document.documentElement.classList.add("inside");
 </script>
 <link rel="stylesheet" href="demo/shared.css?v=76292a7c">
-<link rel="stylesheet" href="site.css?v=cece40c9">
+<link rel="stylesheet" href="site.css?v=d6fba04a">
 <script src="site.js?v=26e62879" defer></script>
 </head>
 <body>
 <a class="skip" href="#top">Skip to content</a>
 <header class="nav wrap">
-  <a class="brand" href="./">rybbon.</a>
+  <a class="brand" href="./" aria-label="Rybbon"><svg viewBox="-56 -441 1709 647" aria-hidden="true"><g id="logo"><path pathLength="1" style="--at:0.00s;--for:0.24s" d="M0 0V-105A105 105 0 0 1 140.9-203.7"/><path pathLength="1" style="--at:0.20s;--for:0.24s" d="M237-210V-92.4a92.4 92.4 0 0 0 184.8 0"/><path pathLength="1" style="--at:0.42s;--for:0.26s" d="M421.8-210V42A92.4 108 0 0 1 272.5 127.1"/><path pathLength="1" style="--at:0.64s;--for:0.42s" d="M511.8-385V-105a105 105 0 0 0 210 0a105 105 0 0 0-210 0"/><path pathLength="1" style="--at:0.98s;--for:0.42s" d="M811.8-385V-105a105 105 0 0 0 210 0a105 105 0 0 0-210 0"/><path pathLength="1" style="--at:1.32s;--for:0.34s" d="M1321.8-105a105 105 0 1 0-210 0a105 105 0 1 0 210 0"/><path pathLength="1" style="--at:1.60s;--for:0.36s" d="M1411.8 0V-117.6a92.4 92.4 0 0 1 184.8 0V0"/></g></svg></a>
   <nav aria-label="Main">
     <a href="./#features">Features</a>
     <a href="guide.html">Guide</a>
@@ -79,7 +81,7 @@
 </main>
 
 <footer class="wrap foot-links">
-  <a class="brand" href="./">rybbon.</a>
+  <a class="brand" href="./" aria-label="Rybbon"><svg viewBox="-56 -441 1709 647" aria-hidden="true"><use href="#logo"/></svg></a>
   <nav aria-label="Footer"><a href="download.html">Download</a><a href="guide.html">Guide</a><a href="guide.html#privacy">Privacy</a><a href="https://github.com/heyvivek123/sidestep">GitHub</a><a href="https://github.com/heyvivek123/sidestep/issues">Report a problem</a></nav>
   <p class="soft">Mac and Windows are trademarks of their owners. Rybbon is not made by Apple or Microsoft.</p>
 </footer>
