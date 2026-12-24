@@ -47,8 +47,8 @@ def serve(engine, on_show, on_hide, on_quit, choose_folder=None, choose_files=No
     choose_folder shows the system's dialog and returns a path or None. It raises
     LookupError when there is no window that could show it. choose_files returns paths.
     on_panel gets what the quick panel asks for: "toggle", "close" or its height.
-    on_watch opens the window for looking at a computer, or with None has it fill the screen or stop that.
-    It returns False when there is no window system.
+    on_watch opens the window for looking at a computer, or with None has it fill the screen or stop that,
+    or closes it. It returns False when there is no window system.
     """
     secret = secrets.token_urlsafe(24)
     prefix = f"/{secret}/"
@@ -188,8 +188,9 @@ def serve(engine, on_show, on_hide, on_quit, choose_folder=None, choose_files=No
                 if on_panel:
                     on_panel(int(height) if height.isdecimal() else "close" if what == "close" else "toggle")
             elif self.path.partition("?")[0] == prefix + "watch":
-                id_ = dict(urllib.parse.parse_qsl(self.path.partition("?")[2])).get("id")
-                shown = on_watch(id_) if on_watch else False
+                what = self.path.partition("?")[2]
+                id_ = dict(urllib.parse.parse_qsl(what)).get("id")
+                shown = on_watch(id_, what == "close") if on_watch else False
                 self._reply(200, b"{}" if shown else b'{"browser": true}')
             elif self.path.startswith(prefix + "folder?"):
                 self._pick_folder(self.path.partition("?")[2])

@@ -96,7 +96,11 @@ const fill = async () => {
   if (browser) document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
 };
 $("fill").onclick = () => fill().catch((e) => toast(e.message));
-addEventListener("keydown", (e) => e.key === "Escape" && isFull() && fill());
+addEventListener("keydown", async (e) => {
+  if (e.key !== "Escape") return;
+  if (isFull()) fill();
+  else if ((await request("watch?close", { method: "POST" })).browser) close();
+});
 addEventListener("resize", () => { if (state) render(); fit(); });
 addEventListener("contextmenu", (e) => e.preventDefault());
 

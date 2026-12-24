@@ -190,6 +190,7 @@ try:
     show("full", [screen()])
     call(host, "watch", body=b"")
     time.sleep(2)
+    call(host, "watch?close", body=b"")
 
     panel(1)
     time.sleep(1)
