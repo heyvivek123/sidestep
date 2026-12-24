@@ -168,10 +168,12 @@ def test_an_encoder_makes_do_with_less(codec):
     import random
     from PIL import Image, ImageDraw
     size, pictures, rnd = (1920, 1080), [], random.Random(2)
+    # Full of text, H.264 of a Mac cannot go below 4.6 Mbit/s, whatever it is asked. With less it does as it is told.
+    lines = 112 if sys.platform == "darwin" else 14
     for n in range(12):
         image = Image.new("RGB", size, rnd.choice(["#ECEEF0", "#15171c", "#ffffff"]))
         draw = ImageDraw.Draw(image)
-        for y in range(0, 1080, 14):
+        for y in range(0, 1080, lines):
             draw.text((rnd.randrange(60), y), "".join(rnd.choice("abcdefghijk lmnopqrstuvwxyz ") for _ in range(300)), fill="#7a818c")
         pictures.append(image)
     if sys.platform == "win32":
