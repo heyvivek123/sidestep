@@ -81,7 +81,9 @@ def engine(folder, **settings):
 
 
 protocol.DISCOVERY_PORT = 25951
-root = Path(tempfile.mkdtemp())
+# Not tempfile.mkdtemp: only administrators get into that one, and Chrome runs as somebody else below.
+root = Path(tempfile.gettempdir()) / f"sidestep-{os.getpid()}"
+root.mkdir()
 host = engine(root / "host", role="host", port=25950, name="host")
 guest = engine(root / "guest", role="guest", port=25950, name="guest")
 guest.backend.os_name, guest.backend.webcams, guest.backend.webcam = "macos", lambda: ["Orange"], Orange
@@ -113,6 +115,7 @@ class Page(http.server.BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
+        print("Chrome asked for", self.path)
         self.send_response(200)
         self.send_header("Content-Type", "text/html")
         self.end_headers()
