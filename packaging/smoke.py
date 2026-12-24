@@ -110,6 +110,21 @@ try:
             time.sleep(0.1)
         raise SystemExit("the quick panel did not open")
 
+    # The light at the edge, as when the cursor crosses.
+    for url in (host, guest):
+        call(url, "do/show_light")
+    time.sleep(3)
+    for home, _, _ in copies:
+        said = [line for line in (home / "sidestep.log").read_text("utf-8").splitlines() if line.startswith("Edge light")]
+        print(home.name, said)
+        assert said and ("sides on" in said[0] or "pictures in" in said[0]), "the edge did not light up"
+
+    # A scene, turned on by the computer that is controlled.
+    call(guest, "do/use_scene", id="movie")
+    assert call(host, "state")["scene"] == "movie" and call(host, "state")["keep_awake"]
+    call(guest, "do/use_scene", id=None)
+    assert not call(host, "state")["keep_awake"]
+
     panel(1)
     time.sleep(1)
     call(guest, "panel?close", body=b"")

@@ -18,6 +18,9 @@ DEFAULTS = {
     "lock_together": False,
     "stay_full_screen": False,
     "ignore_corners": False,
+    "edge_light": True,  # the light when the cursor crosses
+    "scenes": None,  # host side: see scenes.py. None until there is a computer to make examples for
+    "scene": None,  # the one that is on, and what was set before
     "appearance": "light",  # or "dark" or "system"
     "sound": {},  # host side: which computer's sound plays where; see sound.py
     "mic": {},

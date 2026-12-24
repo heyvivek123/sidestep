@@ -39,6 +39,12 @@ They arrive in Downloads. Copied text and images can be pasted on any connected 
 The clipboard button next to **Settings** lists **what you copied lately** on any of them. The list is kept in
 memory only and is empty again when Sidestep closes. It leaves out what password managers mark as private.
 
+**Scenes** set sound, microphone, cursor and more in one press, from their own page or the quick panel. Point at one to
+edit it, or add a new one, which starts with everything as it is set now. Turning a scene off brings back what was there before.
+
+**A light runs around the edge** of the screen when the cursor arrives, in that computer's colours. It stays off
+over full screen games and videos, and can be turned off under **Settings**.
+
 **Hear one computer on another** from the **Sound** page: choose where it plays and where you hear it.
 The first computer goes quiet meanwhile, unless you keep it playing there too. Sharing a Mac's sound needs
 macOS 14.2 or newer and asks for permission once.
@@ -85,6 +91,7 @@ Settings and pairing keys are stored in `%APPDATA%\Sidestep`,
 | `sidestep/protocol.py`, `security.py` | Messages, encryption and identity |
 | `sidestep/transfers.py` | Files and clipboard images, on a connection of their own |
 | `sidestep/sound.py`, `audio.py` | Carrying sound between computers; recording and playing it |
+| `sidestep/scenes.py`, `light.py` | Scenes; the light at the edge of the screen |
 | `sidestep/ui/graphs.js` | The live waveforms and graphs |
 | `sidestep/ui/` | The window, in plain HTML, CSS and JavaScript. The typeface is Urbanist (SIL Open Font License) |
 | `packaging/` | Icon, app and installer recipes, and a test of the built app |

@@ -18,11 +18,12 @@ import time
 import webbrowser
 from collections import deque
 
-from . import __version__, audio, autostart, network, protocol, security
+from . import __version__, audio, autostart, light, network, protocol, security
 from .config import LOOKS, pick_look
 from .copied import Copied
 from .keymap import SWAP_CTRL_META
 from .protocol import Connection, ProtocolError
+from .scenes import SceneError, Scenes
 from .sound import ROUTES, GuestSound, HostSound
 from .transfers import MAX_IMAGE, Offer, Transfers, check_files
 from .updates import Updates, number
@@ -34,11 +35,12 @@ DIRECTIONS = {"left": (-1, 0), "right": (1, 0), "up": (0, -1), "down": (0, 1)}
 GRID = 3  # computers sit on a grid from -3 to 3 around this one
 MODIFIER_KEYS = {side + end for side in ("Control", "Shift", "Alt", "Meta") for end in ("Left", "Right")}
 CORNER = 48  # pixels
-SWITCHES = ("clipboard", "keep_awake", "lock_together", "stay_full_screen", "ignore_corners")
+SWITCHES = ("clipboard", "keep_awake", "lock_together", "stay_full_screen", "ignore_corners", "edge_light")
 DESK_SETTINGS = (*SWITCHES[1:], "edge_delay_ms")  # decided by the host for all of them
 # What a computer may ask its host to do, so that both windows can do the same.
 SHARED = ("move_device", "set_device", "set_look", "switch", "set_locked", "forget_device",
-          "start_pairing", "cancel_pairing", "set_setting")
+          "start_pairing", "cancel_pairing", "set_setting",
+          "use_scene", "add_scene", "change_scene", "capture_scene", "remove_scene")
 DEVICE_OPTIONS = {
     "speed": lambda v: min(3.0, max(0.25, float(v))),
     "swap_ctrl_meta": bool,
@@ -125,6 +127,15 @@ class Engine:
                 await self.obey("switch", {"id": None})
 
         asyncio.run_coroutine_threadsafe(switch(), self.loop)
+
+    def light(self, edge, point, look, arriving, tell=False):
+        """Light up the edge of this screen where the cursor crosses."""
+        left, top, width, height = self.backend.screen()
+        if edge in DIRECTIONS and look in LOOKS and min(width, height) > 0:
+            light.show(self.backend, edge, point or (left + width / 2, top + height / 2), look, arriving, tell)
+
+    def do_show_light(self):
+        self.light("left", None, self.config["look"], True, tell=True)
 
     async def _start_role(self):
         self._clip_lock = self._clip_lock or asyncio.Lock()
@@ -439,6 +450,7 @@ class Host:
         self.x = self.y = 0.0  # cursor position on the active guest
         self.keys, self.buttons = set(), set()
         self.locked = False
+        self.scenes = Scenes(self)
         self.code = None
         self.error = None
         self.sound = HostSound(self)
@@ -487,6 +499,7 @@ class Host:
             "code": self._code(None),
             "locked": self.locked,
             "active": self.active.id if self.active else None,
+            **self.scenes.state(),
             "devices": [
                 {
                     "id": id_, "name": d["name"], "os": d["os"], "x": d["x"], "y": d["y"],
@@ -505,7 +518,7 @@ class Host:
         state = self.state()
         return {
             **{key: self.config[key] for key in ("id", "name", "look", *DESK_SETTINGS)},
-            **{key: state[key] for key in ("locked", "active", "devices")},
+            **{key: state[key] for key in ("locked", "active", "devices", "scenes", "scene")},
             "os": self.backend.os_name, "address": lan_address(), "code": self._code(link.id),
             "battery": self.engine.battery,
         }
@@ -599,8 +612,36 @@ class Host:
         if not self._go_to(link, link.width / 2, link.height / 2):
             raise UserError("Another program is holding the mouse or keyboard. Close any open menu and try again.")
 
+    def send_cursor(self, id_):
+        """Move the cursor to a computer, or leave it where it is when that one is not connected."""
+        if id_ == self.config["id"]:
+            self._go_local()
+        elif link := self.links.get(id_):
+            self._go_to(link, link.width / 2, link.height / 2)
+
     def do_set_locked(self, locked):
         self.locked = bool(locked)
+
+    def _scenes(self, action, *args):
+        try:
+            action(*args)
+        except SceneError as e:
+            raise UserError(str(e)) from None
+
+    def do_use_scene(self, id=None):
+        self._scenes(self.scenes.use, id)
+
+    def do_add_scene(self, id):
+        self._scenes(self.scenes.add, id)
+
+    def do_change_scene(self, id, changes):
+        self._scenes(self.scenes.change, id, changes)
+
+    def do_capture_scene(self, id):
+        self._scenes(self.scenes.capture, id)
+
+    def do_remove_scene(self, id):
+        self._scenes(self.scenes.remove, id)
 
     def _shortcut(self, digit):
         """Ctrl+Alt and 0 locks the cursor where it is, 1 is this computer, and the others follow."""
@@ -1000,38 +1041,62 @@ class Host:
         x = {"left": width - 1 - inset, "right": inset}.get(direction, fx * width)
         y = {"up": height - 1 - inset, "down": inset}.get(direction, fy * height)
         if target == "local":
-            self._go_local((x, y))
+            self._go_local((x, y), direction)
         else:
-            self._go_to(target, x, y)
+            self._go_to(target, x, y, direction)
 
-    def _go_to(self, link, x, y):
+    def _towards(self, link):
+        """The side of the screen with the cursor that faces another computer, or this one for None."""
+        a, b = (computer.options if computer else {"x": 0, "y": 0} for computer in (self.active, link))
+        dx, dy = b["x"] - a["x"], b["y"] - a["y"]
+        if abs(dx) >= abs(dy):
+            return "right" if dx > 0 else "left"
+        return "down" if dy > 0 else "up"
+
+    def _glow(self, edge, look):
+        """What a guest needs to know to light up its edge, if it should."""
+        return {"edge": edge, "look": look} if self.config["edge_light"] else None
+
+    def _shine(self, edge, point, look, arriving):
+        if self.config["edge_light"]:
+            self.engine.light(edge, point, look, arriving)
+
+    def _go_to(self, link, x, y, edge=None):
+        """edge: the side the cursor leaves by, when it was pushed there."""
         if self.active is link:
             return True
         self._cancel_crossing()
+        edge, look = edge or self._towards(link), link.options["look"]
         if self.active:
-            self._leave()
-        elif not self.backend.grab(self._captured):
-            return False
+            self._leave(edge, look)
+        else:
+            point = self.backend.cursor()
+            if not self.backend.grab(self._captured):
+                return False
+            self._shine(edge, point, look, False)
         self.active, self.notice = link, None
         self.x, self.y = clamp(x, 0, link.width - 1), clamp(y, 0, link.height - 1)
-        link.connection.send("enter", x=int(self.x), y=int(self.y))
+        link.connection.send("enter", x=int(self.x), y=int(self.y), light=self._glow(light.OPPOSITE[edge], look))
         return True
 
-    def _leave(self):
-        self.active.connection.send("leave")
+    def _leave(self, edge, look):
+        self.active.connection.send("leave", light=self._glow(edge, look))
         self.active = None
         self.keys.clear()
         self.buttons.clear()
 
-    def _go_local(self, position=None):
+    def _go_local(self, position=None, edge=None):
         if not self.active:
             return
         self._cancel_crossing()
-        self._leave()
+        edge = edge or self._towards(None)
+        self._leave(edge, self.config["look"])
         self.backend.ungrab()
         left, top, width, height = self.backend.screen()
         x, y = position or (width / 2, height / 2)
-        self.backend.warp(left + clamp(x, 0, width - 1), top + clamp(y, 0, height - 1))
+        point = left + clamp(x, 0, width - 1), top + clamp(y, 0, height - 1)
+        self.backend.warp(*point)
+        self._shine(light.OPPOSITE[edge], point, self.config["look"], True)
 
     # Captured input
 
@@ -1092,7 +1157,7 @@ class Guest:
         self.status = {}  # host id -> message explaining why it is not connected
         self.controlled_by = None
         self.keys, self.buttons = set(), set()
-        self._target = None  # where the cursor goes next
+        self._target = self._at = None  # where the cursor goes next, and where it is
         self._last_input = 0.0
         self._screen, self._measured = None, 0.0
         self._repeat = None
@@ -1147,14 +1212,14 @@ class Guest:
             return None
         # As it was when that computer was last here.
         host = self.config["hosts"][id_]
-        return {**host["desk"], "look": host["look"], "online": False, "locked": False, "active": None, "code": None,
+        return {**host["desk"], "look": host["look"], "online": False, "locked": False, "active": None, "code": None, "scene": None,
                 "battery": None,
                 "devices": [{**d, "online": False, "version": None, "battery": None, "delays": []} for d in host["desk"]["devices"]]}
 
     def _take_desk(self, id_, desk):
         host = self.config["hosts"][id_]
         self.desks[id_] = desk
-        passing = ("online", "version", "battery", "delays", "locked", "active", "code", "address")
+        passing = ("online", "version", "battery", "delays", "locked", "active", "code", "address", "scene")
         lasting = {k: v for k, v in desk.items() if k not in passing}
         lasting["devices"] = [{k: v for k, v in d.items() if k not in passing} for d in desk["devices"]]
         name = str(desk["name"])[:64]
@@ -1434,6 +1499,7 @@ class Guest:
                 self._release()
                 self.controlled_by = connection
                 self._move(m)
+                self._shine(m, True)
             elif kind == "clip":
                 await self.engine.receive_clip(("text", m["text"]), id_)
             elif kind == "offer":
@@ -1476,6 +1542,7 @@ class Guest:
             elif kind == "key":
                 self._key(m["name"], bool(m["down"]))
             elif kind == "leave":
+                self._shine(m, False)
                 self._release()
         except (KeyError, TypeError, ValueError) as e:
             raise ProtocolError("malformed message") from e
@@ -1490,7 +1557,12 @@ class Guest:
         if now - self._measured > 0.5:  # asking every time is slow
             self._screen, self._measured = self.backend.screen(), now
         left, top, _, _ = self._screen
-        self.backend.move(left + m["x"], top + m["y"])
+        self._at = left + m["x"], top + m["y"]
+        self.backend.move(*self._at)
+
+    def _shine(self, m, arriving):
+        if isinstance(m.get("light"), dict):
+            self.engine.light(m["light"].get("edge"), self._at, m["light"].get("look"), arriving)
 
     def _button(self, name, down):
         (self.buttons.add if down else self.buttons.discard)(name)

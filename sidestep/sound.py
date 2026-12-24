@@ -160,7 +160,7 @@ class HostSound:
 
     # Settings
 
-    def _route(self, name):
+    def route(self, name):
         """The saved route, with ends that exist."""
         here, others = self.config["id"], list(self.config["devices"])
         route = {"on": False, "volume": 1.0, "keep": False, "device": "", **self.config[name]}
@@ -175,7 +175,7 @@ class HostSound:
     def set_route(self, name, changes):
         if name not in ROUTES or not isinstance(changes, dict):
             raise ProtocolError("malformed message")
-        route = self._route(name)
+        route = self.route(name)
         before = route["from"], route["to"]
         known = {self.config["id"], *self.config["devices"]}
         for key, value in changes.items():
@@ -208,7 +208,7 @@ class HostSound:
             computer["microphones"] = self.microphones.get(computer["id"], [])
             computer["outputs"] = self.outputs.get(computer["id"])
         for name in ROUTES:
-            route, run = self._route(name), self.runs.get(name)
+            route, run = self.route(name), self.runs.get(name)
             status = "off" if not route["on"] else run.status if run else "waiting"
             view[name] = {**route, "status": status, "detail": run.detail if run else None}
         return view
@@ -229,7 +229,7 @@ class HostSound:
     def update(self):
         """Start, stop and adjust streams to match the settings and who is connected."""
         for name, what in ROUTES.items():
-            route, run = self._route(name), self.runs.get(name)
+            route, run = self.route(name), self.runs.get(name)
             here = self.config["id"]
             wanted = route["on"] and all(
                 id_ == here or id_ in self.host.links for id_ in (route["from"], route["to"]))

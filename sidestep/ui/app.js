@@ -110,6 +110,7 @@ function render() {
     $("page-link").hidden = page !== "desk" || (desk && !adding);
     $("page-files").hidden = page !== "files";
     $("page-sound").hidden = page !== "sound";
+    $("page-scenes").hidden = page !== "scenes";
     $("page-copied").hidden = page !== "copied";
     $("page-settings").hidden = page !== "settings";
     renderSide();
@@ -117,6 +118,7 @@ function render() {
     if (state.role === "guest") renderGuest();
     renderFiles();
     renderSound();
+    renderScenes();
     renderCopied();
     renderSettings();
   }
@@ -1042,6 +1044,147 @@ function renderTrouble(card, name, route, from, to) {
   if (appears) reveal([card.trouble]);
 }
 
+/* Scenes */
+
+let editing; // the scene in the panel at the side
+let parts; // the controls of that panel, and the scene they are for
+
+const said = (value) => JSON.stringify(value ?? null);
+
+/** Every way sound can go between two computers. */
+const ways = (say, short) => computers().flatMap((from) => computers().filter((to) => to.id !== from.id)
+  .map((to) => [{ on: true, from: from.id, to: to.id }, (computers().length > 2 ? say : short)(from.name, to.name)]));
+
+/** What a part of a scene can be set to. The first choice leaves it out of the scene. */
+const CHOICES = {
+  sound: ["Listen", () => [[{ on: false }, "Off"], ...ways((from, to) => `${from} on ${to}`, (from, to) => `Heard on ${to}`)]],
+  mic: ["Microphone", () => [[{ on: false }, "Off"], ...ways((from, to) => `${from}, used on ${to}`, (from) => `From ${from}`)]],
+  cursor: ["Cursor", () => computers().flatMap((c) => [
+    [{ at: c.id, locked: false }, `Go to ${c.name}`], [{ at: c.id, locked: true }, `Stay on ${c.name}`]])],
+  keep_awake: ["Computers", () => [[true, "Stay awake"], [false, "May sleep"]]],
+  stay_full_screen: ["Full screen", () => [[true, "Keep the cursor"], [false, "Let it cross"]]],
+  lock_together: ["Locking", () => [[true, "Locks them all"], [false, "Each by itself"]]],
+};
+
+/** The part of a value that the list offers: volume and device are kept beside it. */
+function choice(part, value) {
+  if (value == null) return "";
+  return said(part === "cursor" ? { at: value.at, locked: value.locked } : typeof value === "object"
+    ? (value.on ? { on: true, from: value.from, to: value.to } : { on: false }) : value);
+}
+
+/** The two things most worth knowing about a scene. */
+function describe({ sets }) {
+  const name = (id) => find(id)?.name || "a removed computer", facts = [];
+  if (sets.sound?.on) facts.push(`${name(sets.sound.from)} heard on ${name(sets.sound.to)}`);
+  if (sets.mic?.on) facts.push(`${name(sets.mic.from)} microphone`);
+  if (sets.cursor?.locked) facts.push(`Cursor stays on ${name(sets.cursor.at)}`);
+  if (sets.sound && !sets.sound.on) facts.push("No shared sound");
+  if (sets.keep_awake) facts.push("Nothing sleeps");
+  if (sets.cursor && !sets.cursor.locked) facts.push(`Cursor goes to ${name(sets.cursor.at)}`);
+  return facts.slice(0, 2).join(". ") || "Nothing set yet";
+}
+
+function renderScenes() {
+  const list = desk?.scenes || [], ready = Boolean(desk?.devices.length);
+  $("scenes-none").hidden = ready;
+  $("scenes").hidden = !ready;
+  if (!list.some((s) => s.id === editing)) editing = (list.find((s) => s.id === desk?.scene) || list[0])?.id;
+  if (ready) {
+    keep($("scenes"), [list.map((s) => [s.id, s.name, s.look, describe(s)]), desk.scene, desk.online], () => [
+      ...list.map(sceneTile),
+      el("button", { id: "add-scene", className: "tile new", disabled: !desk.online, onclick: addScene }, icon("plus"),
+        el("b", { textContent: "New scene" }), el("span", { className: "soft", textContent: "Starts with everything as it is now" })),
+    ]);
+  }
+  renderScene(ready ? list.find((s) => s.id === editing) : null);
+}
+
+function sceneTile(s) {
+  const on = s.id === desk.scene, use = () => useScene(on ? null : s.id);
+  const tile = el("div", { className: `tile opens aura ${s.look}${on ? " selected" : ""}`, onclick: use },
+    el("div", { className: "label" }, el("b", { textContent: s.name }), el("span", { textContent: on ? "On" : describe(s) })),
+    el("div", { className: "more" }, el("div", {},
+      el("button", { id: "use-" + s.id, className: "solid", textContent: on ? "Turn off" : "Turn on", ariaLabel: `Turn ${on ? "off" : "on"} ${s.name}`,
+        onclick: (e) => { e.stopPropagation(); use(); } }),
+      el("button", { id: "edit-" + s.id, className: "solid", textContent: "Edit", ariaLabel: `Edit ${s.name}`,
+        onclick: (e) => { e.stopPropagation(); editing = s.id; renderScenes(); } }))));
+  tile.dataset.id = s.id;
+  return tile;
+}
+
+function useScene(id) {
+  if (id) editing = id;
+  return run("use_scene", { id });
+}
+
+async function addScene() {
+  const id = "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  editing = id;
+  await run("add_scene", { id });
+  if (parts?.id === id) parts.name.select();
+}
+
+function renderScene(s) {
+  const was = parts?.id;
+  $("scene").hidden = !s;
+  if (!s) return (parts = null);
+  if (was !== s.id) {
+    buildScene(s);
+    if (entered) reveal($("scene").children);
+  }
+  const on = s.id === desk.scene, { sets } = s;
+  if (document.activeElement !== parts.name) parts.name.value = s.name;
+  say(parts.title, s.name);
+  parts.tag.hidden = !on;
+  LOOKS.forEach((look, i) => parts.looks.children[i].setAttribute("aria-pressed", look === s.look));
+  for (const [part, [, choices]] of Object.entries(CHOICES)) {
+    const options = [["", "Leave as it is"], ...choices().map(([value, text]) => [said(value), text])], chosen = choice(part, sets[part]);
+    if (!options.some(([value]) => value === chosen)) options.push([chosen, "A removed computer"]);
+    keepOptions(parts.picks[part], options.map(([id, name]) => ({ id, name })), chosen);
+  }
+  parts.volumeBox.hidden = !sets.sound?.on;
+  if (document.activeElement !== parts.volume) parts.volume.value = sets.sound?.volume ?? 1;
+  parts.showVolume();
+  parts.use.textContent = on ? "Turn off and go back" : "Turn on";
+  parts.use.className = on ? "white" : "dark";
+  parts.use.onclick = () => useScene(on ? null : s.id);
+  for (const control of $("scene").querySelectorAll("button, input, select")) control.disabled = !desk.online;
+}
+
+function buildScene({ id }) {
+  const change = (changes) => run("change_scene", { id, changes }), now = () => desk.scenes.find((s) => s.id === id);
+  const number = el("span", { className: "dots" }), looks = el("div", { className: "looks", role: "group", ariaLabel: "Gradient" });
+  looks.append(...LOOKS.map((look) => el("button", { type: "button", id: "scene-" + look, className: "swatch " + look,
+    title: look[0].toUpperCase() + look.slice(1), ariaLabel: look[0].toUpperCase() + look.slice(1), onclick: () => change({ look }) })));
+  const pick = (part) => el("select", { id: "scene-" + part, onchange: (e) => {
+    const value = JSON.parse(e.target.value || "null");
+    // Another way for the sound keeps how loud it was.
+    if (value?.on) Object.assign(value, now().sets[part]?.on ? { ...now().sets[part], ...value } : {});
+    change({ [part]: value });
+  } });
+  parts = {
+    id, looks, title: el("h2"), tag: badge("On", true), use: el("button", { id: "scene-use" }),
+    name: el("input", { id: "scene-name", maxLength: 40, onchange: (e) => change({ name: e.target.value }) }),
+    picks: Object.fromEntries(Object.keys(CHOICES).map((part) => [part, pick(part)])),
+    volume: el("input", { type: "range", id: "scene-volume", min: 0, max: 1, step: 0.01, oninput: () => parts.showVolume(),
+      onchange: (e) => change({ sound: { ...now().sets.sound, volume: Number(e.target.value) } }) }),
+    showVolume: () => { drawDots(number, Math.round(parts.volume.value * 100) + "%"); fill(parts.volume); },
+  };
+  parts.volumeBox = el("div", { className: "volume" },
+    el("div", { className: "row" }, el("label", { htmlFor: "scene-volume", textContent: "How loud" }), number), parts.volume);
+  const row = (part) => el("label", {}, CHOICES[part][0], el("span", { className: "select" }, parts.picks[part], icon("down")));
+  $("scene").replaceChildren(
+    el("div", { className: "row" }, parts.title, parts.tag),
+    parts.use,
+    el("div", { className: "card slider-card" }, el("label", { className: "naming" }, "Name", parts.name), looks),
+    el("div", { className: "card rows" }, row("sound"), parts.volumeBox, ...Object.keys(CHOICES).slice(1).map(row)),
+    el("button", { id: "scene-capture", className: "white", textContent: "Use the setup I have now", onclick: () => run("capture_scene", { id }) }),
+    el("button", { id: "scene-remove", className: "plain danger", textContent: "Remove scene",
+      onclick: () => confirmAction(`Remove ${now().name}?`, "Its settings are lost. Your computers stay as they are.", `Remove ${now().name}`,
+        () => run("remove_scene", { id })) }));
+}
+
 /* Copied */
 
 const ago = (at) => {
@@ -1094,7 +1237,7 @@ async function copyAgain(id) {
 
 /* Settings */
 
-const SWITCHES = ["clipboard", "keep_awake", "lock_together", "stay_full_screen", "ignore_corners"];
+const SWITCHES = ["clipboard", "keep_awake", "lock_together", "stay_full_screen", "ignore_corners", "edge_light"];
 
 function renderShortcuts() {
   const keys = desk.os === "macos" ? ["Ctrl", "Option"] : ["Ctrl", "Alt"];
@@ -1162,6 +1305,11 @@ $("name").onchange = (e) => run("set_name", { name: e.target.value });
 $("appearance").onchange = (e) => setting("appearance", e.target.value);
 $("autostart").onchange = (e) => setting("autostart", e.target.checked);
 for (const key of SWITCHES) $(key).onchange = (e) => setting(key, e.target.checked);
+$("edge_light").onchange = async (e) => {
+  const on = e.target.checked;
+  await setting("edge_light", on);
+  if (on) send("show_light").catch(() => {}); // here, to see what it is
+};
 $("delay").oninput = drawDelay;
 $("delay").onchange = (e) => setting("edge_delay_ms", Number(e.target.value));
 $("change-role").onclick = () => {

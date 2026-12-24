@@ -642,3 +642,87 @@ def test_the_icon_brings_the_cursor_back_from_either_computer(pair):
         assert active(host)
         engine.bring_back()
         wait(lambda: not active(host))
+
+
+def test_both_screens_light_up_where_the_cursor_crosses(pair, monkeypatch):
+    from sidestep import light
+    host, guest = pair
+    lit = []
+    monkeypatch.setattr(light, "show", lambda backend, edge, point, look, arriving, tell: lit.append(
+        ("host" if backend is host.backend else "guest", edge, tuple(map(round, point)), look, arriving)))
+    pc, mac = host.config["look"], host.config["devices"][guest.config["id"]]["look"]
+    cross(host)
+    wait(lambda: len(lit) == 2)
+    assert sorted(lit) == [("guest", "left", (4, 600), mac, True), ("host", "right", (999, 400), mac, False)]
+    lit.clear()
+    push(-100, 0, 2)
+    wait(lambda: len(lit) == 2)
+    left, came = sorted(lit)
+    assert left[:2] == ("guest", "left") and left[3:] == (pc, False)
+    assert came[:2] == ("host", "right") and came[3:] == (pc, True) and came[2][0] > 980
+    lit.clear()
+    host.do("set_setting", {"key": "edge_light", "value": False})
+    cross(host)
+    host.do("switch", {"id": None})
+    time.sleep(.3)
+    assert not lit
+
+
+def test_scenes_set_everything_and_bring_it_back(pair):
+    host, guest = pair
+    pc, mac = host.config["id"], guest.config["id"]
+    wait(lambda: guest.do("state", {})["desk"])
+    state = lambda: host.do("state", {})
+    assert [s["name"] for s in state()["scenes"]] == ["Call", "Work", "Movie night"] and state()["scene"] is None
+    host.do("set_sound", {"name": "sound", "changes": {"on": True, "volume": .4}})
+    host.do("switch", {"id": mac})
+    # Turned on from the other computer: the cursor returns and stays, the sound stops, the microphone starts.
+    guest.do("use_scene", {"id": "call"})
+    now = state()
+    assert (now["scene"], now["active"], now["locked"], now["keep_awake"]) == ("call", None, True, True)
+    assert (now["sound"]["sound"]["on"], now["sound"]["mic"]["on"], now["sound"]["mic"]["from"]) == (False, True, mac)
+    assert guest.do("state", {})["desk"]["scene"] == "call"
+    # Straight to another: what only the first one set goes back.
+    host.do("use_scene", {"id": "movie"})
+    now = state()
+    assert (now["scene"], now["locked"], now["keep_awake"], now["stay_full_screen"], now["sound"]["mic"]["on"]) == ("movie", False, True, True, False)
+    host.do("use_scene", {"id": None})
+    now = state()
+    assert (now["scene"], now["keep_awake"], now["stay_full_screen"], now["locked"]) == (None, False, False, False)
+    assert (now["sound"]["sound"]["on"], now["sound"]["sound"]["volume"], now["sound"]["mic"]["on"]) == (True, .4, False)
+    assert now["sound"]["sound"]["from"] == pc
+
+
+def test_making_and_editing_scenes(pair):
+    host, guest = pair
+    mac = guest.config["id"]
+    wait(lambda: guest.do("state", {})["desk"])
+    scene = lambda id: next((s for s in host.do("state", {})["scenes"] if s["id"] == id), None)
+    host.do("set_setting", {"key": "lock_together", "value": True})
+    host.do("set_locked", {"locked": True})
+    guest.do("add_scene", {"id": "mine"})
+    assert scene("mine")["name"] == "New scene" and scene("mine")["look"] not in ("ember", "green", "pink")
+    assert scene("mine")["sets"] == {"sound": {"on": False}, "mic": {"on": False}, "keep_awake": False, "lock_together": True,
+                                     "stay_full_screen": False, "cursor": {"at": host.config["id"], "locked": True}}
+    host.do("set_locked", {"locked": False})
+    guest.do("change_scene", {"id": "mine", "changes": {"name": "  Music  ", "look": "teal", "cursor": None, "lock_together": None}})
+    assert (scene("mine")["name"], scene("mine")["look"]) == ("Music", "teal") and "cursor" not in scene("mine")["sets"]
+    # What is changed while it is on counts at once, and goes back with the rest.
+    host.do("use_scene", {"id": "mine"})
+    guest.do("change_scene", {"id": "mine", "changes": {"keep_awake": True, "sound": {"on": True, "from": mac, "to": host.config["id"], "volume": 7}}})
+    now = host.do("state", {})
+    assert now["keep_awake"] and now["sound"]["sound"]["from"] == mac and now["sound"]["sound"]["volume"] == 1
+    guest.do("change_scene", {"id": "mine", "changes": {"keep_awake": None}})
+    assert not host.do("state", {})["keep_awake"]
+    guest.do("remove_scene", {"id": "mine"})
+    now = host.do("state", {})
+    assert now["scene"] is None and not scene("mine") and not now["sound"]["sound"]["on"]
+    for changes in ({"cursor": {"at": "nobody"}}, {"sound": {"on": True, "from": mac, "to": mac}}, {"sound": 3}, {"look": "x"}, {"before": {}}, 5):
+        with pytest.raises(UserError):
+            guest.do("change_scene", {"id": "call", "changes": changes})
+    with pytest.raises(UserError):
+        guest.do("use_scene", {"id": "mine"})
+    # A computer that has gone is left out.
+    host.do("forget_device", {"id": mac})
+    host.do("use_scene", {"id": "call"})
+    assert host.do("state", {})["locked"] and not host.do("state", {})["sound"]["mic"]["on"]

@@ -40,6 +40,13 @@ function render() {
   }
   $("quick-none").hidden = all.length > 1;
   $("quick-none").textContent = "Open Sidestep to connect your first computer.";
+  const scenes = desk?.scenes || [];
+  $("quick-scenes").hidden = all.length < 2 || !scenes.length;
+  $("quick-scenes").replaceChildren(...scenes.map((s) => {
+    const on = s.id === desk.scene;
+    return el("button", { id: "scene-" + s.id, className: on ? "dark" : "white", disabled: !desk.online, title: on ? `Turn off ${s.name}` : `Turn on ${s.name}`,
+      ariaPressed: on, onclick: () => run("use_scene", { id: on ? null : s.id }) }, el("span", { textContent: s.name }));
+  }));
   const routes = state.sound?.computers.length > 1;
   $("quick-routes").hidden = !routes;
   if (routes) {
