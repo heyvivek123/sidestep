@@ -158,6 +158,7 @@ class Camera:
         self._encoder, self._due, self._again = None, 0.0, 0
         self._ways = [way for way in WAYS if way[0] in video and way not in _useless]
         self.key = False  # whether the next picture has to stand by itself
+        self.bits = None  # that a video may take a second, if it is to be fewer than usual
         self._last, self._fast, self._tried = None, None, 0.0
         self._slow, self._said = False, None
         self._start()
@@ -223,6 +224,8 @@ class Camera:
                 self._encoder = Encoder(self._fast.size, self.width, codec, chip, self._fast.on_chip() if all_on_chip else None)
                 print(f"Screen: video of {self._encoder.size[0]} x {self._encoder.size[1]} by {self._encoder.how}")
             key, self.key = self.key, False
+            if self.bits and self.bits != self._encoder.bits:
+                self._encoder.limit(self.bits)
             if new:
                 self._again = REPEATS
                 packets = self._encoder.add_texture(key) if self._fast.texture else self._fast.read(lambda address, pitch: self._encoder.add(address, pitch, key))

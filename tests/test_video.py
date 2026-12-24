@@ -46,6 +46,53 @@ def test_only_known_formats():
     assert video.codecs(None) == video.codecs("h264") == video.codecs([3]) == ()
 
 
+def test_a_busy_screen_fits_the_way_there():
+    """Everything changes all the time for five seconds, over ways of different speed."""
+    from sidestep.screens import AHEAD, LEAST, _Way
+    full = video.bitrate(2560, 1600)
+
+    def film(megabits):
+        now, arrives, trips, free, due, before = 0.0, [], [], 0.0, 0.0, 0.0
+        way = _Way(lambda: now)
+        while now < 12:
+            while arrives and arrives[0] <= now:
+                arrives.pop(0)
+                way.seen()
+                trips.append((now, way.trip))
+            if now >= due and way._room.is_set():
+                size = int(way.bits / 8 * 1.4 * min(.1, now - before)) if 4 < now < 9 and way.bits else 8000
+                way.add(AHEAD, size, full)
+                free = max(free, now) + size * 8 / megabits / 1e6
+                arrives.append(free + .012)
+                before, due = now, max(due + 1 / 60, now - 1 / 60)
+            now += .0005
+            assert way.bits is None or LEAST <= way.bits <= full
+        busy = sorted(trip for at, trip in trips if 4.5 < at < 9)
+        return len(busy) / 4.5, busy[len(busy) * 9 // 10], way.bits
+
+    for megabits in (15, 25, 40, 60):
+        rate, late, _ = film(megabits)
+        assert rate > 40 and late < 70, (megabits, rate, late)
+    assert film(15)[2] < 12_000_000  # what the way can take is remembered while the screen is still
+    assert film(200)[2] == full  # and one that takes everything is left alone
+
+
+def test_pictures_wait_for_the_ones_before():
+    from sidestep.screens import _Way
+    way = _Way()
+    way.add(1, 50_000)  # not video
+    assert not way._room.is_set() and way.bits is None
+    way.seen()
+    assert way._room.is_set() and way.trip is not None and way.bits is None
+    way.seen()  # one too many
+    way.add(4, 1000, 20_000_000)
+    assert way._room.is_set() and way.bits == 20_000_000
+    way.add(4, 900_000, 20_000_000)  # a large one goes, and then nothing until it is there
+    assert not way._room.is_set()
+    way.seen(), way.seen()
+    assert way._room.is_set()
+
+
 @pytest.fixture
 def moving():
     """A window in which something moves all the time."""
@@ -109,6 +156,66 @@ def test_the_screen_as_video(moving, formats, capsys):
     from PIL import ImageGrab
     pictures[-1].to_image().save("video.png")
     ImageGrab.grab().save("screen.png")
+
+
+@pytest.mark.skipif(sys.platform not in ("win32", "darwin"), reason="for Windows and macOS")
+@pytest.mark.parametrize("codec", ["h264", "hevc"])
+def test_an_encoder_makes_do_with_less(codec):
+    """A screen that is entirely new in each picture, first with the usual bits and then with a few."""
+    import random
+    from PIL import Image, ImageDraw
+    size, pictures, rnd = (1920, 1080), [], random.Random(2)
+    for n in range(12):
+        image = Image.new("RGB", size, rnd.choice(["#ECEEF0", "#15171c", "#ffffff"]))
+        draw = ImageDraw.Draw(image)
+        for y in range(0, 1080, 14):
+            draw.text((rnd.randrange(60), y), "".join(rnd.choice("abcdefghijk lmnopqrstuvwxyz ") for _ in range(300)), fill="#7a818c")
+        pictures.append(image)
+    if sys.platform == "win32":
+        from sidestep.backends.com import Failed
+        from sidestep.backends.winvideo import Encoder
+        raw = [ctypes.create_string_buffer(i.convert("RGBX").tobytes("raw", "BGRX"), 1920 * 1080 * 4) for i in pictures]
+        try:
+            encoder = Encoder(size, size[0], codec, False)
+        except Failed as e:
+            pytest.skip(str(e))
+        add = lambda n: encoder.add(ctypes.addressof(raw[n % 12]), 1920 * 4)
+    else:
+        import Quartz
+        from sidestep.backends.macvideo import Encoder
+        made = []
+        for image in pictures:
+            _, buffer = Quartz.CVPixelBufferCreate(None, *size, int.from_bytes(b"BGRA", "big"), None, None)
+            data = Quartz.CFDataCreate(None, image.convert("RGBA").tobytes(), 1920 * 1080 * 4)
+            Quartz.CIContext.context().render_toCVPixelBuffer_(Quartz.CIImage.imageWithBitmapData_bytesPerRow_size_format_colorSpace_(
+                data, 1920 * 4, Quartz.CGSizeMake(*size), Quartz.kCIFormatRGBA8, Quartz.CGColorSpaceCreateWithName(Quartz.kCGColorSpaceSRGB)), buffer)
+            made.append(buffer)
+        try:
+            encoder = Encoder(size, codec)
+        except OSError as e:
+            pytest.skip(str(e))
+        add = lambda n: encoder.add(made[n % 12])
+
+    def film(first):
+        sizes, begun = [], time.monotonic()
+        for n in range(first, first + 120):
+            sizes += [len(p.data) for p in add(n)]
+            time.sleep(max(0, begun + (n - first + 1) / 60 - time.monotonic()))
+        sizes, took = sizes[len(sizes) // 3:], time.monotonic() - begun
+        return sum(sizes) * 8 / (took * 2 / 3) / 1e6, max(sizes) / 1000, len(sizes) * 1.5 / took
+    try:
+        usual, few, back = encoder.bits, 3_000_000, None
+        before = film(0)
+        encoder.limit(few)
+        after = film(120)
+        encoder.limit(usual)
+        back = film(240)
+    finally:
+        encoder.close()
+    for name, bits, (rate, most, count) in (("usual", usual, before), ("few", few, after), ("usual again", usual, back)):
+        print(f"{codec} by {encoder.how}, {name}: {bits / 1e6:.1f} asked, {rate:.1f} Mbit/s made, {most:.0f} KB at most, {count:.0f} a second")
+    assert after[0] < before[0] * .6 and back[0] > after[0] * 1.5
+    assert after[2] > 15, "pictures were left out"
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="for Windows")

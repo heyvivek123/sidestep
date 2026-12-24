@@ -18,11 +18,14 @@ from collections import deque
 
 from . import protocol
 from .protocol import ProtocolError
-from .video import Packet, codecs
+from .video import Packet, bitrate, codecs
 
 EVERY = 1 / 20  # seconds between pictures, at least
 CURSOR_EVERY = 1 / 60
 AHEAD = 4  # pictures of a video on their way at once
+QUEUE = .08  # seconds of a video on their way at once
+LATE = .04  # seconds longer than the quickest, for a picture that had to queue
+LEAST = 2_500_000  # bits a second of a video, however slow the way
 FRESH = 15  # pictures at most since the one that stands by itself, for a window that starts in the middle
 KEPT = 60  # pictures of a film, for a window that is a little late
 LOW_EVERY = {"screen": 1 / 6, "camera": 1 / 15}  # between pictures while either computer saves energy
@@ -339,6 +342,7 @@ class Screens:
                     await asyncio.shield(asyncio.to_thread(camera.close))
                 asked = wanted
                 camera = view["camera"] = await _open(backend.camera, wanted[0], at, wanted[1])
+            camera.bits = ready.bits
             if picture := await _take(camera):
                 taken, film = time.monotonic(), isinstance(picture, list)
                 for packet in picture if film else [picture]:
@@ -390,27 +394,72 @@ async def _take(camera):
 
 
 class _Way:
-    """The pictures between here and there. The next one leaves when there is room for it."""
+    """The pictures between here and there. The next one leaves when there is room for it.
 
-    def __init__(self):
+    When everything on a screen changes at once, a video can be more than Wi-Fi carries. Its pictures
+    then queue up, and each comes late. So this measures what gets through, and says how many bits
+    a second the video may have: less as soon as pictures queue up, and more again once they do not.
+    """
+
+    def __init__(self, clock=time.monotonic):
         self.sent, self.most, self.trip = deque(), 1, None
+        self.bits = self._full = None  # a second, once it is video
+        self._clock, self._flying, self._arrived = clock, 0, 0  # bytes
+        self._quick = [None, None]  # the shortest trips of these seconds and of those before
+        self._since = self._changed = clock()
+        self._before = 0  # what had arrived when the bits last changed
         self._room = asyncio.Event()
         self._room.set()
 
     async def wait(self):
         await self._room.wait()
 
-    def add(self, most):
-        self.sent.append(time.monotonic())
+    def add(self, most, size=0, full=None):
+        """A picture of this size has left. full: the bits a second that such a video has at best."""
+        if full != self._full:
+            self.bits = self._full = full
+        self.sent.append((self._clock(), size, self._arrived))
+        self._flying += size
         self.most = most
-        if len(self.sent) >= most:
-            self._room.clear()
+        self._look()
 
     def seen(self):
         if self.sent:
-            self.trip = round((time.monotonic() - self.sent.popleft()) * 1000, 1)  # milliseconds there and back
-        if len(self.sent) < self.most:
+            at, size, arrived = self.sent.popleft()
+            trip = self._clock() - at
+            self.trip = round(trip * 1000, 1)  # milliseconds there and back
+            self._flying -= size
+            self._arrived += size
+            if self.bits:
+                self._learn(trip, self._arrived - arrived)
+        self._look()
+
+    def _look(self):
+        full = self.bits and self._flying > self.bits / 8 * QUEUE
+        if not self.sent or len(self.sent) < self.most and not full:
             self._room.set()
+        else:
+            self._room.clear()
+
+    def _learn(self, trip, size):
+        """size: the bytes that arrived during this trip."""
+        now = self._clock()
+        if now - self._since > 5:
+            self._quick, self._since = [None, self._quick[0]], now
+        self._quick[0] = min(trip, self._quick[0] or trip)
+        late, passed = trip - min(q for q in self._quick if q), now - self._changed
+        if late > LATE and size > self.bits / 8 * LATE and passed > max(.15, trip):
+            through = size * 8 / trip
+            self._change(max(LEAST, self.bits / 2, min(self.bits, through) * .8))
+        elif passed > .25:
+            # More only where this much has been of use, as a still screen proves nothing.
+            if late < LATE / 2 and self.bits < self._full and (self._arrived - self._before) * 8 / passed > self.bits / 2:
+                self._change(min(self._full, self.bits * 1.1))
+            elif passed > .5:
+                self._change(self.bits)
+
+    def _change(self, bits):
+        self.bits, self._changed, self._before = min(self._full, int(bits)), self._clock(), self._arrived
 
 
 def _send(connection, picture, ready):
@@ -418,7 +467,7 @@ def _send(connection, picture, ready):
     data = picture.data if video else picture
     connection.send("video" if video else "picture", size=len(data), trip=ready.trip, **(picture.about() if video else {}))
     connection.writer.write(data)
-    ready.add(AHEAD if video else 1)
+    ready.add(AHEAD if video else 1, len(data), bitrate(picture.width, picture.height) if video else None)
 
 
 def _about(m):

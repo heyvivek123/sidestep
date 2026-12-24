@@ -4,7 +4,7 @@ import ctypes
 import time
 from ctypes import wintypes as w
 
-from ..video import RATE, Packet, bitrate, headers, is_key, no_waiting
+from ..video import BURST, RATE, Packet, bitrate, headers, is_key, no_waiting
 from .com import check, Com, Failed, guid, library, P
 
 VIDEO = "73646976-0000-0010-8000-00aa00389b71"
@@ -31,6 +31,7 @@ LOW_LATENCY, NAME = "9c27891a-ed7a-40e1-88e8-b22727a024ee", "314ffbae-5b41-4c95-
 
 RATE_CONTROL, MEAN = "1c0608e9-370c-4710-8a58-cb6181c42423", "f7222374-2144-4815-b550-a37f8e12ee52"
 MOST, KEY_EVERY = "9651eae4-39b9-4ebf-85ef-d7f444ec7465", "95f31b26-95a4-41aa-9303-246a7fc6eef1"
+BUFFER = "0db96574-b6a4-4c8b-8106-3773de0310cd"
 KEY_NOW, BETWEEN = "398c1b98-8353-475a-9ef2-8f265d260345", "8d390aac-dc5c-4200-b57f-814d04babab2"
 
 MORE_INPUT, CHANGED, NO_EVENT = 0xC00D6D72, 0xC00D6D61, 0xC00D3E80
@@ -294,11 +295,12 @@ class Encoder:
             self.convert.begin()
             com, name = _find(codec, hardware)
             self.how = name + (", all on the chip" if on_chip else "")
-            bits = bitrate(*size)
+            bits = self.bits = bitrate(*size)
             try:
                 self._api = com.cast(CODEC_API)
                 # Free to use little while little happens. Not every encoder knows all of these.
-                for key, value in ((LOW_LATENCY, True), (RATE_CONTROL, 1), (MEAN, bits), (MOST, bits * 2), (BETWEEN, 0), (KEY_EVERY, 0xFFFFFFFF)):
+                for key, value in ((LOW_LATENCY, True), (RATE_CONTROL, 1), (MEAN, bits), (MOST, bits * 2),
+                                   (BUFFER, int(bits / 8 * BURST)), (BETWEEN, 0), (KEY_EVERY, 0xFFFFFFFF)):
                     self._set(key, value)
             except Failed:
                 pass
@@ -314,6 +316,13 @@ class Encoder:
     def _set(self, key, value):
         variant = _Variant(11, (0, 0, 0), 0xFFFF) if value is True else _Variant(19, (0, 0, 0), value)
         return self._api.call(9, ctypes.byref(guid(key)), ctypes.byref(variant))
+
+    def limit(self, bits):
+        """The bits a second from now on. An encoder that cannot change them goes on as before."""
+        self.bits = bits
+        if self._api:
+            for key, value in ((MEAN, bits), (MOST, bits * 2), (BUFFER, int(bits / 8 * BURST))):
+                self._set(key, value)
 
     def add(self, address, pitch, key=False):
         """The next picture, from memory. Gives what is ready, which is mostly this one."""

@@ -61,6 +61,7 @@ class Camera:
         self._picture = self._problem = self._stream = self._encoder = self._last = self._draw = None
         self._formats, self._again = [c for c in CODECS if c in video and c not in _useless], 0
         self.key = False  # whether the next picture has to stand by itself
+        self.bits = None  # that a video may take a second, if it is to be fewer than usual
         display = Quartz.CGMainDisplayID()
         if near:
             _, ids, count = Quartz.CGGetDisplaysWithPoint(Quartz.CGPointMake(*near), 1, None, None)
@@ -138,6 +139,8 @@ class Camera:
                     self._encoder, self.key = Encoder(self._size, self._formats[0]), True
                     print(f"Screen: video of {self._size[0]} x {self._size[1]} as {self._formats[0]}")
                 key, self.key = self.key, False
+                if self.bits and self.bits != self._encoder.bits:
+                    self._encoder.limit(self.bits)
                 packets = self._encoder.add(self._last, key)
                 break
             except (OSError, ImportError) as e:

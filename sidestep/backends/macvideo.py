@@ -8,7 +8,7 @@ import CoreMedia
 import objc
 import VideoToolbox as VT
 
-from ..video import RATE, Packet, bitrate, from_mp4, headers_of_mp4, is_key, no_waiting
+from ..video import BURST, RATE, Packet, bitrate, from_mp4, headers_of_mp4, is_key, no_waiting
 
 PROFILE = {"h264": VT.kVTProfileLevel_H264_High_AutoLevel, "hevc": VT.kVTProfileLevel_HEVC_Main_AutoLevel}
 KIND = {"h264": CoreMedia.kCMVideoCodecType_H264, "hevc": CoreMedia.kCMVideoCodecType_HEVC}
@@ -27,17 +27,29 @@ class Encoder:
             raise OSError(f"no encoder: {code}")
         # The session comes as a bare pointer, but the settings are for any kind of session and want the object.
         session = objc.objc_object(c_void_p=self._session.pointerAsInteger)
-        bits = bitrate(*size)
+        self._settings, self.bits = session, bitrate(*size)
         for key, value in ((VT.kVTCompressionPropertyKey_RealTime, True), (VT.kVTCompressionPropertyKey_AllowFrameReordering, False),
                            (VT.kVTCompressionPropertyKey_ProfileLevel, PROFILE[codec]), (VT.kVTCompressionPropertyKey_ExpectedFrameRate, RATE),
-                           (VT.kVTCompressionPropertyKey_AverageBitRate, bits), (VT.kVTCompressionPropertyKey_MaxKeyFrameInterval, 1_000_000),
+                           (VT.kVTCompressionPropertyKey_AverageBitRate, self.bits), (VT.kVTCompressionPropertyKey_MaxKeyFrameInterval, 1_000_000),
                            (VT.kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration, 0),
                            (VT.kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality, True)):
             if code := VT.VTSessionSetProperty(session, key, value):  # one that this Mac does not know makes no difference
                 print(f"Screen: {key} is not possible here ({code})")
+        self._hold()
         VT.VTCompressionSessionPrepareToEncodeFrames(self._session)
         self.how = "VideoToolbox"
         self._made, self._news, self._begun = [], threading.Condition(), time.perf_counter()
+
+    def _hold(self):
+        """No picture may take much more than its share, or those after it are late. In bytes and seconds."""
+        VT.VTSessionSetProperty(self._settings, VT.kVTCompressionPropertyKey_DataRateLimits, [int(self.bits / 8 * BURST * 2), BURST * 2])
+
+    def limit(self, bits):
+        """The bits a second from now on."""
+        self.bits = bits
+        with objc.autorelease_pool():
+            VT.VTSessionSetProperty(self._settings, VT.kVTCompressionPropertyKey_AverageBitRate, bits)
+            self._hold()
 
     def add(self, picture, key=False):
         """The next picture, or the last one once more, which makes it sharper. Gives what is ready, which is mostly this one."""
@@ -88,4 +100,4 @@ class Encoder:
         if self._session:
             VT.VTCompressionSessionInvalidate(self._session)
             _release(self._session.pointerAsInteger)  # as it came as a pointer, nobody else does this
-            self._session = None
+            self._session = self._settings = None
