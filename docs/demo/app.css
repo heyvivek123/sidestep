@@ -499,13 +499,24 @@ button.screen.lifted { z-index: 3; scale: 1.08; cursor: grabbing; transition: sc
 .tile.new .orb { display: grid; place-items: center; background: var(--ground); transition: background-color .2s; }
 .tile.new:hover:not(:disabled) .orb { background: var(--raised); }
 .tile.new svg { width: 22px; height: 22px; }
-#scene > .row { min-height: 28px; padding: 0 var(--s1); }
-#scene h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#scene .card { padding-inline: var(--s4); }
-#scene .rows label { min-height: 52px; gap: var(--s2); }
-#scene .select { flex: none; width: 194px; }
-#scene .naming { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
-#scene .naming input { width: 194px; }
+/* The panel of one scene: its name, which can be typed over, and one line for each thing it sets */
+#scene { align-self: start; padding: var(--s5) var(--s6); }
+#scene > .row { gap: var(--s3); }
+#scene-name { flex: 1; min-width: 0; height: 40px; margin-left: calc(-1 * var(--s3) - 1px); padding: 0 var(--s3); border-color: transparent; background: none; font-size: var(--text-heading); text-overflow: ellipsis; }
+#scene-name:hover:not(:disabled) { background: var(--raised); }
+#scene-name:focus { border-color: var(--ink); background: none; }
+#scene .rows { padding: 0; margin-bottom: var(--s2); }
+#scene :is(.rows label, #scene-colour) { min-height: 56px; }
+#scene .rows label { border-top: 1px solid var(--line); }
+#scene-colour { display: flex; justify-content: space-between; width: 100%; padding: 0; border-radius: var(--round-inner); color: inherit; font: inherit; }
+#scene-colour span { display: flex; align-items: center; gap: var(--s2); }
+#scene-colour svg { width: 16px; height: 16px; transition: rotate .25s; }
+#scene-colour[aria-expanded="true"] svg { rotate: 180deg; }
+#scene .looks { padding: var(--s1) 4px var(--s5); }
+#scene .select { flex: 1; width: auto; min-width: 0; }
+#scene .select select { padding: 0 24px 0 0; border-color: transparent; background: none; text-align: right; text-align-last: right; }
+#scene .select svg { right: 0; }
+#scene .danger { margin-top: 0; }
 
 /* What was copied, as a wall of cards */
 .clips { columns: 3 260px; column-gap: var(--s4); }
@@ -559,7 +570,7 @@ dialog ol { padding-left: var(--s5); display: grid; gap: var(--s1); }
 }
 @media (max-width: 1120px) {
   .page > .scenes-page { grid-template-columns: minmax(0, 1fr); align-content: start; }
-  #scene { display: flex; }
+  #scene { display: flex; align-self: stretch; align-items: stretch; }
 }
 @media (max-width: 760px) {
   .app { display: flex; flex-direction: column; height: auto; }

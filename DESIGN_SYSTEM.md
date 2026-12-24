@@ -115,7 +115,7 @@ computers. Check a new control there too.
 **Camera** shows two balls, whose camera it is and where it is used. They melt into one another like drops, and light runs
 across, only while a program uses the camera. There is no preview: the program on the other computer has its own.
 
-**Scenes** are cards with a ball each, the name and what it does. Pointing at one puts its buttons in place of the words, and nothing moves.
+**Scenes** are cards with a ball each, the name and what it does. Pointing at one puts its buttons in place of the words, and nothing moves. The panel of a scene has no boxes inside: the name is its title and can be typed over, then one line each for colour, sound and microphone. The colours only show once that line is pressed.
 
 ## Motion
 

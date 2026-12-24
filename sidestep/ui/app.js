@@ -1330,8 +1330,8 @@ function renderScene(s) {
   }
   const on = s.id === desk.scene, { sets } = s;
   if (document.activeElement !== parts.name) parts.name.value = s.name;
-  say(parts.title, s.name);
   parts.tag.hidden = !on;
+  parts.dot.className = "swatch " + s.look;
   LOOKS.forEach((look, i) => parts.looks.children[i].setAttribute("aria-pressed", look === s.look));
   for (const [part, [, choices]] of Object.entries(CHOICES)) {
     const options = [["", "Leave as it is"], ...choices().map(([value, text]) => [said(value), text])], chosen = choice(sets[part]);
@@ -1346,21 +1346,26 @@ function renderScene(s) {
 
 function buildScene({ id }) {
   const change = (changes) => run("change_scene", { id, changes }), now = () => desk.scenes.find((s) => s.id === id);
-  const looks = el("div", { className: "looks", role: "group", ariaLabel: "Gradient" });
+  const looks = el("div", { className: "looks", role: "group", ariaLabel: "Colour", hidden: true });
   looks.append(...LOOKS.map((look) => el("button", { type: "button", id: "scene-" + look, className: "swatch " + look,
     title: look[0].toUpperCase() + look.slice(1), ariaLabel: look[0].toUpperCase() + look.slice(1), onclick: () => change({ look }) })));
   const pick = (part) => el("select", { id: "scene-" + part, onchange: (e) => change({ [part]: JSON.parse(e.target.value || "null") }) });
   parts = {
-    id, looks, title: el("h2"), tag: badge("On", true), use: el("button", { id: "scene-use" }),
-    name: el("input", { id: "scene-name", maxLength: 40, onchange: (e) => change({ name: e.target.value }) }),
+    id, looks, dot: el("i"), tag: badge("On", true), use: el("button", { id: "scene-use" }),
+    name: el("input", { id: "scene-name", maxLength: 40, ariaLabel: "Name", title: "Rename", onkeydown: (e) => { if (e.key === "Enter") e.target.blur(); }, onchange: (e) => change({ name: e.target.value }) }),
     picks: Object.fromEntries(Object.keys(CHOICES).map((part) => [part, pick(part)])),
   };
   const row = (part) => el("label", {}, CHOICES[part][0], el("span", { className: "select" }, parts.picks[part], icon("down")));
   $("scene").replaceChildren(
-    el("div", { className: "row" }, parts.title, parts.tag),
+    el("div", { className: "row" }, parts.name, parts.tag),
+    el("div", { className: "rows" },
+      el("button", { type: "button", id: "scene-colour", className: "plain", ariaExpanded: "false", onclick: (e) => {
+        looks.hidden = !looks.hidden;
+        e.currentTarget.ariaExpanded = String(!looks.hidden);
+        reveal([looks], 10);
+      } }, "Colour", el("span", {}, parts.dot, icon("down"))),
+      looks, ...Object.keys(CHOICES).map(row)),
     parts.use,
-    el("div", { className: "card slider-card" }, el("label", { className: "naming" }, "Name", parts.name), looks),
-    el("div", { className: "card rows" }, ...Object.keys(CHOICES).map(row)),
     el("button", { id: "scene-remove", className: "plain danger", textContent: "Remove scene",
       onclick: () => confirmAction(`Remove ${now().name}?`, "This cannot be undone.", `Remove ${now().name}`,
         () => run("remove_scene", { id })) }));
