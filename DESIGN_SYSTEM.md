@@ -1,0 +1,113 @@
+# Design system
+
+The app and the website share one look. Both load the same file, so a change there changes both.
+
+| File | What it holds |
+| --- | --- |
+| `sidestep/ui/shared.css` | Colours, space, corners, shadows, motion, gradients, buttons, badges, keys, focus ring |
+| `sidestep/ui/app.css` | Text sizes and height of buttons in the app, and its layout |
+| `docs/site.css` | The same names with the values of the website, and its layout |
+| `docs/demo/` | Copies of the app for the website. Never edit them: run `python packaging/website.py` after a change to `sidestep/ui` |
+
+A value that is in one of the lists below is written as `var(--name)`, never as a number.
+
+## Colour
+
+| Token | Light | Dark | For |
+| --- | --- | --- | --- |
+| `--ground` | `#eceef0` | `#111215` | The page |
+| `--card` | `#f7f8f9` | `#1a1c20` | Cards |
+| `--raised` | `#fff` | `#282b31` | Boxes inside a card, fields, white buttons, what is selected |
+| `--pill` | card at 80 % | card at 80 % | Rows that can be chosen |
+| `--sunk` | `#e4e7ea` | `#34383f` | Tracks, computers that are offline |
+| `--ink` | `#1a1d21` | `#f2f4f6` | Words |
+| `--soft` | `#5f6773` | `#a3aab4` | Explanations and states, 4.5 : 1 or better on every surface |
+| `--faint` | `#7e8590` | `#6d747f` | Only tabs that are not selected, 24 px or larger |
+| `--strong`, `--on-strong` | `#16181c`, `#fff` | `#f2f4f6`, `#16181c` | The main button and messages |
+| `--danger` | `#b3263e` | `#ff8fa0` | Errors and removing |
+| `--deep` | `#0f5c5c` | `#7fd1c4` | A live number |
+| `--lime`, `--on-lime` | `#dcf72b`, `#1a1d21` | same | On, live, under way. Never for decoration, never as text |
+
+Colour is never the only sign: a badge has a word, a switch has a position, an error has a sentence.
+
+## Gradients
+
+Eight, all from the Figma file: `green ember pink amber sunset teal coral meadow`, with the class `aura`.
+
+- Each computer has its own, and it stands for that computer everywhere.
+- Nothing lies over a gradient but words, centred where its colour is strongest.
+- Words are white on `ember pink sunset teal`. A wide, soft shade in the gradient's own deep tone (`--shade`) lies behind them, so
+  that they reach 4.5 : 1. If it can be told from the gradient, it is too strong.
+- Words are dark (`--on-lime`) on `green amber coral meadow`, without a shade.
+- The colours of a gradient do not change. When words fall on a pale part, move or enlarge the gradient.
+
+## Text
+
+Urbanist, in 400 for running text, 500 for names, buttons and headings of cards in the app, and 600 for the name of the product.
+
+| Token | App | Website | For |
+| --- | --- | --- | --- |
+| `--text-small` | 12 | 15 | Explanations, states, keys |
+| `--text-button` | 13 | 17 | Buttons |
+| `--text-body` | 15 | 17 | Running text and rows |
+| `--text-lead` | 19 | 19 to 22 | Names on gradients, the first lines of a page, the name of the product |
+| `--text-heading` | 16 | 24 to 32 | A card |
+| `--text-tab` | 26 | – | The four tabs |
+| `--text-section` | – | 30 to 44 | A section beside something else |
+| `--text-title` | 29 | 32 to 54 | A page of the app, a section of the website |
+| `--text-display` | 43 | 42 to 84 | The first question of the app, the title of a page of the website |
+
+The website is larger because it is read on phones and from further away. Numbers that matter are drawn in dots with `drawDots()`.
+
+## Space, corners, shadows
+
+- **Space:** `--s1` 4, `--s2` 8, `--s3` 12, `--s4` 16, `--s5` 20, `--s6` 24, `--s8` 32, `--s12` 48, `--s16` 64, `--s24` 96. The website has
+  three more that grow with the window: `--gap`, `--space` and `--inside`.
+- **Corners:** `--round-key` 8 for keys, `--round-inner` 18 for a box inside a card, `--round-tile` 25 for gradients, `--round-card` 33 for
+  cards, `--round` for buttons, fields, rows and badges.
+- **Shadows:** `--shadow-small` for what floats, `--shadow-large` for windows. Cards have none.
+- Things drawn to scale, such as the computers, the slider and the rings, have sizes of their own.
+
+## Parts
+
+| Part | Rule |
+| --- | --- |
+| Button | `.dark` for the one main action, `.white` for the others, `.plain` for the least and for removing. 40 px high in the app, 48 on the website, 32 only in the zoom control. On the website a link that looks like one is `.button` too |
+| Icon button | As wide as it is high, with an `aria-label` and a `title` |
+| Badge | `.badge`, and `.badge.on` in lime for what is live |
+| Key | `kbd`, one for each key. In a sentence: Ctrl+Alt+Esc |
+| Card | `--card`, 33 px corners, 20 to 32 px inside. A box in it is `--raised` |
+| Empty state | `.empty`, drawn by `renderEmpty()`: one sentence that says what the page is for, and the button that gets there. A known computer that is off is named |
+| Error | One sentence that says what happened and what to do, next to its field. The field gets `aria-invalid` and the focus |
+| Sidestep has stopped | The notice at the top of the page, and everything else rests |
+| Confirmation | Only for what cannot be undone at once. The button says what happens, such as "Remove MacBook" |
+
+**States.** Hover: a light line or one step brighter. Pressed: springs to 94 %. Focus: a 2 px line in `--ink`, 2 px away. Disabled: 55 %.
+Selected: `--raised`, or a ring in `--ink`.
+
+## Motion
+
+- What is pressed or switched springs: `--spring`.
+- What appears comes in from the right, one after the other, out of a soft blur, with `reveal()`. It does not bounce.
+- What changes place glides: `--glide`.
+- Nothing moves with reduced motion, or in low power mode.
+
+## Words
+
+Sentence case, no full stop on buttons and labels. A button starts with a verb.
+
+| Say | Not |
+| --- | --- |
+| Move cursor there, Bring cursor back, Send cursor back, Lock cursor here | Switch to it, Go there, Come back, Return to |
+| Add computer, Remove computer | Pair, Forget |
+| Share the sound, Share the microphone, Share the camera | Play the sound there |
+| Connected, Offline, Here, In control | Online |
+| Main computer: the one with the mouse and keyboard | Host, server, role |
+| Desk, Files, Sound, Camera, Scenes, Copied, Settings, Low power | Any other name for these pages |
+
+Keys are named as on the main computer: Option on a Mac, Alt on Windows. Dates: 24 December 2026 in a sentence, 24 Dec in a list.
+
+## Sizes to check
+
+App at 420 × 560, 900 × 700 and 1440 × 900. Website at 375, 768 and 1440 px. Light and dark, at 200 % text, and with the keyboard alone.
+Everything that can be pressed is at least 24 px, and 44 px on the website outside of sentences.

@@ -38,7 +38,7 @@ lock the cursor and see the battery. Right-click the icon to quit. Turn on **Sta
 **Send files and folders** by dropping them on a computer in the window, or from the **Files** page.
 They arrive in Downloads. Copied text and images can be pasted on any connected computer.
 
-The clipboard button next to **Settings** lists what you **copied lately** on any of them. The list is kept in
+The clipboard button next to **Settings** opens **Copied**, the last things you copied on any of them. The list is kept in
 memory only and is empty again when Sidestep closes. It leaves out what password managers mark as private.
 
 **Scenes** set where sound and the microphone go in one press, from their own page or the quick panel. Point at one to
@@ -117,7 +117,7 @@ The camera that programs on Windows see is built from [Softcam](https://github.c
 `packaging/build_camera.py`.
 
 The front page of the website runs the real window with made-up computers (`docs/demo/demo.js`). After a change to
-`sidestep/ui/`, run `python packaging/website.py` to bring it over.
+`sidestep/ui/`, run `python packaging/website.py` to bring it over. The rules for colours, sizes and words are in [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md).
 
 Run the tests on Linux with `pip install -e .[test]` and `pytest`. They need `xvfb xdotool xclip xterm`.
 
