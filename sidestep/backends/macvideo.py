@@ -1,5 +1,6 @@
 """Makes video of a Mac's screen, with VideoToolbox. The chip of the Mac does the work."""
 
+import ctypes
 import threading
 import time
 
@@ -12,6 +13,8 @@ from ..video import RATE, Packet, bitrate, from_mp4, headers_of_mp4, is_key, no_
 PROFILE = {"h264": VT.kVTProfileLevel_H264_High_AutoLevel, "hevc": VT.kVTProfileLevel_HEVC_Main_AutoLevel}
 KIND = {"h264": CoreMedia.kCMVideoCodecType_H264, "hevc": CoreMedia.kCMVideoCodecType_HEVC}
 ATOM = {"h264": "avcC", "hevc": "hvcC"}
+_release = ctypes.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation").CFRelease
+_release.argtypes, _release.restype = [ctypes.c_void_p], None
 
 
 class Encoder:
@@ -38,6 +41,10 @@ class Encoder:
 
     def add(self, picture, key=False):
         """The next picture, or the last one once more, which makes it sharper. Gives what is ready, which is mostly this one."""
+        with objc.autorelease_pool():  # the threads that come here live as long as the app
+            return self._add(picture, key)
+
+    def _add(self, picture, key):
         def done(status, flags, sample):
             with self._news:
                 self._made.append((status, sample))
@@ -61,23 +68,24 @@ class Encoder:
         return packets
 
     def _pack(self, sample):
-        with objc.autorelease_pool():
-            block = CoreMedia.CMSampleBufferGetDataBuffer(sample)
-            size = CoreMedia.CMBlockBufferGetDataLength(block)
-            code, data = CoreMedia.CMBlockBufferCopyDataBytes(block, 0, size, None)
-            if code:
-                raise OSError(f"no video: {code}")
-            data = from_mp4(b"".join(data) if isinstance(data, tuple) else bytes(data))
-            key = is_key(data, self.codec)
-            if key:
-                kind = CoreMedia.CMSampleBufferGetFormatDescription(sample)
-                atoms = CoreMedia.CMFormatDescriptionGetExtension(
-                    kind, CoreMedia.kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms)
-                data = headers_of_mp4(bytes(atoms[ATOM[self.codec]]), self.codec) + data
-                if self.codec == "h264":
-                    data = no_waiting(data)
+        block = CoreMedia.CMSampleBufferGetDataBuffer(sample)
+        size = CoreMedia.CMBlockBufferGetDataLength(block)
+        code, data = CoreMedia.CMBlockBufferCopyDataBytes(block, 0, size, None)
+        if code:
+            raise OSError(f"no video: {code}")
+        data = from_mp4(b"".join(data) if isinstance(data, tuple) else bytes(data))
+        key = is_key(data, self.codec)
+        if key:
+            kind = CoreMedia.CMSampleBufferGetFormatDescription(sample)
+            atoms = CoreMedia.CMFormatDescriptionGetExtension(
+                kind, CoreMedia.kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms)
+            data = headers_of_mp4(bytes(atoms[ATOM[self.codec]]), self.codec) + data
+            if self.codec == "h264":
+                data = no_waiting(data)
         return Packet(data, self.codec, key, *self.size, how=self.how)
 
     def close(self):
-        VT.VTCompressionSessionInvalidate(self._session)
-        self._session = None
+        if self._session:
+            VT.VTCompressionSessionInvalidate(self._session)
+            _release(self._session.pointerAsInteger)  # as it came as a pointer, nobody else does this
+            self._session = None

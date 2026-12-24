@@ -41,6 +41,9 @@ def again(codec):
     return made
 
 
+# The Macs of GitHub play and draw no more than some 28 a second.
+packets = packets[:40]
+PACE = 1 / 12
 films, now, asked = {"h264": packets, "hevc": again("hevc")}, ["h264"], []
 
 
@@ -52,7 +55,7 @@ class Engine:
             due = time.monotonic()
             for about, data in films[now[0]]:
                 send({"status": "live", "detail": "", "cursor": [.5, .5], **about, "took": 0, "trip": 0}, data)
-                due += 1 / 60
+                due += PACE
                 time.sleep(max(0, due - time.monotonic()))
             while True:
                 send({"status": "live", "detail": "", "cursor": [.5, .5]}, b"")
@@ -95,7 +98,7 @@ for codec in films:
     now[0] = codec
     view.loadRequest_(NSURLRequest.requestWithURL_(NSURL.URLWithString_(url + "peek?id=b")))
     best = ""
-    for _ in range(9):
+    for _ in range(12):
         wait(.5)
         said = ask("""JSON.stringify([isSecureContext, typeof VideoDecoder, String(playable), document.hidden, $("speed").textContent, $("speed").title,
             $("picture").width, $("live").textContent, measured.length, measured.map((m) => Math.round(m.old)).slice(-12)])""")
@@ -114,5 +117,5 @@ for codec in films:
     print(f"off by {off:.1f} of 255")
     assert codec in found[2] and found[4], f"{codec} does not play"
     assert off < 9, "it shows something else"
-    assert sorted(found[9])[len(found[9]) // 2] < 40, "pictures are held back"
+    assert sorted(found[9])[len(found[9]) // 2] < PACE * 900, "pictures are held back"
 print("Video test passed")

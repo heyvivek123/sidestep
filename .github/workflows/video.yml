@@ -12,6 +12,7 @@ on:
       - sidestep/ui/peek.js
       - packaging/try_video.py
       - tests/test_video.py
+      - tests/test_memory.py
       - .github/workflows/video.yml
 
 permissions:
@@ -26,7 +27,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.13" }
       - run: pip install -q -e .[test] av
-      - run: pytest -q -rs -rP tests/test_video.py
+      - run: pytest -q -rs -rP tests/test_video.py tests/test_memory.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -48,5 +49,5 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: video }
       - run: python -u packaging/try_video.py video.bin
-      - run: pytest -q -rs -rP tests/test_video.py
+      - run: pytest -q -rs -rP tests/test_video.py tests/test_memory.py
         if: always()

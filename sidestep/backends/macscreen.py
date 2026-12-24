@@ -58,7 +58,7 @@ class Camera:
                 "This Mac has to allow it first. There, turn on Rybbon under System Settings, Privacy & Security, "
                 "Screen & System Audio Recording. Then quit Rybbon and open it again.")
         self._news, self._lock = threading.Event(), threading.Lock()
-        self._picture = self._problem = self._stream = self._encoder = self._last = None
+        self._picture = self._problem = self._stream = self._encoder = self._last = self._draw = None
         self._formats, self._again = [c for c in CODECS if c in video and c not in _useless], 0
         self.key = False  # whether the next picture has to stand by itself
         display = Quartz.CGMainDisplayID()
@@ -92,8 +92,6 @@ class Camera:
             if not added:
                 raise ScreenError(f"The Mac would not show its screen: {error.localizedDescription()}")
             _wait(self._stream.startCaptureWithCompletionHandler_, "start")
-            self._draw = Quartz.CIContext.context()
-            self._colours = Quartz.CGColorSpaceCreateWithName(Quartz.kCGColorSpaceSRGB)
 
     def got(self, picture, problem=None):
         with self._lock:
@@ -102,6 +100,10 @@ class Camera:
 
     def take(self, timeout):
         """The newest picture, or None when nothing changes in this time: JPEG, or packets of video if that was asked for."""
+        with objc.autorelease_pool():
+            return self._take(timeout)
+
+    def _take(self, timeout):
         restless = self._last is not None and (self._again or self.key)
         if not self._news.wait(.05 if restless else timeout):
             return self._film(None) if restless else None
@@ -117,11 +119,13 @@ class Camera:
         return self._jpeg(picture)
 
     def _jpeg(self, picture):
-        with objc.autorelease_pool():
-            data = self._draw.JPEGRepresentationOfImage_colorSpace_options_(
-                Quartz.CIImage.imageWithCVPixelBuffer_(picture), self._colours,
-                {Quartz.kCGImageDestinationLossyCompressionQuality: QUALITY / 100})
-            return bytes(data) if data else None
+        if not self._draw:  # video does without, and it takes a lot of memory
+            self._draw = Quartz.CIContext.context()
+            self._colours = Quartz.CGColorSpaceCreateWithName(Quartz.kCGColorSpaceSRGB)
+        data = self._draw.JPEGRepresentationOfImage_colorSpace_options_(
+            Quartz.CIImage.imageWithCVPixelBuffer_(picture), self._colours,
+            {Quartz.kCGImageDestinationLossyCompressionQuality: QUALITY / 100})
+        return bytes(data) if data else None
 
     def _film(self, picture):
         begun = time.perf_counter()
@@ -157,4 +161,4 @@ class Camera:
         if self._stream:
             self._output.camera = None
             self._stream.stopCaptureWithCompletionHandler_(None)
-            self._stream = self._picture = None
+            self._stream = self._picture = self._draw = None

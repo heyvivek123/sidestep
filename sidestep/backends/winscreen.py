@@ -11,7 +11,7 @@ from PIL import Image, ImageGrab
 
 from ..screens import ScreenError, shrink
 from ..video import RATE, REPEATS
-from .com import Com, Failed, P, guid
+from .com import Com, Failed, P, guid, library
 
 TIMEOUT, LOST = 0x887A0027, 0x887A0026
 FACTORY = "770aae78-f26f-4dba-a829-253c83d1b387"
@@ -56,14 +56,14 @@ class _Duplication:
 
     def _open(self, area):
         found = P()
-        code = ctypes.WinDLL("dxgi").CreateDXGIFactory1(ctypes.byref(guid(FACTORY)), ctypes.byref(found))
+        code = library("dxgi").CreateDXGIFactory1(ctypes.byref(guid(FACTORY)), ctypes.byref(found))
         if code < 0:
             raise Failed("factory", code)
         factory = self._hold(Com(found))
         adapter, output = self._find(factory, area)
         device, context = P(), P()
         for flags in (0x820, 0x20):  # for video, where it can do that
-            code = ctypes.WinDLL("d3d11").D3D11CreateDevice(
+            code = library("d3d11").D3D11CreateDevice(
                 adapter.pointer, 0, None, flags, None, 0, 7, ctypes.byref(device), None, ctypes.byref(context))
             if code >= 0:
                 break
@@ -258,7 +258,7 @@ def _monitor(point):
     class Info(ctypes.Structure):
         _fields_ = [("size", w.DWORD), ("all", w.RECT), ("work", w.RECT), ("flags", w.DWORD)]
 
-    user = ctypes.WinDLL("user32")
+    user = library("user32")
     user.MonitorFromPoint.restype, user.MonitorFromPoint.argtypes = P, [w.POINT, w.DWORD]
     user.GetMonitorInfoW.argtypes = [P, P]
     info = Info(size=ctypes.sizeof(Info))

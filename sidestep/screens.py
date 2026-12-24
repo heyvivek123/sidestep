@@ -23,7 +23,8 @@ from .video import Packet, codecs
 EVERY = 1 / 20  # seconds between pictures, at least
 CURSOR_EVERY = 1 / 60
 AHEAD = 4  # pictures of a video on their way at once
-KEPT = 60  # of them, for a window that is a little late
+FRESH = 15  # pictures at most since the one that stands by itself, for a window that starts in the middle
+KEPT = 60  # pictures of a film, for a window that is a little late
 LOW_EVERY = {"screen": 1 / 6, "camera": 1 / 15}  # between pictures while either computer saves energy
 GONE_AFTER = 4  # seconds without a window that asks before we stop looking
 RETRY = 3
@@ -113,7 +114,7 @@ class Screens:
                 last = new[-1][0]
             if lost and new:
                 alone = [i for i, (_, _, about) in enumerate(new) if about.get("key", True)]
-                if alone:
+                if alone and len(new) - alone[-1] <= FRESH:
                     new, lost, asked = new[alone[-1]:], False, False
                 else:
                     new = []
@@ -211,7 +212,10 @@ class Screens:
     def _got(self, watch, picture, about={}):
         self._next += 1
         watch.count += 1
-        watch.packets.append((watch.count, picture, {"codec": "jpeg", **about}))
+        about = {"codec": "jpeg", **about}
+        if about["codec"] == "jpeg":
+            watch.packets.clear()  # each stands by itself, so nobody needs the ones before
+        watch.packets.append((watch.count, picture, about))
         watch.tell(number=self._next, picture=picture, status="live", detail="")
 
     def in_use(self):

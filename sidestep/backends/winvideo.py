@@ -5,7 +5,7 @@ import time
 from ctypes import wintypes as w
 
 from ..video import RATE, Packet, bitrate, headers, is_key, no_waiting
-from .com import Com, Failed, P, check, guid
+from .com import check, Com, Failed, guid, library, P
 
 VIDEO = "73646976-0000-0010-8000-00aa00389b71"
 FORMAT = "{:08x}-0000-0010-8000-00aa00389b71"
@@ -16,6 +16,7 @@ ENCODERS = "f79eac7d-e545-4387-bdee-d647d7bde42a"
 CONVERTER = "88753b26-5b24-49bd-b2e7-0c445c78c982"
 TRANSFORM = "bf94c121-5b05-4e6f-8000-ba598961414d"
 EVENTS = "2cd0bd52-bcd5-4b89-b62c-eadc0c031e7d"
+SHUTDOWN = "97ec2ea4-0e42-4937-97ac-9d6d328824e1"
 CODEC_API = "901db4c7-31ce-41a2-85dc-8fa0bf41b8da"
 
 MAJOR, SUBTYPE = "48eba18e-f8c9-4687-bf11-0a74c9f96a8f", "f7e34c9a-42e8-4714-b74b-cb29d72c35e5"
@@ -60,15 +61,15 @@ def _start():
     global _started
     if not _started:
         cookie = P()
-        ctypes.WinDLL("ole32").CoIncrementMTAUsage(ctypes.byref(cookie))  # threads that come and go may all use it
-        check("start", ctypes.WinDLL("mfplat").MFStartup(0x20070, 1))
+        library("ole32").CoIncrementMTAUsage(ctypes.byref(cookie))  # threads that come and go may all use it
+        check("start", library("mfplat").MFStartup(0x20070, 1))
         _started = True
 
 
 def _new(what, *args):
     """An object from one of the MFCreate functions."""
     found = P()
-    check(what, getattr(ctypes.WinDLL("mfplat"), "MFCreate" + what)(*args, ctypes.byref(found)))
+    check(what, getattr(library("mfplat"), "MFCreate" + what)(*args, ctypes.byref(found)))
     return Com(found)
 
 
@@ -115,19 +116,28 @@ class _Transform:
     def __init__(self, com, takes, gives, manager=None):
         self.com = com
         self.events, self._wanted, self._waiting = None, 0, 0
-        attributes = None
+        try:
+            self._agree(takes, gives, manager)
+        except BaseException:
+            self.close()
+            raise
+
+    def _agree(self, takes, gives, manager):
+        com, attributes = self.com, None
         try:
             attributes = com.get(8)
         except Failed:
             pass  # it has none
         if attributes:
-            if _number(attributes, IS_ASYNC):
-                _put(attributes, UNLOCK, 1)
-                self.events = com.cast(EVENTS)
-            attributes.call(21, ctypes.byref(guid(LOW_LATENCY)), w.UINT(1))
-            if manager and _number(attributes, ON_CHIP):
-                check("graphics chip", com.call(23, ctypes.c_int(2), manager.pointer))
-            attributes.free()
+            try:
+                if _number(attributes, IS_ASYNC):
+                    _put(attributes, UNLOCK, 1)
+                    self.events = com.cast(EVENTS)
+                attributes.call(21, ctypes.byref(guid(LOW_LATENCY)), w.UINT(1))
+                if manager and _number(attributes, ON_CHIP):
+                    check("graphics chip", com.call(23, ctypes.c_int(2), manager.pointer))
+            finally:
+                attributes.free()
         # An encoder wants to know first what it is to make, the converter what it gets.
         for number, kind in ((16, gives), (15, takes)) if takes.is_nv12 else ((15, takes), (16, gives)):
             check("format", com.call(number, w.DWORD(0), kind.pointer, w.DWORD(0)))
@@ -206,6 +216,12 @@ class _Transform:
         self.com.call(23, ctypes.c_int(0), P(0))  # let go of everything
         if self.events:
             self.events.free()
+            try:  # one that works by itself holds on to the graphics chip until it is told to stop
+                shutdown = self.com.cast(SHUTDOWN)
+                shutdown.call(3)
+                shutdown.free()
+            except Failed:
+                pass
         self.com.free()
 
 
@@ -226,12 +242,12 @@ def _find(codec, hardware):
     """The first encoder for this, and its name."""
     kinds = _Kind(guid(VIDEO), guid(NV12)), _Kind(guid(VIDEO), guid(KINDS[codec]))
     list_, count = ctypes.POINTER(P)(), w.UINT()
-    enum = ctypes.WinDLL("mfplat").MFTEnumEx
+    enum = library("mfplat").MFTEnumEx
     enum.argtypes = [ctypes.c_byte * 16, w.UINT, P, P, P, P]
     check("encoders", enum(guid(ENCODERS), 0x44 if hardware else 0x41, ctypes.byref(kinds[0]), ctypes.byref(kinds[1]),
                            ctypes.byref(list_), ctypes.byref(count)))
     found = [Com(P(list_[i])) for i in range(count.value)]
-    ctypes.WinDLL("ole32").CoTaskMemFree(list_)
+    library("ole32").CoTaskMemFree(list_)
     try:
         for one in found:
             text = ctypes.create_unicode_buffer(128)
@@ -272,7 +288,7 @@ class Encoder:
                 self._manager = _new("DXGIDeviceManager", ctypes.byref(token))
                 check("graphics chip", self._manager.call(7, on_chip[0].pointer, token))
             found = P()
-            check("converter", ctypes.WinDLL("ole32").CoCreateInstance(
+            check("converter", library("ole32").CoCreateInstance(
                 ctypes.byref(guid(CONVERTER)), None, 1, ctypes.byref(guid(TRANSFORM)), ctypes.byref(found)))
             self.convert = _Transform(Com(found), kind(RGB, source, STRIDE=source[0] * 4), kind(NV12, size), self._manager)
             self.convert.begin()
@@ -376,7 +392,7 @@ class Encoder:
         kind, data, size = self.encode.com.get(18, w.DWORD(0)), P(), w.UINT()
         code = kind.call(16, ctypes.byref(guid(SEQUENCE)), ctypes.byref(data), ctypes.byref(size))
         found = ctypes.string_at(data, size.value) if code >= 0 else b""
-        ctypes.WinDLL("ole32").CoTaskMemFree(data)
+        library("ole32").CoTaskMemFree(data)
         kind.free()
         return found
 

@@ -114,9 +114,11 @@ function count() {
 }
 setInterval(count, 1000);
 
+const BEHIND = 30; // pictures that may wait to be played, half a second
+
 /** Plays packets of video on the canvas. */
 class Player {
-  constructor(fail) { this.fail = fail; this.waiting = new Map(); this.time = 0; }
+  constructor(fail, late) { this.fail = fail; this.late = late; this.waiting = new Map(); this.time = 0; }
 
   play(about, data) {
     const kind = `${about.codec} ${about.width} ${about.height}`;
@@ -126,7 +128,7 @@ class Player {
       this.decoder = new VideoDecoder({
         output: (frame) => {
           const { about, begun } = this.waiting.get(frame.timestamp) ?? { about: {}, begun: performance.now() };
-          this.waiting.delete(frame.timestamp);
+          for (const at of this.waiting.keys()) if (at <= frame.timestamp) this.waiting.delete(at); // and any it left out
           show(frame, about.width ?? frame.displayWidth, about.height ?? frame.displayHeight, about, begun);
           draw();
         },
@@ -138,6 +140,7 @@ class Player {
     const timestamp = this.time += 16667;
     this.waiting.set(timestamp, { about, begun: performance.now() });
     this.decoder.decode(new EncodedVideoChunk({ type: about.key ? "key" : "delta", timestamp, data }));
+    if (this.waiting.size > BEHIND) this.late(); // more would only add to the delay and fill the memory
   }
 
   stop() {
@@ -191,7 +194,8 @@ async function follow() {
   while (true) {
     if (document.hidden) { await new Promise((done) => setTimeout(done, 200)); continue; }
     const stop = new AbortController(), width = wanted();
-    const player = new Player((codec) => { playable = playable.filter((c) => c !== codec); stop.abort(); });
+    const player = new Player((codec) => { playable = playable.filter((c) => c !== codec); stop.abort(); },
+      () => stop.abort()); // and start over with the newest picture
     let settle;
     const changed = () => {
       clearTimeout(settle);
