@@ -87,7 +87,7 @@ root.mkdir()
 host = engine(root / "host", role="host", port=25950, name="host")
 guest = engine(root / "guest", role="guest", port=25950, name="guest")
 guest.backend.os_name, guest.backend.webcams, guest.backend.webcam = "macos", lambda: ["Orange"], Orange
-guest.backend.forget_camera = lambda folder: None  # both are the same person on this computer
+guest.backend.forget_camera = lambda: None  # both are the same person on this computer
 wait(lambda: host.do("state", {})["role"])
 host.do("start_pairing", {})
 guest.do("pair", {"address": "127.0.0.1", "code": host.do("state", {})["code"]})

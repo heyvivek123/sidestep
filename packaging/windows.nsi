@@ -77,5 +77,5 @@ Section Uninstall
   ; The camera that other programs see.
   DeleteRegKey HKCU "Software\Classes\CLSID\{5B1D2C7E-93A4-4E0B-8C56-2F7A61D0E9B3}"
   DeleteRegKey HKCU "Software\Classes\CLSID\{860BB310-5D01-11D0-BD3B-00A0C911CE86}\Instance\Sidestep Camera"
-  RMDir /r "$APPDATA\Sidestep\camera"
+  RMDir /r "$LOCALAPPDATA\Sidestep Camera"
 SectionEnd

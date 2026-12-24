@@ -99,11 +99,11 @@ class X11Backend:
     def webcam(self, name):
         return _Webcam(name)
 
-    def virtual_camera(self, folder):
+    def virtual_camera(self):
         self.shown = _Shown()
         return self.shown
 
-    def forget_camera(self, folder):
+    def forget_camera(self):
         self.shown = None
 
     def full_screen(self):

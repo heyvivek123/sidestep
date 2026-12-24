@@ -212,7 +212,7 @@ class MacBackend:
         from .macwebcam import Webcam
         return Webcam(name)
 
-    def forget_camera(self, folder):
+    def forget_camera(self):
         pass  # there is none for other programs on a Mac
 
     def full_screen(self):
