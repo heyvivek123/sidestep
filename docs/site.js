@@ -17,9 +17,10 @@ const isDark = () => document.documentElement.dataset.theme === "dark";
 function dress() {
   $("theme").setAttribute("aria-pressed", isDark());
   document.querySelector("meta[name=theme-color]").content = isDark() ? "#111215" : "#eceef0";
-  for (const img of document.querySelectorAll("img[data-dark]")) {
-    img.dataset.light ||= img.getAttribute("src");
-    img.src = isDark() ? img.dataset.dark : img.dataset.light;
+  for (const picture of document.querySelectorAll("[data-dark]")) {
+    const from = picture.localName === "source" ? "srcset" : "src";
+    picture.dataset.light ||= picture.getAttribute(from);
+    picture.setAttribute(from, isDark() ? picture.dataset.dark : picture.dataset.light);
   }
   dispatchEvent(new Event("look"));
 }
@@ -44,6 +45,21 @@ if (system) {
   for (const link of document.querySelectorAll("[data-download]")) link.textContent = `Download for ${system}`;
   const first = document.querySelector(`.system[data-system="${system}"]`);
   if (first) first.parentNode.prepend(first);
+} else if ($("elsewhere") && navigator.maxTouchPoints > 1) {
+  // On a phone or tablet the files are of no use, but a link to this page is.
+  const url = location.href.split("#")[0];
+  $("elsewhere").hidden = false;
+  if (!navigator.share) $("share").textContent = "Copy the link";
+  $("share").onclick = async () => {
+    try {
+      if (navigator.share) return await navigator.share({ title: document.title, url });
+      await navigator.clipboard.writeText(url);
+      $("share").textContent = "Copied";
+      setTimeout(() => ($("share").textContent = "Copy the link"), 2500);
+    } catch (e) {
+      if (e.name !== "AbortError") $("share").textContent = "Copy it from the address bar";
+    }
+  };
 }
 
 /* Which version the download is */

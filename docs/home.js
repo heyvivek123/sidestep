@@ -294,9 +294,9 @@ frame(document.querySelector(".quick"));
 
 /* Scrolling goes through the pages of the app */
 
-const tour = document.querySelector(".tour"), chapters = [...document.querySelectorAll("#chapters li")];
+const tour = document.querySelector(".tour"), chapters = [...document.querySelectorAll("#chapters li")], tabs = [...document.querySelectorAll("#chapters button")];
 let chapter = 0;
-const app = frame($("app"), 1280, () => inFrame(app).go(chapters[chapter].querySelector("button").dataset.page));
+const app = frame($("app"), 1280, () => inFrame(app).go(tabs[chapter].dataset.page));
 const pinned = () => getComputedStyle(document.querySelector(".tour-pin")).position === "sticky";
 const step = () => (tour.offsetHeight - innerHeight) / chapters.length;
 
@@ -307,15 +307,20 @@ function follow() {
   chapter = now;
   chapters.forEach((li, i) => {
     li.classList.toggle("now", i === now);
-    li.firstElementChild.setAttribute("aria-expanded", i === now);
+    tabs[i].setAttribute("aria-expanded", i === now);
   });
   reveal([chapters[now].querySelector("p")], 24, 120);
-  inFrame(app)?.go(chapters[now].querySelector("button").dataset.page);
+  inFrame(app)?.go(tabs[now].dataset.page);
 }
 addEventListener("scroll", follow, { passive: true });
 follow();
-chapters.forEach((li, i) => {
-  li.firstElementChild.onclick = () => pinned() && scrollTo({ top: tour.offsetTop + step() * (i + .3), behavior: still.matches ? "auto" : "smooth" });
+/** Where all the pages are shown below each other, their names are headings and there is nothing to press. */
+const wide = matchMedia("(min-width: 1021px)");
+const head = () => tabs.forEach((tab, i) => chapters[i].firstElementChild.replaceChildren(wide.matches ? tab : tab.textContent));
+wide.addEventListener("change", head);
+head();
+tabs.forEach((tab, i) => {
+  tab.onclick = () => scrollTo({ top: tour.offsetTop + step() * (i + .3), behavior: still.matches ? "auto" : "smooth" });
 });
 
 /* The cards that show what they are about, once when they come into view and again under the mouse */
@@ -337,8 +342,8 @@ function drawGauge(canvas, value) {
   const s = sheet(canvas);
   if (!s) return;
   const { g, width, height } = s, at = (v) => height - 40 - ((v - 10) / 40) * (height - 80);
-  g.fillStyle = g.strokeStyle = "#fff";
-  g.font = "500 13px Urbanist, sans-serif";
+  g.fillStyle = g.strokeStyle = getComputedStyle(canvas).color;
+  g.font = "500 15px Urbanist, sans-serif";
   g.textBaseline = "middle";
   for (let v = 10; v <= 50; v += 2) {
     const long = v % 10 === 0;
@@ -361,9 +366,9 @@ const shows = {
     const left = 41 - 21 * (1 - (1 - t) ** 2), low = Math.round(left) <= 20;
     drawDots($("charge"), Math.round(left) + "%");
     drawGauge(card.querySelector(".gauge canvas"), left);
-    const state = card.querySelector(".state"), text = low ? "Low power is on" : "Low power is off";
+    const state = card.querySelector(".badge"), text = low ? "Low power is on" : "Low power is off";
     if (state.textContent !== text) { state.textContent = text; reveal([state], 10); }
-    state.classList.toggle("lit", low);
+    state.classList.toggle("on", low);
   }),
   "update-card": (card) => play(2600, (t) => {
     drawDots($("minutes"), String(Math.min(5, Math.floor(t * 5.02))));
