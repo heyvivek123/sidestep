@@ -1,5 +1,7 @@
 "use strict";
 
+/** The keys of the shortcuts, on the keyboard that they are pressed on. */
+const KEYS = () => (desk?.os === "macos" ? ["Ctrl", "Option"] : ["Ctrl", "Alt"]);
 const OS = { windows: "Windows", macos: "macOS", linux: "Linux" };
 let shown = "";
 let page = "desk";
@@ -43,9 +45,10 @@ async function refresh() {
   try {
     await fetchState();
   } catch (e) {
-    $("summary").textContent = e.message;
+    stopped(e.message);
     return;
   }
+  if (gone) { gone = false; shown = ""; rest(false); }
   // Response times change every second. They have a graph of their own, so the rest can stay.
   const next = JSON.stringify(state, (key, value) => (key === "delays" ? value.length > 0 : value));
   if (dragging) return;
@@ -55,6 +58,26 @@ async function refresh() {
   }
   shown = next;
   render();
+}
+
+let gone = false;
+
+const rest = (on) => { for (const part of document.querySelectorAll("#choose, .side, .app > .pills, .app > .dock, .page > section")) part.inert = on; };
+
+/** Sidestep itself has stopped: say so where it cannot be missed. Nothing in the window works until it is back. */
+function stopped(why) {
+  if (gone) return;
+  gone = true;
+  rest(true);
+  if (!state?.role) return toast(why);
+  $("fix-problem").hidden = true;
+  $("problem-text").textContent = why;
+  if ($("problem").hidden) { $("problem").hidden = false; reveal([$("problem")]); }
+  document.querySelector(".page").scrollTop = 0;
+  say($("live"), "Stopped");
+  $("live").classList.remove("on");
+  say($("summary"), "Not running");
+  say($("summary-more"), "Open Sidestep again to go on.");
 }
 
 /* Drawing */
@@ -147,7 +170,7 @@ function row({ id, name, os, lit, here }) {
   pill.querySelector(".name").textContent = pill.title = name;
   const tag = pill.querySelector(".badge");
   const active = !here && desk?.active === id;
-  say(tag, here ? "Here" : active ? "In control" : lit ? "Online" : "Offline");
+  say(tag, here ? "Here" : active ? "In control" : lit ? "Connected" : "Offline");
   tag.classList.toggle("on", active);
   const picked = page === "desk" && id === selected && !adding;
   node.classList.toggle("picked", picked);
@@ -181,7 +204,7 @@ function renderSide() {
     const { active, locked } = desk, at = all.find(hasCursor);
     say(live, active ? "Live" : locked ? "Locked" : lowPower() ? "Low power" : online ? "Ready" : "Waiting");
     say($("summary"), `The cursor ${locked ? "stays" : "is"} ${at.here ? "here" : "on " + at.name}`);
-    say($("summary-more"), watchers || (active ? "Press Ctrl+Alt+Esc to bring it back."
+    say($("summary-more"), watchers || (active ? `Press ${[...KEYS(), "Esc"].join("+")} to bring it back.`
       : online ? `${online} ${online === 1 ? "computer" : "computers"} connected` : "No other computers connected"));
     say(action, active ? (at.here ? "Send cursor back" : "Bring cursor back") : locked ? "Unlock cursor" : at.here ? "Lock cursor here" : "Lock cursor there");
     action.onclick = () => (active ? run("switch", { id: null }) : run("set_locked", { locked: !locked }));
@@ -532,8 +555,7 @@ function renderPanel(d) {
     : d.online ? (OS[d.os] ? OS[d.os] + ", connected" : "Connected") : "Offline. Open Sidestep there to reconnect.");
   // The cursor can go to a computer that is connected, or back to the main one.
   panel.jump.hidden = !desk.online || (d.main ? !desk.active : !d.online);
-  const main = desk.id === state.id ? "this computer" : desk.name;
-  say(panel.jumpText, active ? `Return to ${main}` : d.here ? "Bring the cursor here" : "Switch to it now");
+  say(panel.jumpText, active ? (d.here ? "Send cursor back" : "Bring cursor back") : d.here ? "Bring cursor here" : "Move cursor there");
   panel.jump.onclick = () => run("switch", { id: active || d.main ? null : d.id });
   panel.send.hidden = !reaches(d.id);
   panel.see.hidden = d.here || !d.online || !desk.online;
@@ -612,17 +634,19 @@ function buildMainPanel(d) {
   panel = panelTop(d);
   $("panel").replaceChildren(panel.hero, panel.jump, panel.actions,
     el("div", { className: "card slider-card" }, el("span", { textContent: "Gradient" }), panel.looks),
-    d.here ? "" : el("button", { id: "forget", className: "plain danger", textContent: "Forget computer", onclick: () => forgetHost(d) }));
+    d.here ? "" : el("button", { id: "forget", className: "plain danger", textContent: "Remove computer", onclick: () => forgetHost(d) }));
 }
 
 function forgetHost(h) {
-  confirmAction(`Forget ${h.name}?`, "It will no longer be able to control this computer.",
-    `Forget ${h.name}`, () => run("forget_host", { id: h.id }));
+  confirmAction(`Remove ${h.name}?`, "It can no longer control this computer. To use it again, you will need a new code.",
+    `Remove ${h.name}`, () => run("forget_host", { id: h.id }));
 }
 
 /* Guest: connecting to a main computer */
 
 let adding = false; // whether the page is for connecting to another one
+
+let filled = ""; // the address that was put in the form without being asked
 
 const RINGS = () => el("div", { className: "rings", ariaHidden: "true" }, el("i"), el("i"), el("i"), el("b"));
 const SEARCHING = "Looking for this computer on the network.";
@@ -644,7 +668,7 @@ function renderGuest() {
         el("div", { className: "actions" },
           h.online ? el("button", { id: "send-" + h.id, className: "solid", textContent: "Send files", onclick: () => chooseFiles(h.id) }) : null,
           el("button", {
-            id: "forget-" + h.id, className: "plain", textContent: "Forget computer",
+            id: "forget-" + h.id, className: "plain", textContent: "Remove computer",
             onclick: () => forgetHost(h),
           })));
     tile.dataset.id = h.id;
@@ -655,6 +679,9 @@ function renderGuest() {
   $("stop-adding").hidden = !paired;
   $("pair-title").textContent = paired ? "Connect to another computer" : "Connect to your main computer";
   $("found").hidden = !state.found.length;
+  // With one computer nearby, only the code is left to enter.
+  const only = state.found.length === 1 ? state.found[0].address : "";
+  if (only && only !== filled && !$("address").value && document.activeElement !== $("address")) $("address").value = filled = only;
   say($("searching-text"), state.found.length ? `Found ${state.found[0].name}` : "Looking for a computer to connect to");
   keep($("found-list"), state.found, () => state.found.map((f) => {
     const found = el("button", {
@@ -678,12 +705,28 @@ $("pair").onsubmit = async (e) => {
     adding = false;
   } catch (error) {
     $("pair-error").textContent = error.message;
+    const field = $("address").value.trim() ? $("code") : $("address");
+    field.setAttribute("aria-invalid", "true");
+    setTimeout(() => { field.focus(); field.select(); }); // once refresh() has drawn
   }
   button.disabled = false;
   button.textContent = "Connect";
   refresh();
 };
-$("pair").oninput = () => ($("pair-error").textContent = "");
+$("pair").oninput = () => {
+  $("pair-error").textContent = "";
+  for (const field of [$("address"), $("code")]) field.removeAttribute("aria-invalid");
+};
+
+/* What a page shows while there is no computer to use it with */
+
+function renderEmpty(node, use) {
+  const away = peers(), names = away.map((p) => p.name).join(" or ");
+  const text = away.length ? `${names} ${away.length === 1 ? "is" : "are"} not connected. Open Sidestep there, and the two connect by themselves.` : use;
+  keep(node, [text, away.length], () => [el("p", { textContent: text }),
+    away.length ? null : el("button", { id: node.id + "-add", className: "dark", onclick: () => { show("desk"); if (desk) run("start_pairing"); } },
+      desk ? "Add computer" : "Connect to your main computer")].filter(Boolean));
+}
 
 /* Files */
 
@@ -833,12 +876,14 @@ function renderFiles() {
       el("div", { className: "label" }, el("b", { textContent: p.name })),
       el("div", { className: "more" }, el("div", {},
         el("button", { id: "choose-" + p.id, className: "solid", textContent: "Choose files", ariaLabel: `Choose files for ${p.name}` }),
-        el("button", { id: "folder-" + p.id, className: "solid", textContent: "Choose a folder", ariaLabel: `Choose a folder for ${p.name}`,
+        el("button", { id: "folder-" + p.id, className: "solid", textContent: "Choose folder", ariaLabel: `Choose folder for ${p.name}`,
           onclick: (e) => { e.stopPropagation(); chooseFolder(p.id); } }))));
     tile.dataset.id = p.id;
     acceptFiles(tile, p.id);
     return tile;
-  }) : [el("p", { className: "soft", textContent: "Connect a computer first. It will show up here." })]);
+  }) : []);
+  $("files-none").hidden = Boolean(online.length);
+  renderEmpty($("files-none"), "Connect a computer to send files and folders to it.");
 
   renderFlow();
   const list = state.transfers;
@@ -944,7 +989,7 @@ function routeCard(name) {
     el("div", { className: "graph" }, card.graph),
     card.trouble,
     el("div", { className: "rows" },
-      el("label", {}, name === "mic" ? "Share the microphone" : "Play the sound there", card.on),
+      el("label", {}, name === "mic" ? "Share the microphone" : "Share the sound", card.on),
       name === "mic"
         ? el("label", {}, "Device", el("span", { className: "select" }, card.device, icon("down")))
         : card.keepRow),
@@ -956,6 +1001,7 @@ function routeCard(name) {
 function renderSound() {
   const view = state.sound, ready = Boolean(view && view.computers.length > 1);
   $("sound-none").hidden = ready;
+  renderEmpty($("sound-none"), "Connect a computer to hear its sound here, or to use its microphone.");
   $("routes").hidden = !ready;
   if (!ready) return;
   for (const name of Object.keys(ROUTES)) {
@@ -1026,8 +1072,9 @@ function renderCamera() {
   const view = desk?.online ? desk.camera : null;
   $("camera").hidden = !view;
   $("camera-none").hidden = Boolean(view);
-  say($("camera-none"), desk?.online && desk.devices.length ? "This works from a Mac to a Windows PC. Connect one of each, with the newest Sidestep on both."
-    : "Connect a computer first. Its camera will show up here.");
+  if (desk?.online && desk.devices.length && peers().some((p) => p.online)) {
+    keep($("camera-none"), "kinds", () => [el("p", { textContent: "This works from a Mac to a Windows PC. Connect one of each, with the newest Sidestep on both." })]);
+  } else renderEmpty($("camera-none"), "Connect a computer to use the camera of a Mac on a Windows PC.");
   if (!view) return;
   if (!cam) cameraCard();
   const [from, to] = [find(view.from), find(view.to)];
@@ -1136,6 +1183,7 @@ function describe({ sets }) {
 function renderScenes() {
   const list = desk?.scenes || [], ready = Boolean(desk?.devices.length);
   $("scenes-none").hidden = ready;
+  renderEmpty($("scenes-none"), "Connect a computer to set where sound and the microphone go in one press.");
   $("scenes").hidden = !ready;
   if (!list.some((s) => s.id === editing)) editing = (list.find((s) => s.id === desk?.scene) || list[0])?.id;
   if (ready) {
@@ -1275,7 +1323,7 @@ const OWN = ["clipboard", "share_screen", "auto_update"]; // up to each computer
 const SWITCHES = [...OWN, "keep_awake", "lock_together", "stay_full_screen", "ignore_corners", "edge_light"];
 
 function renderShortcuts() {
-  const keys = desk.os === "macos" ? ["Ctrl", "Option"] : ["Ctrl", "Alt"];
+  const keys = KEYS();
   const lines = [[desk.name, "1"], ...desk.devices.slice(0, 8).map((d, i) => [d.name, String(i + 2)]),
     ["Bring the cursor back", "Esc"], ["Lock the cursor where it is", "0"]];
   keep($("shortcuts"), [keys, lines], () => lines.map(([name, key]) => el("div", { className: "line-row" },
@@ -1348,6 +1396,7 @@ function renderSettings() {
   const guest = state.role === "guest", main = guest ? desk?.name : "this one";
   for (const node of document.querySelectorAll(".for-desk")) node.hidden = !desk;
   $("main-row").hidden = !guest || !state.hosts.length;
+  say($("role-now"), guest ? "Controlled from another computer" : "Plugged into this computer");
   say($("main-name"), state.hosts?.map((h) => h.name).join(", ") || "");
   $("look-row").hidden = !desk;
   say($("lock-label"), `Lock them all when I lock ${main}`);
@@ -1412,8 +1461,8 @@ $("delay").onchange = (e) => setting("edge_delay_ms", Number(e.target.value));
 $("change-role").onclick = () => {
   const role = state.role === "host" ? "guest" : "host";
   const title = role === "host" ? "Use this computer's mouse and keyboard?" : "Control this computer from another one?";
-  confirmAction(title, "Connections in the current role will stop. Paired computers are remembered.",
-    "Change role", () => { page = "desk"; run("set_role", { role }); });
+  confirmAction(title, "The computers connected now will disconnect. They are remembered for when you change back.",
+    role === "host" ? "Use this one" : "Control this one", () => { page = "desk"; run("set_role", { role }); });
 };
 $("quit").onclick = async () => {
   await fetch("quit", { method: "POST" }).catch(() => {});

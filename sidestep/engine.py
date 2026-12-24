@@ -1414,7 +1414,7 @@ class Guest:
                     await self._session(id_, host, place)
                 except ProtocolError as e:
                     self.status[id_] = (
-                        "This computer was removed there. Forget it here and pair again."
+                        "This computer was removed there. Remove it here too, then connect again with a new code."
                         if str(e) == "not paired" else str(e))
                 except NETWORK_ERRORS:
                     self.status.setdefault(id_, "Looking for this computer on the network.")

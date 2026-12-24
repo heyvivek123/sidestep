@@ -3,7 +3,7 @@
 /* The moving graphics, drawn on canvases. Each draws real data; see app.js for where it comes from.
    Sizes are the design's, times .68 like everything else. */
 
-const GREEN = "#66b95f";
+const GREEN = "#35a53a"; // 3 : 1 on white
 
 /** Clear a canvas and return what is needed to draw on it, or null while it is not on screen. */
 function sheet(canvas) {
@@ -212,16 +212,16 @@ function drawPulse(canvas, sound, time, every) {
 
 /** The glowing dot at the newest value. */
 function glow(g, x, y) {
-  g.fillStyle = "rgba(220, 247, 43, .45)";
+  g.fillStyle = "rgb(220 247 43 / .45)";
   dot(g, x, y, 8);
   dot(g, x, y, 4.6, "#fff");
-  dot(g, x, y, 3.4, "#35a53a");
+  dot(g, x, y, 3.4, GREEN);
 }
 
 function shade(g, points, height) {
   const fade = g.createLinearGradient(0, Math.min(...points.map((p) => p[1])), 0, height);
-  fade.addColorStop(0, "rgba(102, 185, 95, .28)");
-  fade.addColorStop(1, "rgba(102, 185, 95, 0)");
+  fade.addColorStop(0, "rgb(53 165 58 / .24)");
+  fade.addColorStop(1, "rgb(53 165 58 / 0)");
   g.fillStyle = fade;
   g.beginPath();
   g.moveTo(points[0][0], height);
@@ -282,7 +282,7 @@ function drawBurst(canvas, done) {
   const s = sheet(canvas);
   if (!s) return;
   const { g, width, height } = s, size = Math.min(width, height) / 2 - 3, rays = 36;
-  const colors = ["#e8708a", "#f29a5c", "#7fb2f7", "#54b454"];
+  const colors = ["#e8708a", "#f29a5c", "#7fb2f7", GREEN];
   for (let i = 0; i < rays; i++) {
     const angle = (i / rays) * 2 * Math.PI - Math.PI / 2, x = Math.cos(angle), y = Math.sin(angle);
     const at = (r) => [width / 2 + x * r * size, height / 2 + y * r * size];

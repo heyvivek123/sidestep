@@ -279,7 +279,11 @@ button.screen.lifted { z-index: 3; scale: 1.08; cursor: grabbing; transition: sc
 .slider-card { display: grid; gap: var(--s2); padding: var(--s4) var(--s5); }
 .slider-card .dots { height: 16px; }
 .unit { display: flex; align-items: flex-end; gap: var(--s2); line-height: 1; }
-.card.soft { padding: var(--s6); max-width: none; }
+.card.soft, .empty { padding: var(--s6); max-width: none; }
+.empty { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s4); }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+[aria-invalid] { border-color: var(--danger) !important; }
+[inert] { opacity: .45; }
 .rows { display: grid; grid-template-columns: minmax(0, 1fr); padding: var(--s1) var(--s5); }
 .rows label, .line-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); min-height: 56px; padding: var(--s1) 0; line-height: 1.25; }
 .rows label + label, .line-row, .line-row + label { border-top: 1px solid var(--line); }
@@ -303,8 +307,8 @@ button.screen.lifted { z-index: 3; scale: 1.08; cursor: grabbing; transition: sc
 .end:has(select:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
 .swap { position: absolute; z-index: 1; left: 50%; top: 46px; translate: -50% -50%; width: var(--control); padding: 0; background: var(--raised); box-shadow: 0 0 0 5px var(--card); }
 .swap svg { transition: rotate var(--spring); }
-.heads { display: flex; gap: var(--s5); }
-.heads button { min-height: 0; padding: 0; border-radius: var(--round-key); color: var(--faint); font: inherit; letter-spacing: inherit; }
+.heads { display: flex; gap: var(--s5); font-size: var(--text-title); line-height: 1.1; letter-spacing: -.024em; }
+.heads button { min-height: 0; padding: 0; border-radius: var(--round-key); color: var(--faint); font: inherit; font-weight: 400; letter-spacing: inherit; }
 .heads button:hover, .heads [aria-selected="true"] { color: var(--ink); }
 .saver { display: grid; gap: var(--s3); }
 .saver .aura { display: grid; align-content: center; min-height: 190px; padding: var(--s5); }
@@ -492,6 +496,7 @@ dialog ol { padding-left: var(--s5); display: grid; gap: var(--s1); }
   .page > .desk-page { grid-template-columns: minmax(0, 1fr); }
   .desk { flex: none; height: 340px; }
   .panel { display: grid; grid-template-columns: 1fr 1fr; align-items: start; }
+  .panel .hero { grid-row: span 3; }
 }
 @media (max-width: 1120px) {
   .page > .scenes-page { grid-template-columns: minmax(0, 1fr); align-content: start; }

@@ -47,7 +47,7 @@ function render() {
   $("waiting-name").textContent = c.name;
   const there = hasCursor(c), back = there && !c.main;
   $("go").disabled = there && c.main;
-  $("go").textContent = back ? "Come back" : there ? "You are there" : "Go there";
+  $("go").textContent = back ? "Bring cursor back" : there ? "The cursor is there" : "Move cursor there";
   $("go").onclick = () => run("switch", { id: back || c.main ? null : c.id });
 }
 

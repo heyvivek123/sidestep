@@ -81,7 +81,7 @@ function toast(message) {
   $("toast").hidden = false;
   reveal([$("toast")]);
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => ($("toast").hidden = true), 6000);
+  toastTimer = setTimeout(() => ($("toast").hidden = true), Math.max(6000, message.length * 110)); // time to read it twice
 }
 
 /* The computers */
