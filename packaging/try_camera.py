@@ -18,7 +18,7 @@ if len(sys.argv)>1:
     out.close(); sys.exit()
 adv=ctypes.WinDLL("advapi32")
 lib=ctypes.CDLL(str(dll))
-HKCR=wintypes.HKEY(0x80000000)
+HKCR=wintypes.HKEY(0xFFFFFFFF80000000)
 adv.RegOverridePredefKey.argtypes=[wintypes.HKEY,wintypes.HKEY]
 with winreg.CreateKey(winreg.HKEY_CURRENT_USER,r"Software\Classes") as k:
     print("override",adv.RegOverridePredefKey(HKCR,wintypes.HKEY(int(k))))
@@ -32,7 +32,7 @@ def dump(root,path,d=0):
     for i in range(winreg.QueryInfoKey(k)[0]): dump(root,path+"\\"+winreg.EnumKey(k,i),d+1)
 C="{5B1D2C7E-93A4-4E0B-8C56-2F7A61D0E9B3}"; V="{860BB310-5D01-11D0-BD3B-00A0C911CE86}"
 for r,n in ((winreg.HKEY_CURRENT_USER,"HKCU"),(winreg.HKEY_LOCAL_MACHINE,"HKLM")):
-    print(n); dump(r,"Software\\Classes\\CLSID\\"+C); dump(r,"Software\\Classes\\CLSID\\"+V+"\\Instance\\"+C)
+    print(n); dump(r,"Software\\Classes\\CLSID\\"+C); dump(r,"Software\\Classes\\CLSID\\"+V+"\\Instance\\Sidestep Camera")
 lib.scCreateCamera.restype=ctypes.c_void_p; lib.scCreateCamera.argtypes=[ctypes.c_int,ctypes.c_int,ctypes.c_float]
 lib.scSendFrame.argtypes=[ctypes.c_void_p,ctypes.c_char_p]; lib.scIsConnected.argtypes=[ctypes.c_void_p]; lib.scIsConnected.restype=ctypes.c_bool
 cam=lib.scCreateCamera(1280,720,30.0); print("camera",cam)
@@ -50,6 +50,32 @@ print(subprocess.run(["runas","/trustlevel:0x20000",str(tmp/"go.cmd")],capture_o
 t=time.time()
 while time.time()-t<30 and not (tmp/"medium.txt").exists(): time.sleep(.5)
 time.sleep(12); print("MEDIUM",(tmp/"medium.txt").read_text() if (tmp/"medium.txt").exists() else None)
-page=tmp/"page.html"
+
+import http.server
+answers=[]
+class H(http.server.BaseHTTPRequestHandler):
+    def log_message(self,*a): pass
+    def do_GET(self):
+        self.send_response(200); self.send_header("Content-Type","text/html"); self.end_headers()
+        self.wfile.write(b"""<video id=v muted autoplay></video><script>(async()=>{let r=[];try{
+        await (await navigator.mediaDevices.getUserMedia({video:true})).getTracks().forEach(t=>t.stop());
+        const d=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind=='videoinput');r.push(d.map(d=>d.label));
+        const s=await navigator.mediaDevices.getUserMedia({video:{deviceId:d.find(x=>x.label.includes('Sidestep')).deviceId,width:1280,height:720}});
+        v.srcObject=s;await v.play();let n=0;const t=performance.now();const f=()=>{n++;v.requestVideoFrameCallback(f)};v.requestVideoFrameCallback(f);
+        await new Promise(r=>setTimeout(r,3000));const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;const x=c.getContext('2d');x.drawImage(v,0,0);
+        r.push([c.width,c.height,n,[...x.getImageData(100,100,1,1).data]]);}catch(e){r.push(String(e))}
+        await fetch('/done',{method:'POST',body:JSON.stringify(r)})})()</script>""")
+    def do_POST(self):
+        answers.append(self.rfile.read(int(self.headers["Content-Length"])).decode()); self.send_response(200); self.end_headers()
+web=http.server.ThreadingHTTPServer(("127.0.0.1",8123),H); threading.Thread(target=web.serve_forever,daemon=True).start()
+chrome=r"C:\Program Files\Google\Chrome\Application\chrome.exe"
+def ask(name,start):
+    n=len(answers); start(); t=time.time()
+    while time.time()-t<30 and len(answers)==n: time.sleep(.3)
+    print(name,answers[n:])
+flags="--headless=new --no-first-run --use-fake-ui-for-media-stream --user-data-dir="
+ask("CHROME high",lambda: subprocess.Popen(f'"{chrome}" {flags}"{tmp}\\c1" http://127.0.0.1:8123/'))
+(tmp/"go2.cmd").write_text(f'@"{chrome}" {flags}"{tmp}\\c2" http://127.0.0.1:8123/\n')
+ask("CHROME medium",lambda: subprocess.run(["runas","/trustlevel:0x20000",str(tmp/"go2.cmd")]))
 print("connected",seen)
 os._exit(0)
