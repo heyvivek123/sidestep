@@ -19,8 +19,8 @@
   try { look = localStorage.look; } catch { /* storage may be off */ }
   document.documentElement.dataset.theme = look || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
 </script>
-<link rel="stylesheet" href="demo/shared.css?v=c5142758">
-<link rel="stylesheet" href="site.css?v=02fab29e">
+<link rel="stylesheet" href="demo/shared.css?v=25ef2bb9">
+<link rel="stylesheet" href="site.css?v=d58885fe">
 <script src="site.js?v=64ada339" defer></script>
 <script src="demo/graphs.js?v=4aed708e" defer></script>
 <script src="demo/devices.js?v=9aabad62" defer></script>
@@ -64,14 +64,14 @@
     <div class="tour-side">
       <h2><span class="wide">Try the whole app here</span><span class="narrow">Five pages in one window</span></h2>
       <ol id="chapters">
-        <li class="now"><h3><button type="button" data-page="desk" aria-expanded="true">Desk</button></h3><div><p>Place each screen as it stands on your desk. Move the laptop to the other side, and the cursor crosses there.</p></div><picture><source media="(max-width: 560px)" srcset="img/desk-small.webp?v=81120111" data-dark="img/desk-small-dark.webp?v=38cca961" width="686" height="520"><img src="img/desk.webp?v=ace7ae2e" data-dark="img/desk-dark.webp?v=bf3a534b" width="2000" height="1344" loading="lazy" alt="The Desk page of Sidestep, with a Windows PC and a MacBook side by side."></picture></li>
-        <li><h3><button type="button" data-page="files" aria-expanded="false">Files</button></h3><div><p>Drop files or a whole folder on a computer. They arrive in its Downloads folder.</p></div><picture><source media="(max-width: 560px)" srcset="img/files-small.webp?v=51a9f92a" data-dark="img/files-small-dark.webp?v=e94f8939" width="686" height="986"><img src="img/files.webp?v=5a091046" data-dark="img/files-dark.webp?v=a148199b" width="2000" height="1344" loading="lazy" alt="The Files page of Sidestep, with a folder on its way."></picture></li>
-        <li><h3><button type="button" data-page="sound" aria-expanded="false">Sound</button></h3><div><p>Hear your PC through the MacBook’s earphones, or the other way round. The microphone has a route of its own. It needs a free virtual cable, and <a href="guide.html#microphone">the guide shows how to add it</a>.</p></div><picture><source media="(max-width: 560px)" srcset="img/listen-small.webp?v=8ae35c0d" data-dark="img/listen-small-dark.webp?v=b39470e8" width="686" height="1272"><img src="img/listen.webp?v=76cf04ad" data-dark="img/listen-dark.webp?v=fba9c5a3" width="880" height="1276" loading="lazy" alt="The Listen card in Sidestep: a Windows PC playing, heard on a MacBook, with a live dot graph of the sound."></picture></li>
-        <li><h3><button type="button" data-page="camera" aria-expanded="false">Camera</button></h3><div><p>Pick Sidestep Camera in a call on Windows to use the MacBook’s camera there. It is only on while a program uses it, or while the Camera page is open.</p></div><picture><source media="(max-width: 560px)" srcset="img/camera-small.webp?v=1ec58b9a" data-dark="img/camera-small-dark.webp?v=a35dcb0d" width="686" height="1220"><img src="img/camera.webp?v=8e5abef3" data-dark="img/camera-dark.webp?v=64620769" width="1790" height="834" loading="lazy" alt="The Camera page in Sidestep, showing a drawn person as the picture."></picture></li>
-        <li><h3><button type="button" data-page="scenes" aria-expanded="false">Scenes</button></h3><div><p>Set where sound and the microphone go for calls, work and films, in one press. Turn a scene off and everything goes back to how it was.</p></div><picture><source media="(max-width: 560px)" srcset="img/scenes-small.webp?v=e274ef5b" data-dark="img/scenes-small-dark.webp?v=96222c0f" width="710" height="896"><img src="img/scenes.webp?v=734b691d" data-dark="img/scenes-dark.webp?v=ce871e2e" width="2000" height="1344" loading="lazy" alt="The Scenes page of Sidestep, with the scenes Call, Work and Movie night."></picture></li>
+        <li class="now"><h3><button type="button" data-page="desk" aria-expanded="true">Desk</button></h3><div><p>Place each screen as it stands on your desk. Move the laptop to the other side, and the cursor crosses there.</p></div><picture><source media="(max-width: 560px)" srcset="img/desk-small.webp?v=6d02b57c" data-dark="img/desk-small-dark.webp?v=b8c05af5" width="686" height="520"><img src="img/desk.webp?v=7b9b6d54" data-dark="img/desk-dark.webp?v=60a58c03" width="2000" height="1344" loading="lazy" alt="The Desk page of Sidestep, with a Windows PC and a MacBook side by side."></picture></li>
+        <li><h3><button type="button" data-page="files" aria-expanded="false">Files</button></h3><div><p>Drop files or a whole folder on a computer. They arrive in its Downloads folder.</p></div><picture><source media="(max-width: 560px)" srcset="img/files-small.webp?v=9bef2344" data-dark="img/files-small-dark.webp?v=e94f8939" width="686" height="986"><img src="img/files.webp?v=52c6ab38" data-dark="img/files-dark.webp?v=f9dcb7f4" width="2000" height="1344" loading="lazy" alt="The Files page of Sidestep, with a folder on its way."></picture></li>
+        <li><h3><button type="button" data-page="sound" aria-expanded="false">Sound</button></h3><div><p>Hear your PC through the MacBook’s earphones, or the other way round. The microphone has a route of its own. It needs a free virtual cable, and <a href="guide.html#microphone">the guide shows how to add it</a>.</p></div><picture><source media="(max-width: 560px)" srcset="img/listen-small.webp?v=7104c8eb" data-dark="img/listen-small-dark.webp?v=77cbe5ca" width="686" height="1272"><img src="img/listen.webp?v=4c2230a2" data-dark="img/listen-dark.webp?v=36990262" width="880" height="1276" loading="lazy" alt="The Listen card in Sidestep: a Windows PC playing, heard on a MacBook, with a live dot graph of the sound."></picture></li>
+        <li><h3><button type="button" data-page="camera" aria-expanded="false">Camera</button></h3><div><p>Pick Sidestep Camera in a call on Windows to use the MacBook’s camera there. It is only on while a program uses it, or while the Camera page is open.</p></div><picture><source media="(max-width: 560px)" srcset="img/camera-small.webp?v=1ec58b9a" data-dark="img/camera-small-dark.webp?v=a35dcb0d" width="686" height="1220"><img src="img/camera.webp?v=087dfa41" data-dark="img/camera-dark.webp?v=64620769" width="1790" height="834" loading="lazy" alt="The Camera page in Sidestep, showing a drawn person as the picture."></picture></li>
+        <li><h3><button type="button" data-page="scenes" aria-expanded="false">Scenes</button></h3><div><p>Set where sound and the microphone go for calls, work and films, in one press. Turn a scene off and everything goes back to how it was.</p></div><picture><source media="(max-width: 560px)" srcset="img/scenes-small.webp?v=f0148fdf" data-dark="img/scenes-small-dark.webp?v=f42fb963" width="710" height="896"><img src="img/scenes.webp?v=9070ae2d" data-dark="img/scenes-dark.webp?v=8103f6a4" width="2000" height="1344" loading="lazy" alt="The Scenes page of Sidestep, with the scenes Call, Work and Movie night."></picture></li>
       </ol>
     </div>
-    <div class="window" id="app"><iframe title="Sidestep, running on this page with two made-up computers" data-src="demo/index.html?v=840f51e3"></iframe></div>
+    <div class="window" id="app"><iframe title="Sidestep, running on this page with two made-up computers" data-src="demo/index.html?v=28e4caf9"></iframe></div>
   </div>
 </section>
 
@@ -80,7 +80,7 @@
   <div class="cards">
     <article class="card panel-card">
       <div><h3>Quick panel</h3><p>One click in the menu bar of a Mac, or by the clock on Windows. It is there after you close the window too.</p></div>
-      <div class="quick"><iframe title="The quick panel, running on this page" data-src="demo/quick.html?v=e349ee71"></iframe><img src="img/quick.webp?v=b2c18504" data-dark="img/quick-dark.webp?v=8865b6e7" width="744" height="896" loading="lazy" alt="The quick panel, with both computers, three scenes, and switches for sound and microphone."></div>
+      <div class="quick"><iframe title="The quick panel, running on this page" data-src="demo/quick.html?v=b9c9050f"></iframe><img src="img/quick.webp?v=b2c18504" data-dark="img/quick-dark.webp?v=8865b6e7" width="744" height="896" loading="lazy" alt="The quick panel, with both computers, three scenes, and switches for sound and microphone."></div>
     </article>
     <article class="card peek-card">
       <div><h3>See the other screen</h3><p>A small window that stays in front while you work. One press takes the cursor over there.</p></div>
@@ -97,7 +97,7 @@
     <article class="card power-card" id="power" data-plays>
       <div><h3>Low power mode</h3><p>Turns off animations, the light and live graphs. Set it to start on low battery or at a time of day.</p></div>
       <p class="figure"><span class="dots" id="charge"></span><span class="soft">of battery left</span><span class="badge">Low power is off</span></p>
-      <div class="gauge aura coral" aria-hidden="true"><canvas></canvas></div>
+      <div class="gauge aura" aria-hidden="true"><canvas></canvas></div>
     </article>
     <article class="card update-card" id="updates" data-plays>
       <div><h3>Updates by themselves</h3><p>New versions install once nothing has been in use for 5 minutes. You can turn that off.</p></div>

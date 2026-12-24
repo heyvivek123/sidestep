@@ -32,7 +32,7 @@ linter and no front-end build; the apps are built by GitHub Actions.
 
 | ID | Platform | Screen and file | Issue | User impact | Fix | Severity | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| UX-01 | App | Every gradient tile, `app.css` | White words on pale gradients reach 1.6 to 2.4 : 1 (green, amber, coral, meadow) and 2.2 to 4 : 1 on the others; 4.5 is needed | Names of computers, scenes and choices cannot be read by people with low vision, or by anyone in a bright room | Dark words on the four pale gradients, which reach 4.5 : 1. White words stay on the four deep ones without a shadow, at 2.8 to 4.3 : 1. The gradients stay as they are | Critical | Fixed on the pale four. Accepted on the deep four, see D-04 |
+| UX-01 | App | Every gradient tile, `app.css` | White words on pale gradients reach 1.6 to 2.4 : 1 (green, amber, coral, meadow) and 2.2 to 4 : 1 on the others; 4.5 is needed | Names of computers, scenes and choices cannot be read by people with low vision, or by anyone in a bright room | Dark words on the four pale gradients were tried in 0.13.0. The owner wants white on all of them, without a shadow. The gradients stay as they are | Critical | Not fixed. Decided by the owner, see D-04 |
 | UX-02 | App | All pages in a narrow window, `app.css`, `app.js` | The list of computers and the status come before the page. Its title starts at 504 of 560 px | Choosing Files, Sound or Settings seems to do nothing | On a narrow window the page comes right after the tabs; computers and status follow it | High | Fixed |
 | UX-03 | App | Everywhere, `app.css` | Grey text at 3.3 : 1, badges and keys at 4.15 : 1, tabs that are not selected at 1.98 : 1 | Explanations, states and the main navigation are hard to read | One grey for text (5 : 1 or better), a darker one for tabs (3 : 1, large text) | High | Fixed |
 | UX-04 | App | Files, Sound, Camera, Scenes, `app.js` | With nothing connected they say "Connect a computer first" with no way to do so, also when a known computer is only switched off | Dead ends in the first minutes of use, and wrong advice later | One empty state for all, which names the computer that is offline, or has the button that adds one | High | Fixed |
@@ -111,13 +111,13 @@ once, although the app and the website give most text tokens values of their own
 | --- | --- | --- |
 | D-01 | The explanations in the app are 12 px, as in Figma. 13 px would be easier to read | Try 13 px in the next version; it needs a change of the Figma file as well |
 | D-02 | On a phone the header of the website shows only Guide and Download. GitHub and Features are in the footer or left out | Leave it: a menu button for two links adds a step |
-| D-04 | White words on the ember, pink, sunset and teal gradients stay below 4.5 : 1. A shade behind them fixes that and was tried, but it spoils the gradients | Decided by the owner on 24 December 2026: no shadows behind words on gradients. The names on them are also in the list of computers, in dark letters |
+| D-04 | White words on the gradients stay below 4.5 : 1, on green, amber, coral and meadow at about 2 : 1. A shade behind them, and dark words on those four, were both tried | Decided by the owner on 24 December 2026: white words on every gradient, and no shadows. The names on them are also in the list of computers, in dark letters |
 | D-03 | Quit Sidestep stops everything on both computers without asking | Ask once when another computer is connected. It changes a flow, so it was left as it is |
 
 ## After the changes
 
 - **Tests:** 108 passed and 9 skipped, as before. No test was removed or made weaker; one now reads the gradients from `shared.css`.
-- **axe-core:** nothing found in either product. It cannot judge words on gradients. Measured on the pixels, those stay below 4.5 : 1 on
-  the four deep gradients (D-04).
+- **axe-core:** nothing found in either product. It cannot judge words on gradients. Measured on the pixels, those stay below
+  4.5 : 1 (D-04).
 - **Small window:** the title of a page starts at 124 px instead of 504.
 - **Not verified:** the installed app on a Mac and on Windows, and screen readers. Everything was checked in Chromium on Linux.
