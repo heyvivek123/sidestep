@@ -36,9 +36,9 @@ Eight, all from the Figma file: `green ember pink amber sunset teal coral meadow
 
 - Each computer has its own, and it stands for that computer everywhere.
 - Nothing lies over a gradient but words, centred where its colour is strongest.
-- Words are white on `ember pink sunset teal`. A wide, soft shade in the gradient's own deep tone (`--shade`) lies behind them, so
-  that they reach 4.5 : 1. If it can be told from the gradient, it is too strong.
-- Words are dark (`--on-lime`) on `green amber coral meadow`, without a shade.
+- Words are white on `ember pink sunset teal` and dark (`--on-lime`) on `green amber coral meadow`.
+- **No shadow, glow or shade behind words, and none on the gradient.** That was tried and looks wrong. The cost is contrast: white
+  reaches about 3 : 1 on `ember pink sunset` and 4 : 1 on `teal`. So never put anything there that is said nowhere else.
 - The colours of a gradient do not change. When words fall on a pale part, move or enlarge the gradient.
 
 ## Text
