@@ -22,13 +22,15 @@ class Encoder:
         code, self._session = VT.VTCompressionSessionCreate(None, *size, KIND[codec], need, None, None, None, None, None)
         if code or not self._session:
             raise OSError(f"no encoder: {code}")
+        # The session comes as a bare pointer, but the settings are for any kind of session and want the object.
+        session = objc.objc_object(c_void_p=self._session.pointerAsInteger)
         bits = bitrate(*size)
         for key, value in ((VT.kVTCompressionPropertyKey_RealTime, True), (VT.kVTCompressionPropertyKey_AllowFrameReordering, False),
                            (VT.kVTCompressionPropertyKey_ProfileLevel, PROFILE[codec]), (VT.kVTCompressionPropertyKey_ExpectedFrameRate, RATE),
                            (VT.kVTCompressionPropertyKey_AverageBitRate, bits), (VT.kVTCompressionPropertyKey_MaxKeyFrameInterval, 1_000_000),
                            (VT.kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration, 0),
                            (VT.kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality, True)):
-            if code := VT.VTSessionSetProperty(self._session, key, value):  # one that this Mac does not know makes no difference
+            if code := VT.VTSessionSetProperty(session, key, value):  # one that this Mac does not know makes no difference
                 print(f"Screen: {key} is not possible here ({code})")
         VT.VTCompressionSessionPrepareToEncodeFrames(self._session)
         self.how = "VideoToolbox"

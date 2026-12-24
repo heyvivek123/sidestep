@@ -65,7 +65,7 @@ go(); root.mainloop()"""])
 
 @pytest.mark.skipif(sys.platform not in ("win32", "darwin"), reason="for Windows and macOS")
 @pytest.mark.parametrize("formats", [video.CODECS, ("h264",)])
-def test_the_screen_as_video(moving, formats):
+def test_the_screen_as_video(moving, formats, capsys):
     if sys.platform == "win32":
         from sidestep.backends.winscreen import Camera
     else:
@@ -85,6 +85,10 @@ def test_the_screen_as_video(moving, formats):
                 camera.key, asked = True, len(packets)
     finally:
         camera.close()
+    said = capsys.readouterr().out
+    print(said)
+    for setting in ("AllowFrameReordering", "AverageBitRate", "MaxKeyFrameInterval "):  # what the video cannot do without
+        assert setting + (" " if setting[-1] != " " else "") + "is not possible" not in said
     keys = [i for i, p in enumerate(packets) if p.key]
     size = sum(len(p.data) for p in packets)
     took = sorted(p.took for p in packets)
@@ -98,9 +102,9 @@ def test_the_screen_as_video(moving, formats):
             f.write(struct.pack(">II", len(about), len(p.data)) + about + p.data)
     av = pytest.importorskip("av")
     decoder, pictures = av.CodecContext.create(packets[0].codec, "r"), []
-    for p in packets:
+    for i, p in enumerate(packets):
         now = decoder.decode(av.Packet(p.data))
-        assert len(now) == 1, "a picture was held back"
+        assert len(now) == 1, f"picture {i} was held back"
         pictures += now
     from PIL import ImageGrab
     pictures[-1].to_image().save("video.png")

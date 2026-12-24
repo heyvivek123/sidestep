@@ -35,6 +35,7 @@ jobs:
       - run: pip install -q -e .[test] pyinstaller pillow av
       - run: pytest -q -rs -rP
       - name: Play the video of the screen in a window
+        if: success() || failure()
         run: python -u packaging/try_video.py video.bin
       - run: pyinstaller --noconfirm packaging/sidestep.spec
       # macOS remembers the Accessibility permission by this rule. Without a paid certificate
