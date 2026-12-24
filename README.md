@@ -15,6 +15,7 @@ The apps are not signed with a paid developer certificate, so each system asks o
 
 - **macOS:** open Sidestep, dismiss the warning, then choose **Open Anyway** under System Settings,
   Privacy & Security. Next, switch on Sidestep under Privacy & Security, Accessibility, and reopen it.
+  macOS 27 calls that list **Device Control and Data Access**, and 27.3 **System & App Protection Override**.
   If the switch is on but macOS still blocks Sidestep, remove its entry from the list and add it again.
 - **Windows:** choose **More info**, **Run anyway**. Allow private networks when the firewall asks.
 

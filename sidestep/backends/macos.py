@@ -51,6 +51,18 @@ PIXELS_PER_NOTCH = 40
 CONCEALED = "org.nspasteboard.ConcealedType"
 
 
+def _version():
+    v = NSProcessInfo.processInfo().operatingSystemVersion()
+    return v.majorVersion, v.minorVersion
+
+
+def permission_name(version):
+    """What System Settings calls the list of apps that may move the mouse."""
+    if version >= (27, 3):
+        return "System & App Protection Override"
+    return "Device Control and Data Access" if version >= (27, 0) else "Accessibility"
+
+
 class MacBackend:
     os_name = "macos"
     autorepeats = False
@@ -76,11 +88,17 @@ class MacBackend:
             return None
         app = "Sidestep" if getattr(sys, "frozen", False) else "the app you started Sidestep from"
         return (
-            f"macOS is blocking the mouse and keyboard. Switch on {app} in the Accessibility list. "
+            f"macOS is blocking the mouse and keyboard. Switch on {app} under {permission_name(_version())}. "
             "If it is not there, add it with the + button."
         )
 
     def fix_problem(self):
+        if getattr(sys, "frozen", False) and not AXIsProcessTrusted():
+            # After an update, the switch can be on and still belong to the version before. Take only our own
+            # entries off the list, then ask again. PostEvent has no switch of its own but is asked for separately.
+            for service in ("Accessibility", "PostEvent"):
+                subprocess.run(["tccutil", "reset", service, "com.sidestep.app"], capture_output=True)
+            AXIsProcessTrustedWithOptions({kAXTrustedCheckOptionPrompt: True})
         subprocess.Popen(["open", "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"])
 
     def screen(self):
