@@ -172,11 +172,11 @@ class HostSound:
         if isinstance(names, list):
             self.microphones[id_] = [str(name)[:200] for name in names[:50]]
         if isinstance(outputs, dict) and isinstance(outputs.get("others"), list):
-            before, leaks, worn = self.outputs.get(id_), bool(outputs.get("leaks")), outputs.get("earphones")
-            if isinstance(worn, list):  # not from before version 0.16
-                worn = [str(name)[:200] for name in worn[:20]]
-                self._follow(id_, worn)
-            self.outputs[id_] = {"leaks": leaks, "others": [str(name)[:200] for name in outputs["others"][:50]], "earphones": worn}
+            before, leaks, found = self.outputs.get(id_), bool(outputs.get("leaks")), outputs.get("earphones")
+            if isinstance(found, list):  # not from before version 0.16
+                found = [str(name)[:200] for name in found[:20]]
+            self.outputs[id_] = {"leaks": leaks, "others": [str(name)[:200] for name in outputs["others"][:50]], "found": found}
+            self._see_earphones(id_)
             run = self.runs.get("sound")
             if before and before["leaks"] != leaks and run and id_ in (run.route["from"], run.route["to"]):
                 # Which device to play through or mute there has changed, so start again.
@@ -185,6 +185,26 @@ class HostSound:
                 self.update()
 
     # Following the earphones
+
+    def _see_earphones(self, id_):
+        """Those the system tells apart, and the one that was pointed out by hand while it is there."""
+        there, own = self.outputs[id_], self.config["own_earphones"].get(id_)
+        if there["found"] is None:
+            there["earphones"] = None
+            return
+        there["earphones"] = there["found"] + [own] * (own in there["others"] and own not in there["found"])
+        self._follow(id_, there["earphones"])
+
+    def _set_own_earphones(self, which):
+        """Point out the earphones of a computer whose system takes them for speakers. No computer: only the system's word counts."""
+        known = {self.config["id"], *self.config["devices"]}
+        id_, name = (which.get("id"), which.get("name")) if isinstance(which, dict) else (None, None)
+        if id_ and (id_ not in known or not isinstance(name, str)):
+            raise ProtocolError("malformed message")
+        self.config["own_earphones"] = {**{key: value for key, value in self.config["own_earphones"].items() if key in known},
+                                        id_: name[:200]} if id_ else {}
+        for there in self.outputs:
+            self._see_earphones(there)
 
     def _source(self, route, id_):
         """Whose sound is heard on a computer that got earphones: the other one, or the best of several."""
@@ -268,6 +288,9 @@ class HostSound:
     def set_route(self, name, changes):
         if name not in ROUTES or not isinstance(changes, dict):
             raise ProtocolError("malformed message")
+        if name == "sound" and "own" in changes:
+            self._set_own_earphones(changes["own"])
+            changes = {key: value for key, value in changes.items() if key != "own"}
         route = self.route(name)
         before, followed = (route["from"], route["to"]), route["follow"]
         known = {self.config["id"], *self.config["devices"]}
@@ -302,6 +325,7 @@ class HostSound:
         for computer in view["computers"]:
             computer["microphones"] = self.microphones.get(computer["id"], [])
             computer["outputs"] = self.outputs.get(computer["id"])
+        view["own"] = self.config["own_earphones"]
         for name in ROUTES:
             route, run = self.route(name), self.runs.get(name)
             status = "off" if not route["on"] else run.status if run else "waiting"

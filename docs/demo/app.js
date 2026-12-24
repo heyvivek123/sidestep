@@ -1079,6 +1079,11 @@ function routeCard(name) {
   card.follow = el("input", { type: "checkbox", className: "switch", id: name + "-follow", onchange: (e) => change({ follow: e.target.checked }) });
   card.found = el("span", { className: "soft" });
   card.followRow = el("label", {}, el("span", {}, "Follow my earphones", card.found), card.follow);
+  card.own = el("select", { id: name + "-own", onchange: (e) => {
+    const [id, own] = e.target.value ? JSON.parse(e.target.value) : [];
+    change({ own: { id, name: own } });
+  } });
+  card.ownRow = el("label", {}, "My earphones", el("span", { className: "select" }, card.own, icon("down")));
   card.node = el("section", { className: "card route" },
     el("div", { className: "row" }, el("h2", { textContent: text.title }), card.status),
     el("p", { className: "soft", textContent: text.hint }),
@@ -1088,7 +1093,7 @@ function routeCard(name) {
       el("label", {}, name === "mic" ? "Share the microphone" : "Share the sound", card.on),
       ...(name === "mic"
         ? [el("label", {}, "Device", el("span", { className: "select" }, card.device, icon("down")))]
-        : [card.followRow, card.keepRow])),
+        : [card.followRow, card.ownRow, card.keepRow])),
     el("div", { className: "volume" },
       el("div", { className: "row" }, el("label", { htmlFor: name + "-volume", textContent: "Volume" }), card.number), card.volume));
   return card;
@@ -1100,7 +1105,18 @@ function foundEarphones(view) {
   const online = view.computers.filter((c) => c.online && c.outputs);
   const old = online.find((c) => !c.outputs.earphones), worn = online.filter((c) => c.outputs.earphones?.length);
   if (worn.length) return `Found on ${worn.map((c) => c.name).join(" and ")}`;
-  return old ? `Update Rybbon on ${old.name} to use this` : "None found right now";
+  return old ? `Update Rybbon on ${old.name} to use this` : view.own ? "None found. Choose yours below" : "None found right now";
+}
+
+/** Where the system takes earphones for speakers, they can be pointed out by hand. */
+function renderOwn(card, view) {
+  const online = view.computers.filter((c) => c.online && c.outputs?.earphones), own = Object.entries(view.own || {});
+  const there = ([id, name]) => find(id)?.outputs.others.includes(name), find = (id) => online.find((c) => c.id === id);
+  card.ownRow.hidden = !view.own || !view.sound.follow || !online.length || (!own.length && online.some((c) => c.outputs.earphones.length));
+  const line = (id, name) => ({ id: JSON.stringify([id, name]), name: `${name}, ${view.computers.find((c) => c.id === id)?.name}` });
+  const chosen = own.find(there) || own[0], choices = online.flatMap((c) => c.outputs.others.map((name) => line(c.id, name)));
+  if (chosen && !there(chosen)) choices.push({ ...line(...chosen), name: chosen[1] + " (not connected)" });
+  keepOptions(card.own, [{ id: "", name: chosen ? "Automatic" : "Choose" }, ...choices], chosen ? JSON.stringify(chosen) : "");
 }
 
 function renderSound() {
@@ -1129,7 +1145,7 @@ function renderSound() {
     say(card.keepRow.firstChild, `Keep playing on ${from.name} too`);
     card.follow.checked = Boolean(route.follow);
     card.followRow.hidden = route.follow === undefined; // the main computer has an older version
-    if (name === "sound") say(card.found, foundEarphones(view));
+    if (name === "sound") { say(card.found, foundEarphones(view)); renderOwn(card, view); }
     if (name === "mic") {
       const names = from.microphones || [], chosen = route.device || "";
       const choices = [{ id: "", name: "Automatic" }, ...names.map((n) => ({ id: n, name: n }))];

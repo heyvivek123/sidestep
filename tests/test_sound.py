@@ -402,6 +402,41 @@ def test_earphones_in_a_computer_that_has_been_forgotten(three, ears):
     assert goes(host) == ("Host", "Two") and ident(one) not in host.config["earphones"]
 
 
+def test_earphones_the_system_takes_for_speakers(three, ears):
+    host, one, two = three
+    own = lambda e, name: set_sound(two, own={"id": ident(e), "name": name})  # from any computer
+    wait(lambda: two.do("state", {})["sound"])
+    set_sound(host, follow=True)
+    assert goes(host) is None
+    own(one, "Speakers")
+    wait(lambda: goes(host) == ("Host", "One"))
+    assert host.config["own_earphones"] == {ident(one): "Speakers"}
+    ears(two, "Buds")  # found by itself, as before
+    assert goes(host) == ("Host", "Two")
+    ears(two)
+    assert goes(host) == ("Host", "One")
+    outputs = {"leaks": False, "others": ["Screen"], "earphones": []}  # taken out: their device goes away
+    tell = lambda: one.role.sessions[ident(host)].send("microphones", names=[], outputs=outputs)
+    one.loop.call_soon_threadsafe(tell)
+    wait(lambda: goes(host) is None)
+    outputs["others"].append("Speakers")
+    one.loop.call_soon_threadsafe(tell)
+    wait(lambda: goes(host) == ("Host", "One"))
+    set_sound(host, own={})
+    assert goes(host) is None and not host.config["own_earphones"] and not route(host)["without"]
+    with pytest.raises(protocol.ProtocolError):
+        host.role.sound.set_route("sound", {"own": {"id": "nobody", "name": "Speakers"}})
+
+
+def test_earphones_by_name(monkeypatch):
+    names = ["Speakers (Realtek(R) Audio)", "Speakers (HyperX Cloud Headset)", "Headphones (2- USB)", "Galaxy Buds2 Pro",
+             "Earphone", "AirPods Pro", "Speakers (AB13X USB Audio)", "Screen", "Rear speakers", "Gear 4"]
+    monkeypatch.setattr(audio, "_library", lambda: None)
+    monkeypatch.setattr(audio, "_listed", lambda _: ([(name, name.encode(), False) for name in names], []))
+    monkeypatch.setattr(audio, "earphones", set)
+    assert audio.outputs()["earphones"] == sorted(names[1:7])
+
+
 def test_earphones_are_noticed_soon(monkeypatch):
     """Without looking through all devices, and only while something waits for it."""
     worn, looks, told = set(), [], []

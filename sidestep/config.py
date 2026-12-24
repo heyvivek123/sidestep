@@ -28,6 +28,7 @@ DEFAULTS = {
     "sound": {},  # host side: which computer's sound plays where; see sound.py
     "mic": {},
     "earphones": {},  # host side: computer id -> names of those that were in it when it was last seen
+    "own_earphones": {},  # host side: computer id -> the device there that is earphones, though the system does not say so
     "camera": {},  # host side: whose camera is used where; see webcam.py
     "devices": {},  # host side: id -> name, token, x, y, os and per-computer options
     "hosts": {},  # guest side: id -> name, token, fingerprint, address, port

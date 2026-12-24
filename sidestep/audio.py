@@ -5,6 +5,7 @@ goes to a virtual cable, because other programs only accept a microphone from a 
 """
 
 import array
+import re
 import sys
 import threading
 import time
@@ -293,6 +294,10 @@ def earphones():
         return set()
 
 
+# Many headsets call themselves speakers, but not by name. AB13X is the chip in many earphones for USB-C.
+WORN = re.compile(r"head-?(phone|set)|ear-?(phone|bud|pod)|air-?pod|\bbuds|\bab13x", re.I)
+
+
 def _outputs(ma):
     return _listed(ma)[0]
 
@@ -318,7 +323,8 @@ def devices():
     return (sorted({name for name, _, _ in record if not any(v in name for v in virtual)}),
             {"leaks": any(main and cable(name) for name, _, main in play),
              "others": sorted({name for name, _, _ in play if not cable(name)}),
-             "earphones": sorted({name for name, id_, _ in play if worn and _identifier(id_) in worn and not cable(name)})})
+             "earphones": sorted({name for name, id_, _ in play
+                                  if (WORN.search(name) or worn and _identifier(id_) in worn) and not cable(name)})})
 
 
 def microphones():
