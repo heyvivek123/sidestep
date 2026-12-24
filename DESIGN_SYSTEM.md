@@ -7,7 +7,7 @@ The app and the website share one look. Both load the same file, so a change the
 | `sidestep/ui/shared.css` | Colours, space, corners, shadows, motion, gradients, buttons, badges, keys, focus ring |
 | `sidestep/ui/app.css` | Text sizes and height of buttons in the app, and its layout |
 | `docs/site.css` | The same names with the values of the website, and its layout |
-| `docs/demo/` | Copies of the app for the website. Never edit them: run `python packaging/website.py` after a change to `sidestep/ui` |
+| `docs/demo/` | Copies of the app for the website. Never edit them: run `python packaging/website.py` after a change to `sidestep/ui` or `docs/`. It also marks every file with its version, so that no browser mixes old and new |
 
 A value that is in one of the lists below is written as `var(--name)`, never as a number.
 
