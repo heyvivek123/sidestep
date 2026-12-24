@@ -3,6 +3,8 @@
 Usage: python packaging/smoke.py <path to the program>
 """
 
+import base64
+import io
 import json
 import os
 import subprocess
@@ -12,7 +14,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-from PIL import Image, ImageChops
+from PIL import Image
 
 program = sys.argv[1]
 root = Path(tempfile.mkdtemp())
@@ -122,18 +124,21 @@ try:
         raise SystemExit("the quick panel did not open")
 
     # The light at the edge, as when the cursor crosses.
-    before = screen()
+    shots = [screen()]
     for url in (host, guest):
         call(url, "do/show_light")
-    time.sleep(.3)
-    during = screen()
-    time.sleep(3)
-    if before and during:
-        change = ImageChops.difference(before, during).convert("L")
-        width, height = change.size
-        print("Light on the screen:", {name: change.crop(box).getextrema()[1] for name, box in {
-            "left": (0, 0, 4, height), "top": (0, 0, width, 4), "bottom": (0, height - 4, width, height), "right": (width - 4, 0, width, height),
-            "middle": (width // 3, height // 3, width * 2 // 3, height * 2 // 3)}.items()})
+        begun = time.time()
+        while time.time() - begun < 3:
+            shots.append(screen()) if len(shots) < 12 and shots[0] else time.sleep(.1)
+    if shots[0]:  # pictures can only be looked at in the log
+        sheet = Image.new("RGB", (400 * 4, 300 * 3))
+        for n, shot in enumerate(shots[:12]):
+            sheet.paste(shot.resize((400, 300)), (n % 4 * 400, n // 4 * 300))
+        data = io.BytesIO()
+        sheet.save(data, "JPEG", quality=60)
+        text = base64.b64encode(data.getvalue()).decode()
+        for n in range(0, len(text), 4000):
+            print("SHOT " + text[n:n + 4000])
     for home, _, _ in copies:
         said = [line for line in (home / "sidestep.log").read_text("utf-8").splitlines() if line.startswith("Edge light")]
         print(home.name, said)
