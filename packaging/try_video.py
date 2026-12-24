@@ -99,16 +99,16 @@ def ask(script):
 
 for codec in films:
     now[0] = codec
-    view.loadRequest_(NSURLRequest.requestWithURL_(NSURL.URLWithString_(url + "peek?id=b")))
-    best, ages = "", False
+    view.loadRequest_(NSURLRequest.requestWithURL_(NSURL.URLWithString_(url + "peek?id=b&film=" + codec)))
+    best = ""
     for _ in range(12 + int(len(packets) * (TIMES - 1) * PACE / .5)):
         wait(.5)
-        said = ask("""JSON.stringify([isSecureContext, typeof VideoDecoder, String(playable), document.hidden, $("speed").textContent, $("speed").title,
+        said = ask(f"""if (!location.search.endsWith("{codec}")) throw "the last page is still there";""" + """JSON.stringify([isSecureContext, typeof VideoDecoder, String(playable), document.hidden, $("speed").textContent, $("speed").title,
             $("picture").width, $("live").textContent, measured.length, measured.map((m) => Math.round(m.old)).slice(-12)])""")
         if not said.startswith("["):
             print("not yet:", said[:200])
             continue
-        ages = ages or not ask("""(() => { window.ages = []; const before = show;
+        ask("""window.ages || (() => { window.ages = []; const before = show;
             show = (...all) => { before(...all); ages.push(Math.round(measured.at(-1).old)); }; })()""")
         best = said if json.loads(said)[4] else best or said
     print(codec, best, "asked for", asked[-1:])
