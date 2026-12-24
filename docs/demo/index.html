@@ -7,7 +7,7 @@
 <title>Rybbon</title>
 <link rel="icon" href="../icon.png">
 <link rel="stylesheet" href="shared.css?v=c79e420e">
-<link rel="stylesheet" href="app.css?v=abeb9b79">
+<link rel="stylesheet" href="app.css?v=9e951786">
 </head>
 <body>
 <svg hidden>
@@ -145,7 +145,17 @@
         <p class="soft">Drop files or folders on a computer, or press it to choose some. They arrive in its Downloads folder.</p>
       </header>
       <div id="files-none" class="card empty"></div>
-      <div id="drops" class="tiles"></div>
+      <div id="files" class="files">
+        <div id="drops" class="tiles"></div>
+        <div class="card recent">
+          <div class="row">
+            <h2>Recent files</h2>
+            <button id="clear-transfers" class="plain">Clear list</button>
+          </div>
+          <ul id="transfers" class="list"></ul>
+          <p id="no-transfers" class="soft">Files you send or receive will be listed here.</p>
+        </div>
+      </div>
       <div id="flow" class="flow">
         <div class="card burst"><canvas id="burst"></canvas><div><span id="flow-done" class="dots"></span><span id="flow-left" class="soft"></span></div></div>
         <div class="card speed">
@@ -154,12 +164,6 @@
           <canvas id="steps" role="img" aria-label="Speed of this transfer"></canvas>
         </div>
       </div>
-      <div class="row">
-        <h2>Recent files</h2>
-        <button id="clear-transfers" class="plain">Clear list</button>
-      </div>
-      <ul id="transfers" class="card list"></ul>
-      <p id="no-transfers" class="card soft">Files you send or receive will be listed here.</p>
     </section>
 
     <section id="page-scenes" class="scenes-page">
@@ -332,7 +336,7 @@
 <script src="common.js?v=a091ef4a"></script>
 <script src="graphs.js?v=a85b1893"></script>
 <script src="devices.js?v=3ecf8995"></script>
-<script src="orbs.js?v=83005fcf"></script>
-<script src="app.js?v=f953ca96"></script>
+<script src="orbs.js?v=f3d13e1a"></script>
+<script src="app.js?v=d25cd1c6"></script>
 </body>
 </html>

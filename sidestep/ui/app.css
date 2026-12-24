@@ -478,7 +478,19 @@ button.screen.lifted { z-index: 3; scale: 1.08; cursor: grabbing; transition: sc
   .tile .more button { scale: 1; }
 }
 
+/* Files: a ball for each computer, which moves up a little when the buttons come. Next to a single one is the list */
+.files { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
+.files.one { grid-template-columns: 290px minmax(0, 1fr); }
+.recent { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; padding: var(--s5) var(--s3) var(--s3); }
+.recent > .row { min-height: 40px; padding: 0 var(--s3); }
+.recent > .list { padding: 0 var(--s3); }
+.recent > p { margin: auto; padding: var(--s5); text-align: center; }
+.one .recent { height: 296px; }
+.one .recent > .list { flex: 1; min-height: 0; overflow: hidden auto; }
 #drops { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+#drops .tile { min-height: 296px; align-items: center; border-radius: var(--round-card); background: var(--card); text-align: center; }
+#drops .orb { width: 168px; margin-bottom: var(--s4); transition: scale var(--spring); }
+#drops .drop .orb { scale: 1.08; }
 
 /* Scenes: the tiles, and what the chosen one sets */
 .page > .scenes-page { flex: 1; grid-template-columns: minmax(0, 1fr) 352px; align-content: stretch; gap: var(--s6); }
@@ -573,7 +585,8 @@ dialog ol { padding-left: var(--s5); display: grid; gap: var(--s1); }
   .choices button { height: 200px; }
   .desk { height: 260px; min-height: 0; }
   .routes { grid-template-columns: minmax(0, 1fr); }
-  .flow { grid-template-columns: minmax(0, 1fr); }
+  .flow, .files.one { grid-template-columns: minmax(0, 1fr); }
+  .one .recent { height: auto; }
   .line-row { flex-wrap: wrap; padding: var(--s3) 0; }
   .pace { flex-wrap: wrap; padding: var(--s3); }
   .pace canvas { order: 3; flex: 1 0 100%; }

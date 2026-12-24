@@ -966,19 +966,26 @@ function fileSize(bytes) {
   return `${n && bytes < 10 ? bytes.toFixed(1) : Math.round(bytes)} ${units[n]}`;
 }
 
+const takers = new Map(); // the ball of colour of each computer that files can go to
+
 function renderFiles() {
   const online = peers().filter((p) => p.online);
+  dropOrbs(takers, online);
   keep($("drops"), online.map((p) => [p.id, p.name, p.look]), () => online.length ? online.map((p) => {
-    const tile = el("div", { className: `tile opens aura ${p.look}`, onclick: () => chooseFiles(p.id) },
+    const orb = orbFor(takers, p.id);
+    const tile = el("div", { className: "tile opens", onclick: () => chooseFiles(p.id) }, orb.node,
       el("div", { className: "label" }, el("b", { textContent: p.name })),
       el("div", { className: "more" }, el("div", {},
-        el("button", { id: "choose-" + p.id, className: "solid", textContent: "Choose files", ariaLabel: `Choose files for ${p.name}` }),
-        el("button", { id: "folder-" + p.id, className: "solid", textContent: "Choose folder", ariaLabel: `Choose folder for ${p.name}`,
+        el("button", { id: "choose-" + p.id, className: "dark", textContent: "Choose files", ariaLabel: `Choose files for ${p.name}` }),
+        el("button", { id: "folder-" + p.id, className: "white", textContent: "Choose folder", ariaLabel: `Choose folder for ${p.name}`,
           onclick: (e) => { e.stopPropagation(); chooseFolder(p.id); } }))));
     tile.dataset.id = p.id;
     acceptFiles(tile, p.id);
+    tile.addEventListener("drop", (e) => orb.press(e)); // it takes them in
+    orb.wear(p.look, null);
     return tile;
   }) : []);
+  $("files").classList.toggle("one", online.length === 1);
   $("files-none").hidden = Boolean(online.length);
   renderEmpty($("files-none"), "Connect a computer to send files and folders to it.");
 
@@ -1247,7 +1254,18 @@ function renderTrouble(card, name, route, from, to) {
 
 let editing; // the scene in the panel at the side
 let parts; // the controls of that panel, and the scene they are for
-const orbs = new Map(); // each scene has a ball of colour, which stays the same while its tile is made anew
+const orbs = new Map(); // the ball of colour of each scene
+
+/** The ball of a scene or a computer. It stays the same one while its tile is made anew. */
+function orbFor(all, id) {
+  if (!all.has(id)) all.set(id, new Orb(40 + 40 * Math.random()));
+  return all.get(id);
+}
+
+/** Forget those whose scene or computer is gone. */
+function dropOrbs(all, list) {
+  for (const [id, orb] of all) if (!list.some((one) => one.id === id)) { orb.remove(); all.delete(id); }
+}
 
 const said = (value) => JSON.stringify(value ?? null);
 
@@ -1280,7 +1298,7 @@ function renderScenes() {
   $("scenes-none").hidden = ready;
   renderEmpty($("scenes-none"), "Connect a computer to set where sound and the microphone go in one press.");
   $("scenes").hidden = !ready;
-  for (const [id, orb] of orbs) if (!list.some((s) => s.id === id)) { orb.remove(); orbs.delete(id); }
+  dropOrbs(orbs, list);
   if (!list.some((s) => s.id === editing)) editing = (list.find((s) => s.id === desk?.scene) || list[0])?.id;
   if (ready) {
     keep($("scenes"), [list.map((s) => [s.id, s.name, s.look, describe(s)]), desk.scene, desk.online], () => [
@@ -1294,8 +1312,7 @@ function renderScenes() {
 
 function sceneTile(s) {
   const on = s.id === desk.scene, use = () => useScene(on ? null : s.id);
-  if (!orbs.has(s.id)) orbs.set(s.id, new Orb(40 + 40 * Math.random()));
-  const orb = orbs.get(s.id);
+  const orb = orbFor(orbs, s.id);
   const tile = el("div", { className: `tile opens${on ? " selected" : ""}`, onclick: use }, orb.node,
     el("div", { className: "label" }, el("b", { textContent: s.name }), el("span", { textContent: describe(s) })), on ? badge("On", true) : "",
     el("div", { className: "more" }, el("div", {},
