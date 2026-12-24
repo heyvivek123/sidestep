@@ -1,16 +1,105 @@
-# Rybbon
+<h1 align="center"><img src="docs/icon.png" alt="Rybbon" width="120"></h1>
 
-One mouse and keyboard for all your computers. Move the cursor off the edge of one
-screen and it carries on to the next computer. Copied text follows you.
+<p align="center"><b>One mouse and keyboard for your Mac and PC</b></p>
 
-It was called Sidestep up to version 0.13. An installed copy updates itself to the new name and keeps its settings, computers and permissions.
+<p align="center">
+  <a href="https://github.com/heyvivek123/sidestep/releases/latest/download/Rybbon-Mac.dmg"><b>Download for Mac</b></a> &nbsp;·&nbsp;
+  <a href="https://github.com/heyvivek123/sidestep/releases/latest/download/Rybbon-Setup.exe"><b>Download for Windows</b></a> &nbsp;·&nbsp;
+  <a href="https://heyvivek123.github.io/sidestep/">Try it in your browser</a> &nbsp;·&nbsp;
+  <a href="https://heyvivek123.github.io/sidestep/guide.html">Guide</a>
+</p>
+
+Rybbon joins the computers on your desk, so a Mac and a PC feel like one. Move the cursor off the edge of one
+screen and it carries on to the next computer, and the keyboard goes with it. Copied text, files, sound, the microphone
+and the camera cross over too. It is free, needs no account, and nothing goes through a cloud.
+
+**On this page:** [Tour](#tour) · [All features](#all-features) · [Install](#install) · [First steps](#first-steps) ·
+[How each part works](#how-each-part-works) · [Limits](#limits-in-this-version) · [Security](#security) · [Code](#code)
+
+## Tour
+
+### Desk
+
+Place each screen as it stands on your desk. Move the laptop to the other side, and the cursor crosses there.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/images/desk-dark.webp">
+  <img src=".github/images/desk.webp" alt="The Desk page: a monitor and a laptop side by side, with the response time below" width="100%">
+</picture>
+
+### Sound
+
+Hear your PC through the earphones in your MacBook, or the other way round. The microphone has a route of its own.
+Each computer is a ball of colour that moves with the sound.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/images/sound-dark.webp">
+  <img src=".github/images/sound.webp" alt="The Sound page: two pairs of colourful balls, for listening and for the microphone" width="100%">
+</picture>
+
+### Files
+
+Drop files or a whole folder on a computer. They arrive in its Downloads folder.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/images/files-dark.webp">
+  <img src=".github/images/files.webp" alt="The Files page: a folder on its way, with speed, time left and progress" width="100%">
+</picture>
+
+### Camera
+
+Use the MacBook's camera in a call on Windows. It is only on while a program uses it, and the two balls join while it is.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/images/camera-dark.webp">
+  <img src=".github/images/camera.webp" alt="The Camera page: two balls of colour melted into one while the camera is used" width="100%">
+</picture>
+
+### Scenes
+
+Set where sound and the microphone go for calls, work and films, in one press.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/images/scenes-dark.webp">
+  <img src=".github/images/scenes.webp" alt="The Scenes page: Call, Work and Movie night, with the settings of one beside them" width="100%">
+</picture>
+
+### See screen and the quick panel
+
+| The other computer's screen, in a window that stays in front | One click in the menu bar, or by the clock on Windows |
+| :---: | :---: |
+| <picture>  <source media="(prefers-color-scheme: dark)" srcset="docs/img/peek-dark.webp">  <img src="docs/img/peek.webp" alt="A window that shows the screen of the other computer" width="560"></picture> | <picture>  <source media="(prefers-color-scheme: dark)" srcset="docs/img/quick-dark.webp">  <img src="docs/img/quick.webp" alt="The quick panel, with computers, scenes, sound and shortcuts" width="270"></picture> |
+
+## All features
+
+| | Feature | What it does |
+| --- | --- | --- |
+| **Control** | One mouse and keyboard | Crosses at the edge where your screens meet |
+| | Lock cursor | Keeps the cursor on one computer while you play |
+| | Shortcuts | Ctrl+Alt+Esc always brings the cursor back. Ctrl+Alt+1, 2 and up jump to a computer |
+| | Edge light | A light along the side where the cursor crosses, in the colours of the computer it goes to |
+| **Share** | Copy and paste | Text and images copied on one computer paste on the other |
+| | Copied | The last things you copied on any computer, in memory only |
+| | Files and folders | Drop them on a computer, with speed and time left |
+| **Sound** | Listen | Hear one computer on another |
+| | Follow my earphones | The sound moves to the computer you plug them into |
+| | Microphone | Use one computer's microphone on another |
+| | Scenes | Set all of it in one press, and undo it in one more |
+| **See** | See screen | The other computer's screen as video, at up to 60 frames a second |
+| | Camera | A Mac's camera, in any 64-bit call or recording program on Windows |
+| **Every day** | Quick panel | The most used switches, one click away |
+| | Low power mode | Stops everything that moves, by hand, on low battery or on a schedule |
+| | Updates by themselves | New versions install once nothing has been in use for five minutes |
+| | Runs in the background | Also after Cmd+Q, and from login if you like |
+| **Look** | Light and dark | Follows the system, or as you choose |
+| | Sixteen gradients | Each computer has its own, everywhere in the app |
 
 ## Install
 
 | System | How |
 | --- | --- |
-| macOS 11 or newer | Open the `.dmg` and drag Rybbon into Applications. |
-| Windows 10/11 | Run `Rybbon-Setup.exe`. No administrator rights needed. |
+| Mac with Apple silicon, macOS 11 or newer | Open [`Rybbon-Mac.dmg`](https://github.com/heyvivek123/sidestep/releases/latest/download/Rybbon-Mac.dmg) and drag Rybbon into Applications. |
+| Windows 10/11 | Run [`Rybbon-Setup.exe`](https://github.com/heyvivek123/sidestep/releases/latest/download/Rybbon-Setup.exe). No administrator rights needed. |
 | Linux (X11) | Run `run.sh` from this folder. Needs Python 3.11 or newer and `xclip`. |
 
 The apps are not signed with a paid developer certificate, so each system asks once:
@@ -25,11 +114,15 @@ Every computer needs the same version of Rybbon. The installed app looks for a n
 and installs it on all connected computers once none of them has been in use for five minutes. Turn off **Update automatically** under
 **Settings** to press **Update now** yourself instead. A Mac may ask for its permission again after an update.
 
-## Use
+It was called Sidestep up to version 0.13. An installed copy updates itself to the new name and keeps its settings, computers and permissions.
+
+## First steps
 
 1. On the computer with the mouse and keyboard, choose **It has my mouse and keyboard**, then **Add computer**.
 2. On the other computer, choose **I want to control it from another computer** and enter the code.
 3. Drag the computers in the window to match your desk.
+
+## How each part works
 
 The window is the same on every computer, and a change made on one shows on the others.
 
@@ -50,7 +143,7 @@ edit it, or add a new one, which starts with the sound as it is set now. Turning
 over full screen games and videos, and can be turned off with **Edge light** under **Settings**.
 
 **Low power mode** under **Settings** stops everything that moves on that computer: animations, the edge light and live
-graphs. It also looks for changes less often, and sends fewer pictures of its screen and camera. The **Low power** tab turns it
+graphs. It also looks for changes less often, and sends fewer frames of its screen and camera. The **Low power** tab turns it
 on by itself on low battery or on a schedule. Turning it off by hand holds until the reason has passed.
 
 **Listen to one computer on another** from the **Sound** page: choose where it plays and where you hear it.
@@ -69,7 +162,7 @@ whichever microphone that computer has selected; pick one by name to always use 
 as the microphone in your call or recording program.
 
 **See the screen of another computer** with **See screen** on the desk or in the quick panel. It opens in a small
-window that stays in front and can fill the screen. It is sent as video, at up to 60 pictures a second, and the window
+window that stays in front and can fill the screen. It is sent as video, at up to 60 frames a second, and the window
 says how many arrive and how old they are. A Mac has to allow it once, under **Screen & System Audio Recording**.
 Under **Settings**, each computer can keep its screen to itself.
 
@@ -130,4 +223,7 @@ The front page of the website runs the real window with made-up computers (`docs
 
 Run the tests on Linux with `pip install -e .[test]` and `pytest`. They need `xvfb xdotool xclip xterm`.
 
-Every push to `main` builds and tests the apps on GitHub. Pushing a tag such as `v0.2.0` publishes them as a release.
+Every push to `main` builds and tests the apps on GitHub. When it has a new version number in `sidestep/__init__.py`,
+they are published as a release.
+
+Mac and Windows are trademarks of their owners. Rybbon is not made by Apple or Microsoft.
