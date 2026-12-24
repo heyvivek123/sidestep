@@ -67,20 +67,15 @@ function drawDots(node, text, label = text) {
 
 /* Sound */
 
-/** Turns the last moments of a sound into what the graphics show. */
+/** Turns the last moments of a sound into what moves the balls of colour in orbs.js. */
 class Sound {
-  bands = new Float32Array(24); // 0 to 1, low notes to high
-  level = 0;
+  level = 0; // 0 to 1
   hits = []; // the latest drums, notes and syllables: when, how strong and how high, both 0 to 1
   usual = [0, 0, 0]; // how loud its low, middle and high notes have been lately
-  peaks = []; // loudest moment of each update, positive or negative
-  updated = 0;
   playing = false;
 
   /** base64 is stereo, 16 bit; empty while nothing plays. */
   hear(base64) {
-    const now = performance.now();
-    this.updated = now;
     const wave = new Float32Array(2048);
     if (base64) {
       const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
@@ -89,31 +84,22 @@ class Sound {
         wave[i] = (samples[2 * i] + samples[2 * i + 1]) / 65536;
       }
     }
-    let peak = 0, sum = 0;
-    for (const v of wave) {
-      sum += v * v;
-      if (Math.abs(v) > Math.abs(peak)) peak = v;
-    }
-    const loud = (v) => Math.min(1, Math.max(0, (20 * Math.log10(v + 1e-6) + 54) / 48)); // -54 to -6 dB
-    this.goal = { level: loud(Math.sqrt(sum / wave.length)), bands: this.#spectrum(wave) };
-    this.#listen(now);
-    // Speech swings both ways; alternate so that the line reads as a pulse rather than a hill.
-    const turn = this.peaks.length % 2 ? 1 : -1;
-    this.peaks.push(this.goal.level < .02 ? 0 : turn * loud(Math.abs(peak)) * (turn > 0 ? 1 : .6));
-    if (this.peaks.length > 400) this.peaks.splice(0, 200); // even, so the turns stay in step
+    const strength = Math.sqrt(wave.reduce((sum, v) => sum + v * v, 0) / wave.length);
+    this.goal = Math.min(1, Math.max(0, (20 * Math.log10(strength + 1e-6) + 54) / 48)); // -54 to -6 dB
+    this.#listen(this.#spectrum(wave), performance.now());
   }
 
   /** Drums, notes and syllables stand out from what was just heard, each among the low, the middle or the high notes. */
-  #listen(now) {
+  #listen(bands, now) {
     this.hits = this.hits.filter((hit) => now - hit.at < 3000);
     // Where among the notes it got louder: 0 for a deep drum, 1 for a hiss.
-    const more = Array.from(this.goal.bands, (v, i) => Math.max(0, v - (this.before?.[i] || 0)) ** 2);
+    const more = Array.from(bands, (v, i) => Math.max(0, v - (this.before?.[i] || 0)) ** 2);
     const high = more.reduce((sum, v, i) => sum + v * i, 0) / (more.reduce((a, b) => a + b, 0) || 1) / (more.length - 1);
-    this.before = this.goal.bands;
+    this.before = bands;
     [[0, 7], [7, 15], [15, 24]].forEach(([from, to], part) => {
-      const notes = this.goal.bands.slice(from, to).sort().slice(-4); // a note is in few of them
+      const notes = bands.slice(from, to).sort().slice(-4); // a note is in few of them
       const loud = notes.reduce((a, b) => a + b, 0) / notes.length;
-      const force = Math.min(1, (loud - this.usual[part]) * 3.6) * (.55 + .45 * this.goal.level);
+      const force = Math.min(1, (loud - this.usual[part]) * 3.6) * (.55 + .45 * this.goal);
       this.usual[part] += (loud - this.usual[part]) * (loud > this.usual[part] ? .5 : .3);
       const before = this.hits.findLast((hit) => hit.part === part), latest = this.hits.at(-1);
       if (before && now - before.at < 110) before.force = Math.max(before.force, force); // still getting louder
@@ -123,6 +109,7 @@ class Sound {
     });
   }
 
+  /** How loud each of 24 ranges of notes is, low to high, 0 to 1. */
   #spectrum(wave) {
     const n = wave.length, re = new Float32Array(n), im = new Float32Array(n);
     for (let i = 0, j = 0; i < n; i++) {
@@ -141,9 +128,9 @@ class Sound {
         }
       }
     }
-    const count = this.bands.length, hz = 48000 / n;
+    const count = 24, hz = 48000 / n;
     const edge = (i) => 60 * (12000 / 60) ** (i / count);
-    return this.bands.map((_, i) => {
+    return Float32Array.from({ length: count }, (_, i) => {
       const from = Math.max(1, Math.round(edge(i) / hz)), to = Math.max(from + 1, Math.round(edge(i + 1) / hz));
       let most = 0;
       for (let b = from; b < to; b++) most = Math.max(most, Math.hypot(re[b], im[b]));
@@ -153,81 +140,9 @@ class Sound {
     });
   }
 
-  /** Move what is shown towards what was last heard: up quickly, down slowly. */
+  /** Move towards what was last heard: up quickly, down slowly. */
   ease() {
-    if (!this.goal) return;
-    const step = (now, goal) => now + (goal - now) * (goal > now ? .45 : .12);
-    this.level = step(this.level, this.goal.level);
-    this.bands.forEach((v, i) => (this.bands[i] = step(v, this.goal.bands[i])));
-  }
-}
-
-/** Columns of dots, one for each range of notes. */
-function drawBars(canvas, sound) {
-  const s = sheet(canvas);
-  if (!s) return;
-  const { g, width, height } = s, pitch = 9.4, rise = 8.2, r = 2;
-  const columns = Math.floor((width - 2 * r) / pitch) + 1, rows = Math.floor((height - 2 * r - 4) / rise) + 1;
-  const left = (width - (columns - 1) * pitch) / 2;
-  for (let c = 0; c < columns; c++) {
-    const at = (c / Math.max(1, columns - 1)) * (sound.bands.length - 1), i = Math.floor(at);
-    const next = sound.bands[Math.min(i + 1, sound.bands.length - 1)];
-    const value = (sound.bands[i] + (next - sound.bands[i]) * (at - i)) * rows;
-    for (let row = 0; row < rows; row++) {
-      const lit = Math.min(1, Math.max(0, value - row));
-      if (!lit && row) continue;
-      g.globalAlpha = row ? lit : .25 + .75 * lit;
-      dot(g, left + c * pitch, height - r - 2 - row * rise, r);
-    }
-  }
-}
-
-/** A pulse line that moves along as you speak, over a ruler whose needle shows how loud it is. */
-function drawPulse(canvas, sound, time, every) {
-  const s = sheet(canvas);
-  if (!s) return;
-  const { g, width, height } = s, ruler = 26, room = height - ruler - 10, middle = room * .56, gap = 15;
-  g.lineWidth = 1;
-  g.globalAlpha = .45;
-  g.setLineDash([3, 3]);
-  line(g, [[0, middle], [width, middle]]);
-  g.setLineDash([]);
-
-  const count = Math.ceil(width / gap) + 2, slide = sound.playing ? Math.min(1, (time - sound.updated) / every) : 1;
-  const points = Array.from({ length: count }, (_, i) => {
-    const value = sound.playing ? sound.peaks.at(-1 - i) || 0 : 0;
-    return [width + gap * (1 - slide) - i * gap, middle - value * (middle - 6)];
-  }).reverse();
-  const at = (x) => {
-    const i = points.findIndex((p) => p[0] >= x);
-    if (i < 1) return middle;
-    const [a, b] = [points[i - 1], points[i]];
-    return a[1] + ((b[1] - a[1]) * (x - a[0])) / (b[0] - a[0]);
-  };
-  g.save();
-  g.beginPath();
-  g.rect(0, 0, width, room + 4);
-  g.clip();
-  g.strokeStyle = GREEN;
-  g.globalAlpha = .4;
-  for (let x = 4; x < width; x += 6) if (Math.abs(at(x) - middle) > 1) line(g, [[x, middle], [x, at(x)]]);
-  g.globalAlpha = 1;
-  g.lineWidth = 1.5;
-  line(g, points);
-  g.restore();
-  const seen = points.filter(([x]) => x > 5 && x < width - 5);
-  const top = seen.reduce((a, b) => (b[1] < a[1] ? b : a), [0, middle]), low = seen.reduce((a, b) => (b[1] > a[1] ? b : a), [0, middle]);
-  g.globalAlpha = 1;
-  if (low[1] > middle + 3) dot(g, ...low, 2.7);
-  if (top[1] < middle - 3) glow(g, ...top);
-
-  g.strokeStyle = getComputedStyle(canvas).color;
-  const step = 8, ticks = Math.floor((width - 4) / step), start = (width - ticks * step) / 2, needle = Math.round(sound.level * ticks);
-  for (let i = 0; i <= ticks; i++) {
-    const long = i === needle ? ruler : i % 5 ? 12 : 18;
-    g.globalAlpha = i === needle ? 1 : i % 5 ? .25 : .5;
-    g.lineWidth = i === needle ? 2.4 : 1;
-    line(g, [[start + i * step, height - 2], [start + i * step, height - 2 - long + 2]]);
+    if (this.goal !== undefined) this.level += (this.goal - this.level) * (this.goal > this.level ? .45 : .12);
   }
 }
 

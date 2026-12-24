@@ -110,7 +110,7 @@ somebody can see this screen. In a window under 760 px the pages stand above the
 a border, what is on or chosen gets the highlight colour, and gradients stay only on the small ones to choose from and on the drawn
 computers. Check a new control there too.
 
-**Graphs of sound** show only while there is sound to draw.
+**Sound** has no graph. The balls of colour show that it plays, and how loud.
 
 ## Motion
 

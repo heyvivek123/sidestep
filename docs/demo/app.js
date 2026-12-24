@@ -1019,21 +1019,12 @@ const cards = {};
 
 const WAVES_EVERY = 60; // milliseconds between looks at the sound
 const heard = { sound: new Sound(), mic: new Sound() };
-let drawing = false;
+let following = false;
 
-/** Draw both routes. Goes on by itself for as long as sound is live and this page is open. */
-function drawSound(time = performance.now()) {
-  for (const [name, sound] of Object.entries(heard)) {
-    const card = cards[name];
-    if (!card || !sound.playing) continue;
-    sound.ease();
-    (name === "mic" ? drawPulse : drawBars)(card.graph, sound, time, WAVES_EVERY);
-  }
-}
-
-async function followSound() {
-  if (drawing) return;
-  drawing = true;
+/** Listen to both routes, for as long as sound is live and this page is open. The balls of colour move to it. */
+function followSound() {
+  if (following) return;
+  following = true;
   let asked = 0, asking = false;
   const listen = async () => {
     asking = true;
@@ -1044,10 +1035,10 @@ async function followSound() {
     asking = false;
   };
   const frame = (time) => {
-    drawing = !lowPower() && page === "sound" && Object.values(heard).some((sound) => sound.playing);
-    if (!asking && drawing && time - asked >= WAVES_EVERY) { asked = time; listen(); }
-    drawSound(time);
-    if (drawing) requestAnimationFrame(frame);
+    following = !lowPower() && page === "sound" && Object.values(heard).some((sound) => sound.playing);
+    if (!asking && following && time - asked >= WAVES_EVERY) { asked = time; listen(); }
+    for (const sound of Object.values(heard)) if (sound.playing) sound.ease();
+    if (following) requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
 }
@@ -1072,8 +1063,6 @@ function routeCard(name) {
   card.swap = el("button", { className: "swap", id: name + "-swap", ariaLabel: "Swap the two computers", title: "Swap",
     onclick: () => { card.turns = (card.turns || 0) + 1; card.swap.firstChild.style.rotate = card.turns * 180 + "deg"; change({ from: card.route.to }); } },
     icon("swap"));
-  card.graph = el("canvas", { ariaHidden: "true" });
-  card.graphBox = el("div", { className: "graph", hidden: true }, card.graph);
   card.note = el("p", { className: "soft" });
   card.help = el("button", { className: "dark", id: name + "-help" });
   card.output = el("select", { id: name + "-output", ariaLabel: "Play its sound through" });
@@ -1088,7 +1077,6 @@ function routeCard(name) {
     el("div", { className: "row" }, el("h2", { textContent: text.title }), card.status),
     el("p", { className: "soft", textContent: text.hint }),
     el("div", { className: "ends orbs" }, card.from.tile, card.swap, card.to.tile),
-    card.graphBox,
     card.trouble,
     el("div", { className: "rows" },
       el("label", {}, name === "mic" ? "Share the microphone" : "Share the sound", card.on),
@@ -1145,9 +1133,6 @@ function renderSound() {
     if (document.activeElement !== card.volume) card.volume.value = route.volume;
     card.showVolume();
     renderTrouble(card, name, route, from, to);
-    const appears = live && card.graphBox.hidden;
-    card.graphBox.hidden = !live;
-    if (appears) reveal([card.graphBox]);
     if (heard[name].playing !== live) {
       heard[name] = new Sound();
       heard[name].playing = live;
