@@ -73,6 +73,8 @@ def call(url, path, body=None, **args):
         raise SystemExit(f"{path}: {e.read().decode()}")
 
 
+if sys.platform == "win32":
+    assert list(Path(program).parent.rglob("sidestep-camera.dll")), "the camera is missing from the app"
 copies = [start("host"), start("guest", "--hidden")]
 try:
     host, guest = (address(home) for home, _, _ in copies)

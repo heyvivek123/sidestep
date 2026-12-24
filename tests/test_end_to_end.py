@@ -790,3 +790,59 @@ def test_one_guest_sees_another_through_the_host(pair, tmp_path, monkeypatch):
             wait(lambda: third.screens.look("nobody", 0, "", "", 800)[1], 1.5)
     finally:
         third.stop()
+
+
+def test_the_camera_of_the_guest_is_used_on_the_host(pair):
+    from sidestep.backends.x11 import _Webcam
+    from sidestep.webcam import SIZE
+    host, guest = pair
+    pc, mac = host.config["id"], guest.config["id"]
+    wait(lambda: guest.do("state", {})["desk"])
+    camera = lambda engine=host: engine.do("state", {})["camera"] if engine is host else engine.do("state", {})["desk"]["camera"]
+    assert (camera()["from"], camera()["to"], camera()["status"]) == (mac, pc, "off")
+    # Turned on in the window of the other computer.
+    guest.do("set_camera", {"changes": {"on": True}})
+    wait(lambda: camera(guest)["status"] == "ready" and camera(guest)["names"] == ["Test camera", "Second camera"])
+    assert not _Webcam.open, "the camera has to stay off until it is wanted"
+    shown = host.backend.shown
+    # A program that only lists the cameras does not turn it on.
+    shown.wanted = True
+    time.sleep(.2)
+    shown.wanted = False
+    time.sleep(.6)
+    assert not _Webcam.open and not shown.pictures
+    shown.wanted = True
+    wait(lambda: len(shown.pictures) > 10)
+    assert len(shown.pictures[-1]) == SIZE[0] * SIZE[1] * 3
+    blue, _, red = shown.pictures[-1][:3]
+    assert red > 200 and blue < 60
+    wait(lambda: camera(guest)["status"] == "live")
+    assert not guest.do("state", {})["watched_by"]
+    begun = len(shown.pictures)
+    time.sleep(1)
+    assert len(shown.pictures) - begun > 20
+    # Another camera, without stopping.
+    host.do("set_camera", {"changes": {"device": "Second camera"}})
+    wait(lambda: shown.pictures[-1][0] > 180)
+    assert _Webcam.open == 1
+    # The program is done with it.
+    shown.wanted = False
+    wait(lambda: not _Webcam.open, 8)
+    wait(lambda: camera()["status"] == "ready")
+    # Its own window can show the picture too.
+    wait(lambda: guest.screens.look(mac, 0, "", "live", 1280, "camera")[1])
+    host.do("set_camera", {"changes": {"on": False}})
+    wait(lambda: not _Webcam.open)
+    wait(lambda: host.backend.shown is None)
+    assert "turned%20off" in wait(lambda: host.screens.look(mac, 0, "", "starting", 1280, "camera")[0]["X-Detail"])
+
+
+def test_the_camera_needs_two_different_computers(pair):
+    host, guest = pair
+    with pytest.raises(UserError):
+        host.do("set_camera", {"changes": {"to": guest.config["id"]}})
+    wait(lambda: guest.do("state", {})["desk"])
+    host.do("set_camera", {"changes": {"from": host.config["id"], "to": guest.config["id"], "on": True}})
+    wait(lambda: guest.do("state", {})["desk"]["camera"]["status"] == "ready" and getattr(guest.backend, "shown", None))
+    guest.backend.shown.wanted = True
+    wait(lambda: len(guest.backend.shown.pictures) > 5)

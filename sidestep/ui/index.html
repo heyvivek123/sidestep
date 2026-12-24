@@ -57,6 +57,7 @@
       <button data-page="desk">Desk</button>
       <button data-page="files">Files</button>
       <button data-page="sound">Sound</button>
+      <button data-page="camera">Camera</button>
     </nav>
     <div id="computers" class="pills"></div>
     <section class="dock" aria-label="Status">
@@ -172,6 +173,21 @@
       </header>
       <p id="sound-none" class="card soft">Connect a computer first. Its sound will show up here.</p>
       <div id="routes" class="routes"></div>
+    </section>
+
+    <section id="page-camera">
+      <header>
+        <h1>Camera</h1>
+        <p class="soft">Use one computer's camera in calls and recordings on another.</p>
+      </header>
+      <p id="camera-none" class="card soft"></p>
+      <div id="camera" class="card camera">
+        <div id="camera-view" class="view">
+          <div class="label"><b id="camera-why"></b></div>
+          <canvas id="camera-picture" role="img" hidden></canvas>
+        </div>
+        <div id="camera-side"></div>
+      </div>
     </section>
 
     <section id="page-copied">

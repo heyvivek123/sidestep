@@ -25,6 +25,7 @@ DEFAULTS = {
     "appearance": "light",  # or "dark" or "system"
     "sound": {},  # host side: which computer's sound plays where; see sound.py
     "mic": {},
+    "camera": {},  # host side: whose camera is used where; see webcam.py
     "devices": {},  # host side: id -> name, token, x, y, os and per-computer options
     "hosts": {},  # guest side: id -> name, token, fingerprint, address, port
 }

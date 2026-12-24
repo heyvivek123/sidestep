@@ -204,6 +204,17 @@ class MacBackend:
         from .macscreen import Camera  # only when wanted: it takes memory
         return Camera(width, near)
 
+    def webcams(self):
+        from .macwebcam import names
+        return names()
+
+    def webcam(self, name):
+        from .macwebcam import Webcam
+        return Webcam(name)
+
+    def forget_camera(self, folder):
+        pass  # there is none for other programs on a Mac
+
     def full_screen(self):
         windows = Q.CGWindowListCopyWindowInfo(
             Q.kCGWindowListOptionOnScreenOnly | Q.kCGWindowListExcludeDesktopElements, Q.kCGNullWindowID) or ()

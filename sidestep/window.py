@@ -139,7 +139,8 @@ def serve(engine, on_show, on_hide, on_quit, choose_folder=None, choose_files=No
             args = dict(urllib.parse.parse_qsl(query, keep_blank_values=True))
             try:
                 about, picture = engine.screens.look(
-                    args["of"], float(args["after"]), args["cursor"], args["status"], int(args["width"]))
+                    args["of"], float(args["after"]), args["cursor"], args["status"], int(args["width"]),
+                    "camera" if args.get("what") == "camera" else "screen")
                 self._reply(200, picture, "image/jpeg", about)
             except (KeyError, ValueError, TimeoutError):
                 self._reply(400, b"{}")

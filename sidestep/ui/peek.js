@@ -2,8 +2,7 @@
 /* The small window that shows another computer's screen. */
 
 const of = new URLSearchParams(location.search).get("id");
-const brush = $("picture").getContext("2d");
-const now = { number: 0, status: "", cursor: "", detail: "" };
+let now = { number: 0, status: "", cursor: "", detail: "" }; // what is known of the picture
 
 // A Mac keeps the strip beside its camera to itself.
 const isFull = () => innerWidth >= screen.width && innerHeight >= screen.height - (state?.os === "macos" ? 45 : 1);
@@ -22,35 +21,6 @@ function fit() {
   const [x, y] = now.cursor.split(",");
   $("pointer").style.visibility = now.cursor ? "" : "hidden";
   if (now.cursor) $("pointer").style.translate = `${x * width * scale}px ${y * height * scale}px`;
-}
-
-async function follow() {
-  while (true) {
-    if (document.hidden) {
-      await new Promise((done) => document.addEventListener("visibilitychange", done, { once: true }));
-      continue;
-    }
-    try {
-      const answer = await fetch("look?" + new URLSearchParams({ of, after: now.number, cursor: now.cursor, status: now.status, width: wanted() }));
-      if (!answer.ok) throw new Error();
-      const said = (name) => answer.headers.get("X-" + name);
-      const blob = await answer.blob();
-      if (blob.size) {
-        const picture = await createImageBitmap(blob), size = $("picture");
-        if (size.width !== picture.width || size.height !== picture.height) [size.width, size.height] = [picture.width, picture.height];
-        brush.drawImage(picture, 0, 0);
-        picture.close();
-        now.number = Number(said("Number"));
-      }
-      Object.assign(now, { cursor: said("Cursor"), status: said("Status"), detail: decodeURIComponent(said("Detail")) });
-      draw();
-    } catch {
-      now.status = "";
-      now.detail = "";
-      draw();
-      await new Promise((done) => setTimeout(done, 1000));
-    }
-  }
 }
 
 function draw() {
@@ -115,4 +85,4 @@ addEventListener("pointermove", () => {
 refresh();
 setInterval(refresh, 500);
 document.addEventListener("visibilitychange", refresh);
-follow();
+followPictures($("picture"), () => ({ of, width: wanted() }), (news) => { now = news; draw(); });

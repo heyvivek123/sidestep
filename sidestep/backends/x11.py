@@ -1,3 +1,4 @@
+import io
 import os
 import select
 import shutil
@@ -89,6 +90,21 @@ class X11Backend:
 
     def camera(self, width, near):
         return _Camera(width, self._display.get_display_name())
+
+    # Cameras, for the tests
+
+    def webcams(self):
+        return ["Test camera", "Second camera"]
+
+    def webcam(self, name):
+        return _Webcam(name)
+
+    def virtual_camera(self, folder):
+        self.shown = _Shown()
+        return self.shown
+
+    def forget_camera(self, folder):
+        self.shown = None
 
     def full_screen(self):
         atom = self._display.get_atom
@@ -326,6 +342,42 @@ class _Grabber:
             and following.detail == release.detail
             and following.time - release.time < 2
         )
+
+
+class _Webcam:
+    open = 0
+
+    def __init__(self, name):
+        self._name, self._n = name, 0
+        _Webcam.open += 1
+
+    def take(self, timeout):
+        from PIL import Image
+        time.sleep(1 / 30)
+        self._n += 1
+        out = io.BytesIO()
+        Image.new("RGB", (1280, 720), (30, 60, 200) if self._name == "Second camera" else (220, 90, 40)).save(out, "JPEG")
+        return out.getvalue()
+
+    def close(self):
+        _Webcam.open -= 1
+
+
+class _Shown:
+    """What other programs would see."""
+    wanted = False
+
+    def __init__(self):
+        self.pictures = []
+
+    def used(self):
+        return self.wanted
+
+    def send(self, pixels):
+        self.pictures.append(pixels)
+
+    def close(self):
+        pass
 
 
 class _Camera:

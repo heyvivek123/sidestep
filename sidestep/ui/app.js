@@ -110,6 +110,7 @@ function render() {
     $("page-link").hidden = page !== "desk" || (desk && !adding);
     $("page-files").hidden = page !== "files";
     $("page-sound").hidden = page !== "sound";
+    $("page-camera").hidden = page !== "camera";
     $("page-scenes").hidden = page !== "scenes";
     $("page-copied").hidden = page !== "copied";
     $("page-settings").hidden = page !== "settings";
@@ -118,6 +119,7 @@ function render() {
     if (state.role === "guest") renderGuest();
     renderFiles();
     renderSound();
+    renderCamera();
     renderScenes();
     renderCopied();
     renderSettings();
@@ -1005,6 +1007,70 @@ function renderSound() {
   }
   if (Object.values(heard).some((sound) => sound.playing)) followSound();
   else drawSound();
+}
+
+/* Camera */
+
+let cam; // its card, once built
+let seeing = { number: 0, status: "" }; // how the picture on the page goes
+
+function cameraCard() {
+  const change = (changes) => run("set_camera", { changes });
+  const end = (side, text) => {
+    const label = el("b"), pick = el("select", { ariaLabel: text, onchange: (e) => change({ [side]: e.target.value }) });
+    const tile = el("div", { className: "tile end" }, el("div", { className: "label" }, el("span", { textContent: text }), label), icon("down"), pick);
+    return { tile, label, pick };
+  };
+  cam = { from: end("from", "Camera on"), to: end("to", "Used on"), status: badge(""), help: el("p", { className: "soft" }) };
+  cam.on = el("input", { type: "checkbox", className: "switch", id: "camera-on", onchange: (e) => change({ on: e.target.checked }) });
+  cam.device = el("select", { id: "camera-device", onchange: (e) => change({ device: e.target.value }) });
+  $("camera-side").append(
+    el("div", { className: "row" }, cam.status),
+    el("div", { className: "ends" }, cam.from.tile, cam.to.tile),
+    el("div", { className: "rows" },
+      el("label", {}, "Share the camera", cam.on),
+      el("label", {}, "Device", el("span", { className: "select" }, cam.device, icon("down")))),
+    cam.help);
+  followPictures($("camera-picture"), () => (page === "camera" && desk?.online && desk.camera?.on && desk.camera.status !== "waiting"
+    ? { of: desk.camera.from, what: "camera", width: 1280 } : null), (now) => { seeing = { ...now }; renderCamera(); });
+}
+
+function renderCamera() {
+  const view = desk?.online ? desk.camera : null;
+  $("camera").hidden = !view;
+  $("camera-none").hidden = Boolean(view);
+  say($("camera-none"), desk?.online && desk.devices.length ? "This works from a Mac to a Windows PC. Connect one of each, with the newest Sidestep on both."
+    : "Connect a computer first. Its camera will show up here.");
+  if (!view) return;
+  if (!cam) cameraCard();
+  const [from, to] = [find(view.from), find(view.to)];
+  for (const [end, computer, able] of [[cam.from, from, view.givers], [cam.to, to, view.takers]]) {
+    const choices = able.map(find).filter(Boolean);
+    end.tile.className = `tile end aura ${computer.lit ? computer.look : "offline"}${choices.length > 1 ? "" : " only"}`;
+    say(end.label, computer.name);
+    end.pick.disabled = choices.length < 2;
+    keepOptions(end.pick, choices, computer.id);
+  }
+  if (!view.on) seeing = { number: 0, status: "" };
+  const names = view.names, chosen = view.device;
+  const devices = [{ id: "", name: "Automatic" }, ...names.map((n) => ({ id: n, name: n }))];
+  if (chosen && !names.includes(chosen)) devices.push({ id: chosen, name: chosen + (names.length ? " (not connected)" : "") });
+  keepOptions(cam.device, devices, chosen);
+  cam.on.checked = view.on;
+
+  const live = view.on && seeing.status === "live" && seeing.number > 0;
+  const trouble = view.status === "failed" ? view.detail : view.on && seeing.status === "failed" ? seeing.detail : "";
+  say(cam.status, trouble ? "Needs attention" : { off: "Off", waiting: "Offline", starting: "Connecting", ready: "Ready", live: `Live on ${to.name}` }[view.status]);
+  cam.status.classList.toggle("on", !trouble && view.status === "live");
+  say(cam.help, trouble || (view.status === "live" ? `A program on ${to.name} is using it.`
+    : `Choose Sidestep Camera in any call on ${to.name}. The camera is only on while it is used there, or while you look at this page.`));
+  cam.help.classList.toggle("error", Boolean(trouble));
+  $("camera-view").className = `view aura ${from.lit ? from.look : "offline"}`;
+  say($("camera-why"), !view.on ? "The camera is off" : view.status === "waiting" ? "Not connected" : trouble ? "No picture" : "Connecting to its camera");
+  const was = $("camera-picture").hidden;
+  $("camera-picture").hidden = !live;
+  $("camera-picture").ariaLabel = `What the camera of ${from.name} sees`;
+  if (live && was) reveal([$("camera-picture")]);
 }
 
 function keepOptions(pick, computers, chosen) {

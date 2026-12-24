@@ -1,4 +1,4 @@
-"""Shows the screen of one computer on another, as pictures that follow what changes there.
+"""Shows the screen or camera of one computer on another, as pictures that follow what changes there.
 
 The computer that looks says when it has seen a picture, and only then gets the next one. So
 pictures never queue up, which would delay both them and the mouse. The cursor is sent by
@@ -40,10 +40,10 @@ def shrink(image, width):
 
 
 class Watch:
-    """What this computer knows of a screen it looks at."""
+    """What this computer knows of a screen or camera it looks at."""
 
-    def __init__(self, id_, width):
-        self.id, self.width = id_, width
+    def __init__(self, what, id_, width):
+        self.what, self.id, self.width = what, id_, width
         self.status, self.detail = "starting", ""
         self.number, self.picture, self.cursor = 0, None, None
         self.asked = time.monotonic()
@@ -60,7 +60,7 @@ class Watch:
 class Screens:
     def __init__(self, engine):
         self.engine = engine
-        self.watches = {}  # computer id -> Watch
+        self.watches = {}  # ("screen" or "camera", computer id) -> Watch
         self.watched_by = {}  # connection -> name of the computer that looks at this one
         self._showing = set()  # tasks
         self._summoned = {}  # number -> future with the connection
@@ -68,11 +68,11 @@ class Screens:
 
     # Looking
 
-    def look(self, id_, after, cursor, status, width):
+    def look(self, id_, after, cursor, status, width, what="screen"):
         """What is new since a window last asked, waiting a little for it. For the threads of the window's server."""
-        watch = self.watches.get(id_)
+        watch = self.watches.get((what, id_))
         if not watch or watch.task.done():
-            watch = asyncio.run_coroutine_threadsafe(self._begin(id_, width), self.engine.loop).result(5)
+            watch = asyncio.run_coroutine_threadsafe(self._begin(what, id_, width), self.engine.loop).result(5)
         watch.asked = time.monotonic()
         if watch.width != width:
             self.engine.loop.call_soon_threadsafe(self._resize, watch, width)
@@ -82,10 +82,10 @@ class Screens:
             return {"X-Status": watch.status, "X-Detail": urllib.parse.quote(watch.detail), "X-Number": str(watch.number),
                     "X-Cursor": point()}, watch.picture if watch.number > after else b""
 
-    async def _begin(self, id_, width):
-        watch = self.watches.get(id_)
+    async def _begin(self, what, id_, width):
+        watch = self.watches.get((what, id_))
         if not watch or watch.task.done():
-            watch = self.watches[id_] = Watch(id_, width)
+            watch = self.watches[what, id_] = Watch(what, id_, width)
             watch.task = asyncio.create_task(self._keep_looking(watch))
         return watch
 
@@ -124,11 +124,13 @@ class Screens:
             for task in tasks:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
-            if self.watches.get(watch.id) is watch:
-                del self.watches[watch.id]
+            if self.watches.get((watch.what, watch.id)) is watch:
+                del self.watches[watch.what, watch.id]
 
     async def _look(self, watch):
-        connection = watch.connection = await self.engine.role.reach_screen(watch.id, watch.width)
+        if watch.what == "camera" and watch.id == self.engine.config["id"]:
+            await self._film_camera(lambda picture: self._got(watch, picture))
+        connection = watch.connection = await self.engine.role.reach_screen(watch.id, watch.width, watch.what)
         pinger = asyncio.create_task(protocol.keep_alive(connection))
         try:
             while True:
@@ -139,8 +141,7 @@ class Screens:
                         raise ProtocolError("malformed message")
                     async with asyncio.timeout(protocol.DEAD_AFTER * 2):
                         picture = await connection.reader.readexactly(size)
-                    self._next += 1
-                    watch.tell(number=self._next, picture=picture, status="live", detail="")
+                    self._got(watch, picture)
                     connection.send("seen")
                 elif m["t"] == "cursor":
                     at = m.get("at")
@@ -155,6 +156,10 @@ class Screens:
             pinger.cancel()
             await connection.close()
 
+    def _got(self, watch, picture):
+        self._next += 1
+        watch.tell(number=self._next, picture=picture, status="live", detail="")
+
     def hide(self):
         """Stop showing this screen to anyone."""
         for connection in list(self.watched_by):
@@ -162,11 +167,11 @@ class Screens:
 
     # Between computers
 
-    async def summon(self, link, width):
-        """Have another computer connect and show its screen."""
+    async def summon(self, link, width, what):
+        """Have another computer connect and show its screen or camera."""
         number, arrived = uuid.uuid4().hex, asyncio.get_running_loop().create_future()
         self._summoned[number] = arrived, link.id
-        link.connection.send("show", id=number, width=width)
+        link.connection.send("show", id=number, width=width, what=what)
         try:
             async with asyncio.timeout(10):
                 return await arrived
@@ -183,12 +188,12 @@ class Screens:
             arrived.set_result(connection)
             await connection.writer.wait_closed()  # whoever wanted it closes it
         elif request["t"] == "watch":
-            host, of = self.engine.role, request.get("of")
+            host, of, what = self.engine.role, request.get("of"), request.get("what")
             name = host.config["devices"][id_]["name"]
             if of == host.config["id"]:
-                await self.show(connection, request.get("width"), name)
+                await self.show(connection, request.get("width"), name, what)
             elif of in host.links and of != id_:
-                far = await self.summon(host.links[of], request.get("width"))
+                far = await self.summon(host.links[of], request.get("width"), what)
                 try:
                     await _join(connection, far)
                 finally:
@@ -198,20 +203,22 @@ class Screens:
         else:
             raise ProtocolError("malformed message")
 
-    async def show(self, connection, width, name):
-        """Show this computer's screen until the other side goes."""
-        self.watched_by[connection] = name
+    async def show(self, connection, width, name, what="screen"):
+        """Show this computer's screen or camera until the other side goes."""
+        if what != "camera":
+            self.watched_by[connection] = name
         self._showing.add(asyncio.current_task())
         tasks = []
         view = {"width": _width(width), "camera": None}
         try:
-            if not self.engine.config["share_screen"]:
+            if what != "camera" and not self.engine.config["share_screen"]:
                 raise ScreenError(f"{self.engine.config['name']} does not let other computers see its screen. Turn that on in Settings there.")
             ready = asyncio.Event()
             ready.set()
             tasks = [asyncio.create_task(t) for t in (
                 self._listen(connection, view, ready), protocol.keep_alive(connection),
-                self._point(connection, view), self._film(connection, view, ready))]
+                *([self._film_camera(lambda picture: _send(connection, picture, ready), ready)] if what == "camera"
+                  else [self._point(connection, view), self._film(connection, view, ready)]))]
             done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             done.pop().result()
         except ScreenError as e:
@@ -268,23 +275,59 @@ class Screens:
                 if camera:
                     await asyncio.shield(asyncio.to_thread(camera.close))
                 width = view["width"]
-                opening = asyncio.ensure_future(asyncio.to_thread(backend.camera, width, at))
-                try:
-                    camera = view["camera"] = await asyncio.shield(opening)
-                except asyncio.CancelledError:
-                    opening.add_done_callback(lambda t: t.exception() or t.result().close())
-                    raise
-            taking = asyncio.ensure_future(asyncio.to_thread(camera.take, .5))
-            try:
-                picture = await asyncio.shield(taking)
-            except asyncio.CancelledError:
-                await asyncio.wait([taking])  # it must not be closed in the middle of this
-                raise
-            if picture:
+                camera = view["camera"] = await _open(backend.camera, width, at)
+            if picture := await _take(camera):
                 taken = time.monotonic()
-                ready.clear()
-                connection.send("picture", size=len(picture))
-                connection.writer.write(picture)
+                _send(connection, picture, ready)
+
+    async def _film_camera(self, send, ready=None):
+        """Send what this computer's camera sees for as long as it is lent. Each time once the last has been seen."""
+        camera = name = None
+        try:
+            for _ in range(10):  # that it was turned on may take a moment to get here
+                view = self.engine.webcam.view()
+                if view and view["on"]:
+                    break
+                await asyncio.sleep(.15)
+            while True:
+                if ready:
+                    await ready.wait()
+                chosen = self.engine.webcam.lent()["device"]
+                if not camera or chosen != name:
+                    if camera:
+                        closing, camera = camera, None
+                        await asyncio.shield(asyncio.to_thread(closing.close))
+                    camera, name = await _open(self.engine.backend.webcam, chosen), chosen
+                if picture := await _take(camera):
+                    send(picture)
+        finally:
+            if camera:
+                await asyncio.shield(asyncio.to_thread(camera.close))
+
+
+async def _open(kind, *args):
+    """Open something that takes pictures, and close it again if nobody waits for it any more."""
+    opening = asyncio.ensure_future(asyncio.to_thread(kind, *args))
+    try:
+        return await asyncio.shield(opening)
+    except asyncio.CancelledError:
+        opening.add_done_callback(lambda t: t.exception() or t.result().close())
+        raise
+
+
+async def _take(camera):
+    taking = asyncio.ensure_future(asyncio.to_thread(camera.take, .5))
+    try:
+        return await asyncio.shield(taking)
+    except asyncio.CancelledError:
+        await asyncio.wait([taking])  # it must not be closed in the middle of this
+        raise
+
+
+def _send(connection, picture, ready):
+    ready.clear()
+    connection.send("picture", size=len(picture))
+    connection.writer.write(picture)
 
 
 def _within(at, area):

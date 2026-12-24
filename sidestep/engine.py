@@ -25,6 +25,7 @@ from .keymap import SWAP_CTRL_META
 from .protocol import Connection, ProtocolError
 from .scenes import SceneError, Scenes
 from .screens import ScreenError, Screens
+from .webcam import Webcam
 from .sound import ROUTES, GuestSound, HostSound
 from .transfers import MAX_IMAGE, Offer, Transfers, check_files
 from .updates import Updates, number
@@ -42,7 +43,7 @@ DESK_SETTINGS = (*SWITCHES[len(OWN):], "edge_delay_ms")  # decided by the host f
 # What a computer may ask its host to do, so that both windows can do the same.
 SHARED = ("move_device", "set_device", "set_look", "switch", "set_locked", "forget_device",
           "start_pairing", "cancel_pairing", "set_setting",
-          "use_scene", "add_scene", "change_scene", "remove_scene")
+          "set_camera", "use_scene", "add_scene", "change_scene", "remove_scene")
 DEVICE_OPTIONS = {
     "speed": lambda v: min(3.0, max(0.25, float(v))),
     "swap_ctrl_meta": bool,
@@ -85,6 +86,7 @@ class Engine:
         self.updates = Updates(self)
         self.copied = Copied()
         self.screens = Screens(self)
+        self.webcam = Webcam(self)
         self._awake = False
         self.battery = None  # {"percent", "charging"} where there is one
         self._last_clip = None  # ("text", str) or ("image", png bytes)
@@ -150,12 +152,14 @@ class Engine:
         self.role = {"host": Host, "guest": Guest}.get(self.config["role"], lambda e: None)(self)
         if self.role:
             await self.role.start()
-            self._tasks = [asyncio.create_task(self._watch_clipboard()), asyncio.create_task(self._watch_battery())]
+            self._tasks = [asyncio.create_task(self._watch_clipboard()), asyncio.create_task(self._watch_battery()),
+                           asyncio.create_task(self.webcam.run())]
 
     async def _stop_role(self):
-        for task in list(self._tasks):
+        tasks, self._tasks = list(self._tasks), []
+        for task in tasks:
             task.cancel()
-        self._tasks = []
+        await asyncio.gather(*tasks, return_exceptions=True)
         await self.screens.stop()
         if self.role:
             await self.role.stop()
@@ -474,6 +478,7 @@ class Host:
         self.code = None
         self.error = None
         self.sound = HostSound(self)
+        self.engine.webcam.said.clear()
         self.offers = {}  # transfer id -> Offer waiting for its guest
         self._server = None
         self.notice = None  # why the cursor last had to come back
@@ -520,6 +525,7 @@ class Host:
             "locked": self.locked,
             "active": self.active.id if self.active else None,
             **self.scenes.state(),
+            "camera": self.camera(),
             "devices": [
                 {
                     "id": id_, "name": d["name"], "os": d["os"], "x": d["x"], "y": d["y"],
@@ -538,7 +544,7 @@ class Host:
         state = self.state()
         return {
             **{key: self.config[key] for key in ("id", "name", "look", *DESK_SETTINGS)},
-            **{key: state[key] for key in ("locked", "active", "devices", "scenes", "scene")},
+            **{key: state[key] for key in ("locked", "active", "devices", "scenes", "scene", "camera")},
             "os": self.backend.os_name, "address": lan_address(), "code": self._code(link.id),
             "battery": self.engine.battery,
         }
@@ -614,6 +620,18 @@ class Host:
                 computer["look"] = chosen["look"]
         chosen["look"] = look
         self.config.save()
+
+    def camera(self):
+        return self.engine.webcam.host_view()
+
+    def main_connection(self):
+        return None
+
+    def do_set_camera(self, changes):
+        try:
+            self.engine.webcam.change(changes)
+        except ProtocolError as e:
+            raise UserError(str(e)) from None
 
     async def do_forget_device(self, id):
         self.config["devices"].pop(id, None)
@@ -835,6 +853,8 @@ class Host:
                         self.do_set_look(message["look"], link.id)
                 elif message["t"] == "microphones":
                     self.sound.heard_of(link.id, message.get("names"), message.get("outputs"))
+                elif message["t"] == "camera":
+                    self.engine.webcam.heard_of(link.id, message)
                 elif message["t"] == "output":
                     self.engine.spawn(self._set_output(message.get("id"), message.get("name")))
                 elif message["t"] == "update":
@@ -890,13 +910,13 @@ class Host:
         finally:
             del self.offers[transfer.id]
 
-    async def reach_screen(self, id_, width):
-        """A connection on which another computer shows its screen."""
+    async def reach_screen(self, id_, width, what):
+        """A connection on which another computer shows its screen or camera."""
         link = self.links.get(id_)
         if not link:
             raise ScreenError("It is not connected.")
         try:
-            return await self.engine.screens.summon(link, width)
+            return await self.engine.screens.summon(link, width, what)
         except TimeoutError:
             raise ScreenError(f"{link.options['name']} did not answer. It may need the newest Sidestep.") from None
 
@@ -1241,13 +1261,19 @@ class Guest:
     def _take_desk(self, id_, desk):
         host = self.config["hosts"][id_]
         self.desks[id_] = desk
-        passing = ("online", "version", "battery", "delays", "locked", "active", "code", "address", "scene")
+        passing = ("camera", "online", "version", "battery", "delays", "locked", "active", "code", "address", "scene")
         lasting = {k: v for k, v in desk.items() if k not in passing}
         lasting["devices"] = [{k: v for k, v in d.items() if k not in passing} for d in desk["devices"]]
         name = str(desk["name"])[:64]
         if (host.get("desk"), host["name"]) != (lasting, name):
             host["desk"], host["name"] = lasting, name
             self.config.save()
+
+    def camera(self):
+        return (self.desks.get(self._main()) or {}).get("camera")
+
+    def main_connection(self):
+        return self.sessions.get(self._main())
 
     # Commands
 
@@ -1480,15 +1506,15 @@ class Guest:
             raise
         return connection
 
-    async def reach_screen(self, id_, width):
-        """A connection on which another computer shows its screen, by way of the host if it is another guest."""
+    async def reach_screen(self, id_, width, what):
+        """A connection on which another computer shows its screen or camera, by way of the host if it is another guest."""
         host = self._main()
         if host not in self.sessions:
             raise ScreenError("It is not connected.")
         if not _newer(self.versions.get(host), (0, 11)):
             raise ScreenError(f"{self.config['hosts'][host]['name']} needs the newest Sidestep first.")
         connection = await self.open_channel(host, "screen")
-        connection.send("watch", of=id_, width=width)
+        connection.send("watch", of=id_, width=width, what=what)
         return connection
 
     async def _show_screen(self, id_, m):
@@ -1497,7 +1523,7 @@ class Guest:
         try:
             connection = await self.open_channel(id_, "screen")
             connection.send("showing", id=m["id"])
-            await self.engine.screens.show(connection, m["width"], self.config["hosts"][id_]["name"])
+            await self.engine.screens.show(connection, m["width"], self.config["hosts"][id_]["name"], m.get("what"))
         except (*NETWORK_ERRORS, ProtocolError):
             pass  # nobody looks any more, or the other side tries again
         finally:

@@ -243,6 +243,17 @@ class WindowsBackend:
         from .winscreen import Camera
         return Camera(width, near)
 
+    def webcams(self):
+        return []  # it only uses the cameras of others
+
+    def virtual_camera(self, folder):
+        from .wincam import Camera
+        return Camera(folder)
+
+    def forget_camera(self, folder):
+        from .wincam import forget
+        forget(folder)
+
     def full_screen(self):
         window = ForegroundWindow()
         name = ctypes.create_unicode_buffer(64)

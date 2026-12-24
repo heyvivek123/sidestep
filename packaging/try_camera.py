@@ -1,81 +1,144 @@
-import ctypes, sys, time, winreg, threading, subprocess, os
-from ctypes import wintypes
-from pathlib import Path
-dll=Path("sidestep/backends/camera/sidestep-camera.dll").resolve()
-if len(sys.argv)>1:
-    import cv2, numpy
-    from pygrabber.dshow_graph import FilterGraph
-    out=open(sys.argv[1],"w")
-    try:
-        names=FilterGraph().get_input_devices(); print("devices",names,file=out)
-        c=cv2.VideoCapture(names.index("Sidestep Camera"),cv2.CAP_DSHOW)
-        print("open",c.isOpened(),file=out)
-        t=time.time(); n=0
-        while time.time()-t<3:
-            ok,f=c.read(); n+=ok
-        print("frames",n,None if f is None else (f.shape,f[100,100].tolist(),f[600,1000].tolist()),file=out)
-    except BaseException as e: print(repr(e),file=out)
-    out.close(); sys.exit()
-adv=ctypes.WinDLL("advapi32")
-lib=ctypes.CDLL(str(dll))
-HKCR=wintypes.HKEY(0xFFFFFFFF80000000)
-adv.RegOverridePredefKey.argtypes=[wintypes.HKEY,wintypes.HKEY]
-with winreg.CreateKey(winreg.HKEY_CURRENT_USER,r"Software\Classes") as k:
-    print("override",adv.RegOverridePredefKey(HKCR,wintypes.HKEY(int(k))))
-    print("register",hex(lib.DllRegisterServer()&0xffffffff))
-    print("back",adv.RegOverridePredefKey(HKCR,None))
-def dump(root,path,d=0):
-    try: k=winreg.OpenKey(root,path)
-    except OSError as e: print("  "*d,path,"-",e); return
-    for i in range(winreg.QueryInfoKey(k)[1]):
-        n,v,t=winreg.EnumValue(k,i); print("  "*d,path[-45:],n,(v.hex() if isinstance(v,bytes) else str(v)[:90]))
-    for i in range(winreg.QueryInfoKey(k)[0]): dump(root,path+"\\"+winreg.EnumKey(k,i),d+1)
-C="{5B1D2C7E-93A4-4E0B-8C56-2F7A61D0E9B3}"; V="{860BB310-5D01-11D0-BD3B-00A0C911CE86}"
-for r,n in ((winreg.HKEY_CURRENT_USER,"HKCU"),(winreg.HKEY_LOCAL_MACHINE,"HKLM")):
-    print(n); dump(r,"Software\\Classes\\CLSID\\"+C); dump(r,"Software\\Classes\\CLSID\\"+V+"\\Instance\\Sidestep Camera")
-lib.scCreateCamera.restype=ctypes.c_void_p; lib.scCreateCamera.argtypes=[ctypes.c_int,ctypes.c_int,ctypes.c_float]
-lib.scSendFrame.argtypes=[ctypes.c_void_p,ctypes.c_char_p]; lib.scIsConnected.argtypes=[ctypes.c_void_p]; lib.scIsConnected.restype=ctypes.c_bool
-cam=lib.scCreateCamera(1280,720,30.0); print("camera",cam)
-frame=bytes((10,120,230))*1280*720
-seen=[]
-def feed():
-    while True:
-        lib.scSendFrame(cam,frame); s=lib.scIsConnected(cam)
-        if not seen or seen[-1]!=s: seen.append(s)
-threading.Thread(target=feed,daemon=True).start()
-me=str(Path(__file__).resolve()); tmp=Path(os.environ["TEMP"])
-subprocess.run([sys.executable,me,str(tmp/"high.txt")],timeout=60); print("HIGH",(tmp/"high.txt").read_text())
-(tmp/"go.cmd").write_text(f'@"{sys.executable}" "{me}" "{tmp/"medium.txt"}"\n')
-print(subprocess.run(["runas","/trustlevel:0x20000",str(tmp/"go.cmd")],capture_output=True,text=True))
-t=time.time()
-while time.time()-t<30 and not (tmp/"medium.txt").exists(): time.sleep(.5)
-time.sleep(12); print("MEDIUM",(tmp/"medium.txt").read_text() if (tmp/"medium.txt").exists() else None)
+"""Uses the camera on a real Windows as other programs do. Needs opencv-python-headless.
+
+Two copies of the engine run here. One pretends to be a Mac, with a camera that sees only orange.
+"""
 
 import http.server
-answers=[]
-class H(http.server.BaseHTTPRequestHandler):
-    def log_message(self,*a): pass
+import io
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import winreg
+from pathlib import Path
+
+import cv2
+from PIL import Image
+
+from sidestep import protocol
+from sidestep.backends.wincam import LISTED
+from sidestep.backends.windows import WindowsBackend
+from sidestep.config import Config
+from sidestep.engine import Engine
+
+ORANGE = 230, 120, 10
+PAGE = b"""<video id=v muted autoplay></video><script>(async () => { let said; try {
+  const media = navigator.mediaDevices, stop = (s) => s.getTracks().forEach((t) => t.stop());
+  const all = (await media.enumerateDevices()).filter((d) => d.kind === 'videoinput');
+  v.srcObject = await media.getUserMedia({ video: { width: 1280, height: 720 } });
+  let n = 0; const count = () => { n++; v.requestVideoFrameCallback(count); }; v.requestVideoFrameCallback(count);
+  await v.play(); await new Promise((r) => setTimeout(r, 5000));
+  const c = document.createElement('canvas'); [c.width, c.height] = [v.videoWidth, v.videoHeight];
+  const x = c.getContext('2d'); x.drawImage(v, 0, 0);
+  said = JSON.stringify([v.srcObject.getTracks()[0].label, c.width, c.height, n, ...x.getImageData(100, 100, 1, 1).data]);
+} catch (e) { said = String(e); } fetch('/', { method: 'POST', body: said }); })()</script>"""
+
+
+class Orange:
+    open = 0
+
+    def __init__(self, name):
+        Orange.open += 1
+        out = io.BytesIO()
+        Image.new("RGB", (1280, 720), ORANGE).save(out, "JPEG")
+        self._picture = out.getvalue()
+
+    def take(self, timeout):
+        time.sleep(1 / 30)
+        return self._picture
+
+    def close(self):
+        Orange.open -= 1
+
+
+def wait(check, seconds=10):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if value := check():
+            return value
+        time.sleep(.1)
+    raise SystemExit(f"timed out: {check.__code__.co_firstlineno}, {host.do('state', {}).get('camera')}")
+
+
+def engine(folder, **settings):
+    config = Config(folder)
+    config.data.update(settings)
+    made = Engine(config, WindowsBackend())
+    made.start()
+    return made
+
+
+protocol.DISCOVERY_PORT = 25951
+root = Path(tempfile.mkdtemp())
+host = engine(root / "host", role="host", port=25950, name="host")
+guest = engine(root / "guest", role="guest", port=25950, name="guest")
+guest.backend.os_name, guest.backend.webcams, guest.backend.webcam = "macos", lambda: ["Orange"], Orange
+wait(lambda: host.do("state", {})["role"])
+host.do("start_pairing", {})
+guest.do("pair", {"address": "127.0.0.1", "code": host.do("state", {})["code"]})
+camera = lambda: host.do("state", {})["camera"]
+wait(camera)
+host.do("set_camera", {"changes": {"on": True}})
+wait(lambda: camera()["status"] == "ready" and camera()["names"] == ["Orange"])
+assert not Orange.open
+
+program = cv2.VideoCapture(0, cv2.CAP_DSHOW)
+assert program.isOpened(), "programs do not find the camera"
+wait(lambda: Orange.open, 5)
+begun, count = time.monotonic(), 0
+while time.monotonic() - begun < 5:
+    good, picture = program.read()
+    count += good
+print(count, "pictures in 5 s", picture.shape, picture[360, 640].tolist(), camera()["status"])
+assert picture.shape == (720, 1280, 3) and max(abs(a - b) for a, b in zip(picture[360, 640], ORANGE[::-1])) < 6 and count > 100
+assert camera()["status"] == "live"
+program.release()
+wait(lambda: not Orange.open)
+print("the camera went off when the program was done")
+
+answers = []
+
+
+class Page(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
     def do_GET(self):
-        self.send_response(200); self.send_header("Content-Type","text/html"); self.end_headers()
-        self.wfile.write(b"""<video id=v muted autoplay></video><script>(async()=>{let r=[];try{
-        await (await navigator.mediaDevices.getUserMedia({video:true})).getTracks().forEach(t=>t.stop());
-        const d=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind=='videoinput');r.push(d.map(d=>d.label));
-        const s=await navigator.mediaDevices.getUserMedia({video:{deviceId:d.find(x=>x.label.includes('Sidestep')).deviceId,width:1280,height:720}});
-        v.srcObject=s;await v.play();let n=0;const t=performance.now();const f=()=>{n++;v.requestVideoFrameCallback(f)};v.requestVideoFrameCallback(f);
-        await new Promise(r=>setTimeout(r,3000));const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;const x=c.getContext('2d');x.drawImage(v,0,0);
-        r.push([c.width,c.height,n,[...x.getImageData(100,100,1,1).data]]);}catch(e){r.push(String(e))}
-        await fetch('/done',{method:'POST',body:JSON.stringify(r)})})()</script>""")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.end_headers()
+        self.wfile.write(PAGE)
+
     def do_POST(self):
-        answers.append(self.rfile.read(int(self.headers["Content-Length"])).decode()); self.send_response(200); self.end_headers()
-web=http.server.ThreadingHTTPServer(("127.0.0.1",8123),H); threading.Thread(target=web.serve_forever,daemon=True).start()
-chrome=r"C:\Program Files\Google\Chrome\Application\chrome.exe"
-def ask(name,start):
-    n=len(answers); start(); t=time.time()
-    while time.time()-t<30 and len(answers)==n: time.sleep(.3)
-    print(name,answers[n:])
-flags="--headless=new --no-first-run --use-fake-ui-for-media-stream --user-data-dir="
-ask("CHROME high",lambda: subprocess.Popen(f'"{chrome}" {flags}"{tmp}\\c1" http://127.0.0.1:8123/'))
-(tmp/"go2.cmd").write_text(f'@"{chrome}" {flags}"{tmp}\\c2" http://127.0.0.1:8123/\n')
-ask("CHROME medium",lambda: subprocess.run(["runas","/trustlevel:0x20000",str(tmp/"go2.cmd")]))
-print("connected",seen)
+        answers.append(self.rfile.read(int(self.headers["Content-Length"])).decode())
+        self.send_response(200)
+        self.end_headers()
+
+
+web = http.server.ThreadingHTTPServer(("127.0.0.1", 25952), Page)
+threading.Thread(target=web.serve_forever, daemon=True).start()
+# As somebody who is not an administrator, like nearly everybody.
+chrome = root / "chrome.cmd"
+chrome.write_text('@"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe" --headless=new --no-first-run '
+                  f'--use-fake-ui-for-media-stream --user-data-dir="{root}\\chrome" http://127.0.0.1:25952/\n')
+subprocess.run(["runas", "/trustlevel:0x20000", str(chrome)], check=True)
+wait(lambda: answers, 30)
+print("Chrome:", answers[0])
+assert "Sidestep Camera" in answers[0] and "1280,720" in answers[0]
+
+host.do("set_camera", {"changes": {"on": False}})
+
+
+def gone():
+    try:
+        winreg.OpenKey(winreg.HKEY_CURRENT_USER, LISTED).Close()
+    except FileNotFoundError:
+        return True
+
+
+wait(gone)
+print("Camera test passed")
+sys.stdout.flush()
 os._exit(0)
