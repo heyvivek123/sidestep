@@ -822,6 +822,77 @@ def test_seeing_the_other_screen_from_both_ends(pair):
     assert not host.screens.watches and not guest.screens.watches
 
 
+class Film:
+    """A screen that is always moving, for a computer that can make video."""
+    area = (0, 0, 1600, 1200)
+    opened = []
+
+    def __init__(self, width, near, video=()):
+        self.opened.append((width, video))
+        self.key, self.number, self.video = True, 0, video
+
+    def take(self, timeout):
+        from sidestep.video import Packet
+        time.sleep(1 / 60)
+        if not self.video:
+            return b"picture"
+        self.number += 1
+        key, self.key = self.key, False
+        return [Packet(b"%d" % self.number, self.video[0], key, self.opened[-1][0], 600)]
+
+    def close(self):
+        pass
+
+
+def test_the_other_screen_as_video(pair):
+    host, guest = pair
+    Film.opened.clear()
+    guest.backend.camera = Film
+    mac = guest.config["id"]
+
+    class Enough(Exception):
+        pass
+
+    def film(video, count=80, width=800, slow=0):
+        got, told = [], []
+
+        def send(about, data):
+            told.append(about)
+            if data:
+                got.append((about, data))
+                time.sleep(slow)
+            if len(got) >= count:
+                raise Enough
+
+        with pytest.raises(Enough):
+            host.screens.film(mac, width, video, send)
+        return got, told
+
+    begun = time.monotonic()
+    got, told = film(["hevc", "h264"])
+    assert time.monotonic() - begun < 6
+    assert Film.opened == [(800, ("hevc", "h264"))]
+    assert told[0]["status"] == "starting" and got[0][0]["status"] == "live"
+    assert got[0][0]["key"] and got[0][0]["codec"] == "hevc" and got[0][0]["width"] == 800
+    numbers = [int(data) for _, data in got]
+    assert numbers == list(range(numbers[0], numbers[0] + 80))  # none is missing
+    assert any(about["trip"] for about, _ in got)
+    # Another window a moment later begins with a picture that stands by itself.
+    got, _ = film(["hevc", "h264"], 5)
+    assert got[0][0]["key"]
+    # A window that has fallen behind goes on with such a picture too, not with a part of the way there.
+    got, _ = film(["hevc", "h264"], 6, slow=1.3)
+    numbers = [int(data) for _, data in got]
+    assert all(b == a + 1 or got[i + 1][0]["key"] for i, (a, b) in enumerate(zip(numbers, numbers[1:])))
+    assert numbers[-1] - numbers[0] > 100
+    # One that cannot play the first format, at another size, and one that plays none.
+    assert film(["h264"], 200, 1280)[0][-1][0]["codec"] == "h264" and Film.opened[-1] == (1280, ("h264",))
+    assert film([""], 200, 1280)[0][-1][0]["codec"] == "jpeg"
+    # Windows that ask for pictures one by one still get them, at the same time.
+    wait(lambda: host.screens.look(mac, 0, "", "live", 800)[1] == b"picture")
+    wait(lambda: not host.screens.watches, 9)
+
+
 def test_one_guest_sees_another_through_the_host(pair, tmp_path, monkeypatch):
     host, guest = pair
     third = make_engine(tmp_path / "t", GUEST, monkeypatch, role="guest", port=24950, name="Third")

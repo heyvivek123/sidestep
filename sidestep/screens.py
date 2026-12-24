@@ -122,6 +122,7 @@ class Screens:
                         self.engine.loop.call_soon_threadsafe(self._ask_key, watch)
             for _, data, about in new:
                 send({**told, **about}, data)
+                watch.asked = time.monotonic()
             if not new:
                 send(told, b"")
 

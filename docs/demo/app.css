@@ -614,12 +614,14 @@ dialog ol { padding-left: var(--s5); display: grid; gap: var(--s1); }
 #picture { display: block; width: 100%; height: 100%; }
 #pointer { position: absolute; left: -3px; top: -2px; width: 20px; height: 24px; fill: var(--on-lime); stroke: var(--white); stroke-width: 1.6; }
 #bar { display: flex; align-items: center; gap: var(--s2); }
-#bar .badge { margin: 0 auto 0 var(--s1); }
+#bar .badge { margin: 0 0 0 var(--s1); }
+#speed { margin-right: auto; padding: 0 var(--s1); overflow: hidden; color: var(--soft); font-size: var(--text-small); font-variant-numeric: tabular-nums; white-space: nowrap; text-overflow: ellipsis; }
 .peek.full { padding: 0; background: black; }
 .peek.full #screen, .peek.full #waiting { border-radius: 0; }
 .peek.full:not(.moving) { cursor: none; }
 .peek.full #bar { position: fixed; left: 50%; bottom: 28px; translate: -50% 0; padding: var(--s2); border-radius: var(--round-card); background: var(--ground); transition: opacity .3s; }
-.peek.full #bar .badge { margin: 0 var(--s3) 0 var(--s2); }
+.peek.full #bar .badge { margin: 0 0 0 var(--s2); }
+.peek.full #speed { margin-right: var(--s3); }
 .peek.full:not(.moving) #bar { opacity: 0; pointer-events: none; }
 
 /* A contrast theme of Windows, see shared.css. */

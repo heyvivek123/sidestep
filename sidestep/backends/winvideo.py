@@ -25,6 +25,7 @@ MATRIX, RANGE = "3e23d450-2c75-4d25-a00e-b91670d12327", "c21b8ee5-b956-4071-8daf
 BITRATE, PROFILE_IS = "20332624-fb0d-4d9e-bd0d-cbf6786c102e", "ad76a80b-2d5c-4e0b-b375-64e520137036"
 STRIDE, SEQUENCE = "644b4e48-1e02-4516-b0eb-c01ca9d49ac6", "3c036de7-3ad0-4c9e-9216-ee6d6ac21cb3"
 IS_ASYNC, UNLOCK = "f81a699a-649a-497d-8c73-29f8fed6ad7a", "e5666d6b-3422-4eb6-a421-da7db1f8e207"
+TEXTURE, ON_CHIP = "6f15aaf2-d208-4e89-9ab4-489535d34f9c", "206b4fc8-fcf9-4c51-afe3-9764369e33a0"
 LOW_LATENCY, NAME = "9c27891a-ed7a-40e1-88e8-b22727a024ee", "314ffbae-5b41-4c95-9c19-4e7d586face3"
 
 RATE_CONTROL, MEAN = "1c0608e9-370c-4710-8a58-cb6181c42423", "f7222374-2144-4815-b550-a37f8e12ee52"
@@ -99,8 +100,8 @@ def _type(kind, size, **more):
     return made
 
 
-def _sample(size, at=0):
-    buffer = _new("MemoryBuffer", w.DWORD(size))
+def _sample(size, at=0, buffer=None):
+    buffer = buffer or _new("MemoryBuffer", w.DWORD(size))
     sample = _new("Sample")
     check("buffer", sample.call(42, buffer.pointer))
     sample.call(36, ctypes.c_longlong(at))
@@ -111,7 +112,7 @@ def _sample(size, at=0):
 class _Transform:
     """A converter or an encoder: samples in, samples out."""
 
-    def __init__(self, com, takes, gives):
+    def __init__(self, com, takes, gives, manager=None):
         self.com = com
         self.events, self._wanted, self._waiting = None, 0, 0
         attributes = None
@@ -124,6 +125,8 @@ class _Transform:
                 _put(attributes, UNLOCK, 1)
                 self.events = com.cast(EVENTS)
             attributes.call(21, ctypes.byref(guid(LOW_LATENCY)), w.UINT(1))
+            if manager and _number(attributes, ON_CHIP):
+                check("graphics chip", com.call(23, ctypes.c_int(2), manager.pointer))
             attributes.free()
         # An encoder wants to know first what it is to make, the converter what it gets.
         for number, kind in ((16, gives), (15, takes)) if takes.is_nv12 else ((15, takes), (16, gives)):
@@ -244,14 +247,18 @@ def _find(codec, hardware):
 
 
 class Encoder:
-    def __init__(self, source, width, codec, hardware):
-        """Of pictures of the size source, made as wide as asked."""
+    def __init__(self, source, width, codec, hardware, on_chip=None):
+        """Of pictures of the size source. on_chip is a device and a texture on it to take them from.
+
+        Only then are they made as wide as asked: making them smaller takes the processor longer than all the rest.
+        """
         _start()
         self.codec, self.source = codec, source
-        width = min(width, source[0])
+        width = min(width, source[0]) if on_chip else source[0]
         self.size = size = width // 2 * 2, round(source[1] * width / source[0]) // 2 * 2
-        self.convert = self.encode = None
-        self._headers, self._begun, self._last = b"", time.perf_counter(), None
+        self.convert = self.encode = self._manager = self._api = None
+        self._headers, self._begun, self._last, self._count = b"", time.perf_counter(), None, 0
+        self._texture = on_chip and on_chip[1]
         types = []
 
         def kind(format_, *args, **more):
@@ -260,15 +267,18 @@ class Encoder:
             return made
 
         try:
+            if on_chip:
+                token = w.UINT()
+                self._manager = _new("DXGIDeviceManager", ctypes.byref(token))
+                check("graphics chip", self._manager.call(7, on_chip[0].pointer, token))
             found = P()
             check("converter", ctypes.WinDLL("ole32").CoCreateInstance(
                 ctypes.byref(guid(CONVERTER)), None, 1, ctypes.byref(guid(TRANSFORM)), ctypes.byref(found)))
-            self.convert = _Transform(Com(found), kind(RGB, source, STRIDE=source[0] * 4), kind(NV12, size))
+            self.convert = _Transform(Com(found), kind(RGB, source, STRIDE=source[0] * 4), kind(NV12, size), self._manager)
             self.convert.begin()
             com, name = _find(codec, hardware)
-            self.how = f"{name}, {codec}"
+            self.how = name + (", all on the chip" if on_chip else "")
             bits = bitrate(*size)
-            self._api = None
             try:
                 self._api = com.cast(CODEC_API)
                 # Free to use little while little happens. Not every encoder knows all of these.
@@ -276,7 +286,7 @@ class Encoder:
                     self._set(key, value)
             except Failed:
                 pass
-            self.encode = _Transform(com, kind(NV12, size), kind(KINDS[codec], size, BITRATE=bits, PROFILE_IS=PROFILE[codec]))
+            self.encode = _Transform(com, kind(NV12, size), kind(KINDS[codec], size, BITRATE=bits, PROFILE_IS=PROFILE[codec]), self._manager)
             self.encode.begin()
         except BaseException:
             self.close()
@@ -292,7 +302,7 @@ class Encoder:
     def add(self, address, pitch, key=False):
         """The next picture, from memory. Gives what is ready, which is mostly this one."""
         width, height = self.source
-        sample, buffer = _sample(width * height * 4, self._now())
+        sample, buffer = _sample(width * height * 4, self._even())
         try:
             to = P()
             check("writing", buffer.call(3, ctypes.byref(to), None, None))
@@ -303,6 +313,26 @@ class Encoder:
                     ctypes.memmove(to.value + y * width * 4, address + y * pitch, width * 4)
             buffer.call(4)
             buffer.call(6, w.DWORD(width * height * 4))
+        except BaseException:
+            buffer.free()
+            sample.free()
+            raise
+        return self._convert(sample, buffer, key)
+
+    def add_texture(self, key=False):
+        """The next picture, from the texture."""
+        size = self.source[0] * self.source[1] * 4
+        surface = _new("DXGISurfaceBuffer", ctypes.byref(guid(TEXTURE)), self._texture.pointer, w.UINT(0), w.BOOL(False))
+        surface.call(6, w.DWORD(size))
+        return self._convert(*_sample(size, self._even(), surface), key)
+
+    def _even(self):
+        """Times at the same distance, or the converter leaves some out."""
+        self._count += 1
+        return self._count * 10_000_000 // RATE
+
+    def _convert(self, sample, buffer, key):
+        try:
             made = self.convert.work(sample)
         finally:
             buffer.free()
@@ -354,10 +384,13 @@ class Encoder:
         if self._last:
             self._last.free()
             self._last = None
-        if getattr(self, "_api", None):
+        if self._api:
             self._api.free()
             self._api = None
         for part in (self.encode, self.convert):
             if part:
                 part.close()
         self.encode = self.convert = None
+        if self._manager:
+            self._manager.free()
+            self._manager = None

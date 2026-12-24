@@ -15,8 +15,9 @@ from .com import Com, Failed, P, guid
 
 TIMEOUT, LOST = 0x887A0027, 0x887A0026
 FACTORY = "770aae78-f26f-4dba-a829-253c83d1b387"
-# How to make video, the best first: the format, and whether by the graphics chip.
-WAYS = ("hevc", True), ("h264", True), ("h264", False)
+# How to make video, the best first: the format, whether the graphics chip makes it, and whether it also gets the picture ready.
+WAYS = ("hevc", True, True), ("h264", True, True), ("hevc", True, False), ("h264", True, False), ("h264", False, False)
+MULTITHREAD = "9b7e4e00-342c-4106-a19f-4f2704f689f0"
 REPEATS = 5  # of the last picture once nothing moves, to make it sharp
 _useless = []  # those that did not work here
 OUTPUT = "00cddea8-939b-4b83-a340-a685226666cc"
@@ -62,8 +63,11 @@ class _Duplication:
         factory = self._hold(Com(found))
         adapter, output = self._find(factory, area)
         device, context = P(), P()
-        code = ctypes.WinDLL("d3d11").D3D11CreateDevice(
-            adapter.pointer, 0, None, 0x20, None, 0, 7, ctypes.byref(device), None, ctypes.byref(context))
+        for flags in (0x820, 0x20):  # for video, where it can do that
+            code = ctypes.WinDLL("d3d11").D3D11CreateDevice(
+                adapter.pointer, 0, None, flags, None, 0, 7, ctypes.byref(device), None, ctypes.byref(context))
+            if code >= 0:
+                break
         if code < 0:
             raise Failed("device", code)
         self.context, self.device = self._hold(Com(context)), self._hold(Com(device))
@@ -71,6 +75,7 @@ class _Duplication:
         size = _TextureDesc(area[2], area[3], 1, 1, 87, 1, 0, 3, 0, 0x20000, 0)  # for the processor to read
         self.copy = self._hold(self.device.get(5, ctypes.byref(size), None))
         self.size = area[2], area[3]
+        self.texture = None
 
     def _find(self, factory, area):
         """The graphics card and output that this part of the desktop is shown by."""
@@ -93,6 +98,15 @@ class _Duplication:
                     return adapter, output
         raise OSError("no such output")
 
+    def on_chip(self):
+        """Keep a copy of each picture on the graphics chip, for it to work with. Gives the device and that copy."""
+        if not self.texture:
+            self._hold(self.device.cast(MULTITHREAD)).call(5, w.BOOL(True))  # the encoder has threads of its own
+            size = _TextureDesc(*self.size, 1, 1, 87, 1, 0, 0, 0x28, 0, 0)
+            self.texture = self._hold(self.device.get(5, ctypes.byref(size), None))
+            self.context.call(47, self.texture.pointer, self.copy.pointer, returns=None)
+        return self.device, self.texture
+
     def grab(self, timeout):
         """Get the newest picture for read(). False when nothing changes in this time."""
         end = time.monotonic() + timeout
@@ -108,7 +122,7 @@ class _Duplication:
             try:
                 if changed:
                     texture = resource.cast(TEXTURE)
-                    self.context.call(47, self.copy.pointer, texture.pointer, returns=None)
+                    self.context.call(47, (self.texture or self.copy).pointer, texture.pointer, returns=None)
                     texture.free()
             finally:
                 resource.free()
@@ -203,12 +217,13 @@ class Camera:
         try:
             if not self._encoder:
                 from .winvideo import Encoder
-                self._encoder = Encoder(self._fast.size, self.width, *self._ways[0])
+                codec, chip, all_on_chip = self._ways[0]
+                self._encoder = Encoder(self._fast.size, self.width, codec, chip, self._fast.on_chip() if all_on_chip else None)
                 print(f"Screen: video of {self._encoder.size[0]} x {self._encoder.size[1]} by {self._encoder.how}")
             key, self.key = self.key, False
             if new:
                 self._again = REPEATS
-                packets = self._fast.read(lambda address, pitch: self._encoder.add(address, pitch, key))
+                packets = self._encoder.add_texture(key) if self._fast.texture else self._fast.read(lambda address, pitch: self._encoder.add(address, pitch, key))
             else:
                 self._again -= self._again > 0
                 packets = self._encoder.again(key)

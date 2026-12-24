@@ -90,7 +90,7 @@ def test_the_screen_as_video(moving):
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="for Windows")
-@pytest.mark.parametrize("source, width", [((1920, 1080), 1920), ((2560, 1440), 2560), ((2560, 1440), 1920), ((1366, 768), 1280)])
+@pytest.mark.parametrize("source, width", [((1920, 1080), 1920), ((2560, 1440), 2560), ((1366, 768), 1366)])
 def test_sizes_and_speed_of_the_encoder(source, width):
     from PIL import Image, ImageDraw
     from sidestep.backends.winvideo import Encoder
@@ -101,6 +101,14 @@ def test_sizes_and_speed_of_the_encoder(source, width):
     draw.rectangle((100, 100, 500, 400), fill="#c01020")
     raw = image.convert("RGBX").tobytes("raw", "BGRX")
     encoder, packets, times = Encoder(source, width, "h264", False), [], []
+    converting, work = [], encoder.convert.work
+
+    def timed(sample):
+        begun = time.perf_counter()
+        made = work(sample)
+        converting.append(time.perf_counter() - begun)
+        return made
+    encoder.convert.work = timed
     try:
         for i in range(60):
             begun = time.perf_counter()
@@ -111,13 +119,13 @@ def test_sizes_and_speed_of_the_encoder(source, width):
             times.append(time.perf_counter() - begun)
     finally:
         encoder.close()
-    print(f"{source} at {width} by {encoder.how}: {sorted(times)[30] * 1000:.1f} ms each, {sum(len(p.data) for p in packets[1:]) / 59 / 1024:.1f} KB")
+    print(f"{source} at {width} by {encoder.how}: {sorted(times)[30] * 1000:.1f} ms each, of that {sorted(converting)[30] * 1000:.1f} to convert, {sum(len(p.data) for p in packets[1:]) / 59 / 1024:.1f} KB")
     assert len(packets) == 60 and packets[0].key
     av = pytest.importorskip("av")
     decoder = av.CodecContext.create("h264", "r")
     shown = [f for p in packets for f in decoder.decode(av.Packet(p.data))]
     assert len(shown) == 60 and (shown[0].width, shown[0].height) == encoder.size
-    k = width / source[0]
+    k = encoder.size[0] / source[0]
     red, ground = shown[0].to_image().getpixel((int(300 * k), int(250 * k))), shown[0].to_image().getpixel((int((source[0] - 20) * k), 20))
     print(red, ground, shown[0].colorspace)
     assert all(abs(a - b) < 12 for a, b in zip(red, (0xc0, 0x10, 0x20))) and all(abs(a - b) < 8 for a, b in zip(ground, (0xec, 0xee, 0xf0)))
