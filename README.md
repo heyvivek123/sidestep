@@ -44,7 +44,7 @@ memory only and is empty again when Sidestep closes. It leaves out what password
 edit it, or add a new one, which starts with the sound as it is set now. Turning a scene off brings back what was there before.
 
 **A light runs along the side** of the screen where the cursor crosses, in the colours of the computer it goes to. It stays off
-over full screen games and videos, and can be turned off under **Settings**.
+over full screen games and videos, and can be turned off with **Edge light** under **Settings**.
 
 **Hear one computer on another** from the **Sound** page: choose where it plays and where you hear it.
 The first computer goes quiet meanwhile, unless you keep it playing there too. Sharing a Mac's sound needs
