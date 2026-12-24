@@ -80,14 +80,10 @@
       </header>
       <div id="list" class="mates">
         <div id="computers" class="pills"></div>
-        <section id="dock" class="dock" aria-label="Status">
-          <span id="live" class="badge"></span>
-          <div>
-            <b id="summary" role="status"></b>
-            <p id="summary-more" class="soft"></p>
-          </div>
-          <button id="dock-action" class="white"></button>
-        </section>
+        <label id="dock" class="dock" hidden>
+          <span><b id="summary"></b><span id="summary-more" class="soft" role="status"></span></span>
+          <input id="lock" type="checkbox" class="switch">
+        </label>
       </div>
       <div class="desk-main">
         <div id="desk" class="desk card">

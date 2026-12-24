@@ -7,7 +7,7 @@
 <title>Rybbon</title>
 <link rel="icon" href="../icon.png">
 <link rel="stylesheet" href="shared.css?v=c79e420e">
-<link rel="stylesheet" href="app.css?v=064ff68c">
+<link rel="stylesheet" href="app.css?v=c443a9eb">
 </head>
 <body>
 <svg hidden>
@@ -81,14 +81,10 @@
       </header>
       <div id="list" class="mates">
         <div id="computers" class="pills"></div>
-        <section id="dock" class="dock" aria-label="Status">
-          <span id="live" class="badge"></span>
-          <div>
-            <b id="summary" role="status"></b>
-            <p id="summary-more" class="soft"></p>
-          </div>
-          <button id="dock-action" class="white"></button>
-        </section>
+        <label id="dock" class="dock" hidden>
+          <span><b id="summary"></b><span id="summary-more" class="soft" role="status"></span></span>
+          <input id="lock" type="checkbox" class="switch">
+        </label>
       </div>
       <div class="desk-main">
         <div id="desk" class="desk card">
@@ -335,6 +331,6 @@
 <script src="graphs.js?v=a85b1893"></script>
 <script src="devices.js?v=3ecf8995"></script>
 <script src="orbs.js?v=83005fcf"></script>
-<script src="app.js?v=60da354e"></script>
+<script src="app.js?v=5a16a44d"></script>
 </body>
 </html>

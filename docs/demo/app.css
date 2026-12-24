@@ -218,10 +218,10 @@ input[type="range"]::-moz-range-thumb {
 button.pill:hover { background: var(--card); }
 .pill[aria-pressed="true"], .pill[aria-pressed="true"]:hover { background: var(--raised); }
 .pill .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dock { flex: none; display: grid; gap: var(--s4); justify-items: start; padding: var(--s5); border-radius: var(--round-card); background: var(--card); }
-.dock b { display: block; margin-bottom: var(--s1); font-size: var(--text-button); line-height: 1.2; overflow-wrap: anywhere; }
-.dock .soft { line-height: 1.2; }
-.dock button { width: 100%; }
+/* As high as the strip of the response time next to it */
+.dock { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: 76px; padding: var(--s3) var(--s5); border-radius: var(--round-card); background: var(--card); line-height: 1.25; }
+.dock b { display: block; font-weight: 400; }
+.dock .soft { display: block; font-size: var(--text-small); overflow-wrap: anywhere; }
 
 .page { min-width: 0; padding: var(--s6); overflow: hidden auto; display: flex; flex-direction: column; gap: var(--s5); }
 .page > section { display: grid; gap: var(--s4); align-content: start; }

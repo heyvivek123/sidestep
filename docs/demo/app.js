@@ -78,10 +78,7 @@ function stopped(why) {
   $("problem-text").textContent = why;
   if ($("problem").hidden) { $("problem").hidden = false; reveal([$("problem")]); }
   document.querySelector(".page").scrollTop = 0;
-  say($("live"), "Stopped");
-  $("live").classList.remove("on");
-  say($("summary"), "Not running");
-  say($("summary-more"), "Open Rybbon again to go on.");
+  $("dock").hidden = true;
 }
 
 /* Waiting: the name writes itself, in the letters of the icon (packaging/make_icon.py) */
@@ -284,34 +281,27 @@ function renderSide() {
   });
 
   const online = all.filter((c) => !c.here && c.online).length;
-  const live = $("live"), action = $("dock-action");
-  const watchers = state.watched_by.length ? `This screen can be seen on ${state.watched_by.join(" and ")}` : "";
-  action.hidden = !desk?.online || (!online && !desk.locked);
-  if (desk?.online) {
-    const { active, locked } = desk, at = all.find(hasCursor);
-    say(live, active ? "Live" : locked ? "Locked" : lowPower() ? "Low power" : online ? "Ready" : "Waiting");
-    say($("summary"), `The cursor ${locked ? "stays" : "is"} ${at.here ? "here" : "on " + at.name}`);
-    say($("summary-more"), watchers || (active ? `Press ${[...KEYS(), "Esc"].join("+")} to bring it back.`
-      : online ? `${online} ${online === 1 ? "computer" : "computers"} connected` : "No other computers connected"));
-    say(action, active ? (at.here ? "Send cursor back" : "Bring cursor back") : locked ? "Unlock cursor" : at.here ? "Lock cursor here" : "Lock cursor there");
-    action.onclick = () => (active ? run("switch", { id: null }) : run("set_locked", { locked: !locked }));
-  } else {
-    say(live, lowPower() ? "Low power" : online ? "Ready" : "Waiting");
-    say($("summary"), online ? "Connected" : "Not connected");
-    say($("summary-more"), watchers || (online ? "Move the cursor here from your main computer."
-      : state.hosts.length ? "Open Rybbon on your main computer." : "Connect to your main computer to begin."));
-  }
-  live.classList.toggle("on", Boolean(desk?.active));
+  const watchers = state.watched_by.length ? `Screen seen on ${state.watched_by.join(" and ")}` : "";
+  const ready = desk?.online, where = ready && all.find(hasCursor), at = !where ? "" : where.here ? "Here" : "On " + where.name;
+  // One line to keep the cursor where it is. It also says so when somebody can see this screen.
+  const locks = ready && (online > 0 || desk.locked);
+  $("dock").hidden = !locks && !watchers;
+  $("lock").hidden = !locks;
+  $("lock").checked = Boolean(desk?.locked);
+  say($("summary"), locks ? "Lock cursor" : "This computer");
+  say($("summary-more"), watchers || at);
 
   // What the strip still tells on the other pages.
-  const note = $("note"), told = desk?.active ? "Live" : watchers ? "Seen" : desk?.online && desk.locked ? "Locked" : "";
+  const note = $("note"), told = desk?.active ? "Live" : watchers ? "Seen" : ready && desk.locked ? "Locked" : "";
   $("app").classList.toggle("telling", Boolean(told));
-  note.hidden = !told || page === "desk"; // where the state itself is
+  note.hidden = !told || page === "desk"; // where the line itself is
   say(note, told);
-  note.title = note.ariaLabel = [$("summary").textContent, watchers].filter(Boolean).join(". ");
+  note.title = note.ariaLabel = [at && "Cursor " + at[0].toLowerCase() + at.slice(1), ready && desk.locked && "locked", watchers].filter(Boolean).join(", ");
   note.classList.toggle("on", Boolean(desk?.active));
   note.onclick = () => show("desk");
 }
+
+$("lock").onchange = (e) => run("set_locked", { locked: e.target.checked });
 
 /* The desk */
 

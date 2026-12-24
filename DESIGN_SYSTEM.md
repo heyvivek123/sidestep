@@ -104,7 +104,7 @@ over while it installs an update. Its header and the quick panel keep the plain 
 
 **The side.** A strip of 112 px that is the same on every page: the name and the seven pages, each an icon with its name, all centred on one
 line. Nothing in it ever moves. The name is level with the title of the page, the first icon with the cards under it, 93 px from the
-top on every page. The computers and the state of the cursor are a column of Desk itself. On the other pages a badge in the strip tells
+top on every page. The computers are a column of Desk itself, with the switch that locks the cursor below them, as high as the strip of the response time. On the other pages a badge in the strip tells
 when the cursor is locked or on another computer, or when somebody can see this screen. In a window under 760 px the pages stand
 above the content, in the same place on every page too.
 
