@@ -8,10 +8,11 @@ import CoreMedia
 import objc
 import VideoToolbox as VT
 
-from ..video import BURST, RATE, Packet, bitrate, from_mp4, headers_of_mp4, is_key, no_waiting
+from ..video import RATE, Packet, bitrate, from_mp4, headers_of_mp4, is_key, no_waiting
 
 PROFILE = {"h264": VT.kVTProfileLevel_H264_High_AutoLevel, "hevc": VT.kVTProfileLevel_HEVC_Main_AutoLevel}
 KIND = {"h264": CoreMedia.kCMVideoCodecType_H264, "hevc": CoreMedia.kCMVideoCodecType_HEVC}
+BURST = .2  # seconds in which a video may take no more than its share
 ATOM = {"h264": "avcC", "hevc": "hvcC"}
 _release = ctypes.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation").CFRelease
 _release.argtypes, _release.restype = [ctypes.c_void_p], None
@@ -42,7 +43,7 @@ class Encoder:
 
     def _hold(self):
         """No picture may take much more than its share, or those after it are late. In bytes and seconds."""
-        VT.VTSessionSetProperty(self._settings, VT.kVTCompressionPropertyKey_DataRateLimits, [int(self.bits / 8 * BURST * 2), BURST * 2])
+        VT.VTSessionSetProperty(self._settings, VT.kVTCompressionPropertyKey_DataRateLimits, [int(self.bits / 8 * BURST), BURST])
 
     def limit(self, bits):
         """The bits a second from now on."""

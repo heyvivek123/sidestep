@@ -5,7 +5,6 @@ from dataclasses import dataclass
 
 CODECS = "hevc", "h264"  # the smallest first
 RATE = 60  # pictures a second, at most
-BURST = .1  # seconds of the bits a second that one picture may take
 REPEATS = 5  # of the last picture once nothing moves, to make it sharp
 
 
