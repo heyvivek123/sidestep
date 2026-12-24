@@ -42,7 +42,7 @@ main > section + section { margin-top: var(--space); }
 .nav nav { display: flex; gap: clamp(16px, 2vw, 32px); margin-left: auto; }
 .nav nav a, .foot-links nav a { text-decoration: none; color: var(--soft); padding: var(--s3) 0; transition: color .2s; }
 .nav nav a:hover, .nav nav a[aria-current], .foot-links nav a:hover { color: var(--ink); }
-.theme { flex: none; width: var(--control); padding: 0; margin-right: calc(-1 * var(--s3)); }
+.theme { flex: none; width: var(--control); padding: 0; }
 .theme svg { width: 20px; }
 .theme .sun, [data-theme="dark"] .theme .moon { display: none; }
 [data-theme="dark"] .theme .sun { display: block; }
@@ -220,7 +220,6 @@ main > .page-head + * { margin-top: 0; }
 }
 @media (max-width: 800px) {
   .nav { height: 72px; gap: var(--s3); }
-  .nav .theme { margin-right: 0; }
   .nav nav a:not([href="guide.html"], [href*="github"]) { display: none; }
   .hero { grid-template-columns: 1fr; min-height: 0; gap: var(--s6); padding-bottom: 0; align-content: start; }
   .stage { --size: 52vw; }

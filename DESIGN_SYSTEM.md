@@ -21,8 +21,8 @@ A value that is in one of the lists below is written as `var(--name)`, never as 
 | `--pill` | card at 80 % | card at 80 % | Rows that can be chosen |
 | `--sunk` | `#e4e7ea` | `#34383f` | Tracks, computers that are offline |
 | `--ink` | `#1a1d21` | `#f2f4f6` | Words |
-| `--soft` | `#5f6773` | `#a3aab4` | Explanations and states, 4.5 : 1 or better on every surface |
-| `--faint` | `#7e8590` | `#6d747f` | Only tabs that are not selected, 24 px or larger |
+| `--soft` | `#5f6773` | `#a3aab4` | Explanations, states and tabs that are not selected, 4.5 : 1 or better on every surface |
+| `--faint` | `#7e8590` | `#6d747f` | Only the icons of pages that are not open |
 | `--strong`, `--on-strong` | `#16181c`, `#fff` | `#f2f4f6`, `#16181c` | The main button and messages |
 | `--danger` | `#b3263e` | `#ff8fa0` | Errors and removing |
 | `--deep` | `#0f5c5c` | `#7fd1c4` | A live number |

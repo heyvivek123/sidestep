@@ -136,7 +136,7 @@ input[type="range"]::-moz-range-thumb {
   min-height: var(--control);
   padding: 0;
   border-radius: var(--round-key);
-  color: var(--faint);
+  color: var(--soft);
   font-size: var(--text-tab);
   line-height: 1.12;
   font-weight: 400;
@@ -309,7 +309,7 @@ button.screen.lifted { z-index: 3; scale: 1.08; cursor: grabbing; transition: sc
 .swap { position: absolute; z-index: 1; left: 50%; top: 46px; translate: -50% -50%; width: var(--control); padding: 0; background: var(--raised); box-shadow: 0 0 0 5px var(--card); }
 .swap svg { transition: rotate var(--spring); }
 .heads { display: flex; gap: var(--s5); font-size: var(--text-title); line-height: 1.1; letter-spacing: -.024em; }
-.heads button { min-height: 0; padding: 0; border-radius: var(--round-key); color: var(--faint); font: inherit; font-weight: 400; letter-spacing: inherit; }
+.heads button { min-height: 0; padding: 0; border-radius: var(--round-key); color: var(--soft); font: inherit; font-weight: 400; letter-spacing: inherit; }
 .heads button:hover, .heads [aria-selected="true"] { color: var(--ink); }
 .saver { display: grid; gap: var(--s3); }
 .saver .aura { display: grid; align-content: center; min-height: 190px; padding: var(--s5); }
