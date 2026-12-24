@@ -1058,7 +1058,7 @@ function routeCard(name) {
   const change = (changes) => run("set_sound", { name, changes });
   const end = (side) => {
     const label = el("b"), pick = el("select", { ariaLabel: text[side], onchange: (e) => change({ [side]: e.target.value }) });
-    const orb = new Orb((name === "mic" ? 31 : 11) + (side === "to" ? 7.3 : 0), side === "to" ? 3 : 0); // the beats reach the second one later
+    const orb = new Orb((name === "mic" ? 31 : 11) + (side === "to" ? 7.3 : 0), side === "to" ? 200 : 0); // a sound reaches the second one later
     const tile = el("div", { className: "end ball" }, orb.node,
       el("div", { className: "label" }, el("span", { className: "soft", textContent: text[side] }), el("span", { className: "name" }, label, icon("down"))), pick);
     return { tile, label, pick, orb };

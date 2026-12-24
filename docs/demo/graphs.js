@@ -71,9 +71,8 @@ function drawDots(node, text, label = text) {
 class Sound {
   bands = new Float32Array(24); // 0 to 1, low notes to high
   level = 0;
-  beat = 0; // how much louder it just got, 0 to 1
-  usual = 0; // how loud it has been lately
-  beaten = 0; // when the last beat was
+  hits = []; // the latest drums, notes and syllables: when, how strong and how high, both 0 to 1
+  usual = [0, 0, 0]; // how loud its low, middle and high notes have been lately
   peaks = []; // loudest moment of each update, positive or negative
   updated = 0;
   playing = false;
@@ -97,17 +96,31 @@ class Sound {
     }
     const loud = (v) => Math.min(1, Math.max(0, (20 * Math.log10(v + 1e-6) + 54) / 48)); // -54 to -6 dB
     this.goal = { level: loud(Math.sqrt(sum / wave.length)), bands: this.#spectrum(wave) };
-    // Drums and syllables stand out from what was just heard, low notes most of all.
-    const strength = (this.goal.level + this.goal.bands.slice(0, 7).reduce((a, b) => a + b, 0) / 7) / 2;
-    // Only a clear jump counts, and the next one a moment later, so that one can be told from another.
-    const jump = Math.min(1, Math.max(0, (strength - this.usual) * 5 - .3));
-    this.beat = now - this.beaten > 260 ? jump : this.beat * .35;
-    if (this.beat === jump && jump > .25) this.beaten = now;
-    this.usual += (strength - this.usual) * .25;
+    this.#listen(now);
     // Speech swings both ways; alternate so that the line reads as a pulse rather than a hill.
     const turn = this.peaks.length % 2 ? 1 : -1;
     this.peaks.push(this.goal.level < .02 ? 0 : turn * loud(Math.abs(peak)) * (turn > 0 ? 1 : .6));
     if (this.peaks.length > 400) this.peaks.splice(0, 200); // even, so the turns stay in step
+  }
+
+  /** Drums, notes and syllables stand out from what was just heard, each among the low, the middle or the high notes. */
+  #listen(now) {
+    this.hits = this.hits.filter((hit) => now - hit.at < 3000);
+    // Where among the notes it got louder: 0 for a deep drum, 1 for a hiss.
+    const more = Array.from(this.goal.bands, (v, i) => Math.max(0, v - (this.before?.[i] || 0)) ** 2);
+    const high = more.reduce((sum, v, i) => sum + v * i, 0) / (more.reduce((a, b) => a + b, 0) || 1) / (more.length - 1);
+    this.before = this.goal.bands;
+    [[0, 7], [7, 15], [15, 24]].forEach(([from, to], part) => {
+      const notes = this.goal.bands.slice(from, to).sort().slice(-4); // a note is in few of them
+      const loud = notes.reduce((a, b) => a + b, 0) / notes.length;
+      const force = Math.min(1, (loud - this.usual[part]) * 3.6) * (.55 + .45 * this.goal.level);
+      this.usual[part] += (loud - this.usual[part]) * (loud > this.usual[part] ? .5 : .3);
+      const before = this.hits.findLast((hit) => hit.part === part), latest = this.hits.at(-1);
+      if (before && now - before.at < 110) before.force = Math.max(before.force, force); // still getting louder
+      else if (force > .22 && !(before && now - before.at < 230) && !(latest && now - latest.at < 170)) {
+        this.hits.push({ at: now, part, force, high });
+      }
+    });
   }
 
   #spectrum(wave) {
