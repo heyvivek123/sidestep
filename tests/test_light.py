@@ -12,21 +12,15 @@ from sidestep.config import LOOKS
 
 @pytest.mark.parametrize("edge", light.OPPOSITE)
 @pytest.mark.parametrize("at", (1, 300, 799))
-def test_it_goes_once_around_the_screen(edge, at):
-    width, height = 1400, 800
-    found = light.pieces(width, height, edge, at)
-    assert sum(abs(b - a) for _, a, b, _ in found) == 2 * (width + height)
-    lit = {name: [] for name in light.OPPOSITE}
-    for name, a, b, _ in found:
-        lit[name].append((min(a, b), max(a, b)))
-    for name, parts in lit.items():  # every side, with no gap and nothing twice
-        parts.sort()
-        assert parts[0][0] == 0 and parts[-1][1] == (width if name in ("up", "down") else height)
-        assert all(a[1] == b[0] for a, b in zip(parts, parts[1:]))
-    # Each way, a side begins where the one before it ended.
-    for one, two in zip(found, found[1:]):
-        assert two[3] in (0, one[3] + abs(one[2] - one[1]))
-    assert [p for p in found if p[3] == 0][0][:2] == (edge, at)
+def test_it_stays_on_the_side_where_the_cursor_crosses(edge, at):
+    found = light.pieces(1400, 800, edge, at)
+    assert found == [(edge, at, 1400 if edge in ("up", "down") else 800), (edge, at, 0)]
+
+
+def test_it_reaches_both_corners_when_the_cursor_arrives():
+    for at in (1, 300, 799):
+        assert light.travel(800, at, True)[0] == max(at, 800 - at)
+        assert light.travel(800, at, False)[0] < 300
 
 
 def test_how_it_moves_and_fades():
@@ -70,8 +64,10 @@ def test_it_can_be_seen_on_windows():
     print(said)
     change = ImageChops.difference(before, during).convert("L")
     width, height = change.size
-    sides = [(0, 0, 3, height), (0, 0, width, 3), (0, height - 3, width, height)]
-    assert all(change.crop(side).getextrema()[1] > 60 for side in sides)
+    assert change.crop((0, 0, 3, height)).getextrema()[1] > 60
+    beyond = round(light.DEPTH * 2.5)  # at most, on a screen with large text
+    for other in ((beyond, 0, width, 3), (beyond, height - 40, width, height - 37), (width - 3, 0, width, height)):
+        assert change.crop(other).getextrema()[1] < 60
     assert change.crop((width // 3, height // 3, width * 2 // 3, height * 2 // 3)).getextrema()[1] < 60
     assert int(said[0].split()[0]) > 40
     time.sleep(.2)

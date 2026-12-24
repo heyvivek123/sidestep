@@ -72,7 +72,7 @@ if (topics.length) {
 /* Crossing from one screen to the other. The light has the shape, colours and timing of sidestep/light.py. */
 if ($("crossing")) {
   const COLOURS = { mac: ["#ffc79f", "#f07a48", "#c98a86", "#5d8fb8"], pc: ["#c4e8ff", "#3fb0cf", "#1f8f9c", "#7fa9d8"] };
-  const DEPTH = 190, SECONDS = 1.7, CURVE = [.25, .1, .25, 1];
+  const DEPTH = 190, SECONDS = 1.4, CURVE = [.25, .1, .25, 1];
   const strength = (t) => (t < .12 ? t / .12 * (2 - t / .12) : t < .4 ? 1 : (1 - (t - .4) / .6) ** 1.5);
   const ease = (t) => {
     const at = (a, b, u) => 3 * (1 - u) ** 2 * u * a + 3 * (1 - u) * u * u * b + u ** 3;
@@ -80,22 +80,6 @@ if ($("crossing")) {
     for (let i = 0; i < 18; i++) { const m = (low + high) / 2; if (at(CURVE[0], CURVE[2], m) < t) low = m; else high = m; }
     return at(CURVE[1], CURVE[3], low);
   };
-
-  /** Each side the light passes: [edge, first, last, how far it has come by then]. */
-  function pieces(w, h, edge, at) {
-    const sides = [["up", 0, w], ["right", 0, h], ["down", w, 0], ["left", h, 0]], start = sides.findIndex((s) => s[0] === edge), found = [];
-    for (const step of [1, -1]) {
-      let left = w + h, passed = 0, i = start, first = at;
-      while (left > 0) {
-        const [name, a, b] = sides[(i + 8) % 4], goal = step > 0 ? b : a, length = Math.min(left, Math.abs(goal - first));
-        if (length > 0) found.push([name, first, first + (goal > first ? length : -length), passed]);
-        left -= length; passed += length; i += step;
-        const next = sides[(i + 8) % 4];
-        first = step > 0 ? next[1] : next[2];
-      }
-    }
-    return found;
-  }
 
   function strip(colours, tail, head, depth, scale) {
     const c = document.createElement("canvas");
@@ -119,9 +103,9 @@ if ($("crossing")) {
     const w = Math.round(canvas.clientWidth * ratio), h = Math.round(canvas.clientHeight * ratio);
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     // These screens are small, so the light reaches a little deeper than to scale.
-    const scale = Math.max(w / 1500, .34 * ratio), half = w + h, tail = half * (arriving ? .55 : .3), head = half * .06 + 40 * scale;
+    const scale = Math.max(w / 1500, .34 * ratio), tail = h * (arriving ? 1.3 : .8), head = h * .12 + 40 * scale, from = Math.min(.99, Math.max(.01, at)) * h;
     lights[id] = lights[id].slice(-2);
-    lights[id].push({ start: performance.now(), far: arriving ? half : half * .13, tail, image: strip(COLOURS[look], tail, head, DEPTH * scale, scale), sides: pieces(w, h, edge, Math.min(.99, Math.max(.01, at)) * h) });
+    lights[id].push({ start: performance.now(), far: arriving ? Math.max(from, h - from) : h * .34, tail, image: strip(COLOURS[look], tail, head, DEPTH * scale, scale), edge, ways: [[from, h], [from, 0]] });
     if (!running) { running = true; requestAnimationFrame(frame); }
   }
   function frame(time) {
@@ -135,16 +119,14 @@ if ($("crossing")) {
         running = true;
         const t = Math.max(0, (time - l.start) / 1000 / SECONDS), gone = l.far * ease(t);
         g.globalAlpha = strength(t);
-        for (const [edge, first, last, passed] of l.sides) {
+        for (const [first, last] of l.ways) {
           // Lay the side along the top, with the light going right.
           const way = last > first ? 1 : -1;
           g.save();
-          if (edge === "up") g.setTransform(way, 0, 0, 1, first, 0);
-          if (edge === "down") g.setTransform(way, 0, 0, -1, first, h);
-          if (edge === "left") g.setTransform(0, way, 1, 0, 0, first);
-          if (edge === "right") g.setTransform(0, way, -1, 0, w, first);
+          if (l.edge === "left") g.setTransform(0, way, 1, 0, 0, first);
+          if (l.edge === "right") g.setTransform(0, way, -1, 0, w, first);
           g.beginPath(); g.rect(0, 0, Math.abs(last - first), l.image.height); g.clip();
-          g.drawImage(l.image, gone - passed - l.tail, 0);
+          g.drawImage(l.image, gone - l.tail, 0);
           g.restore();
         }
       }

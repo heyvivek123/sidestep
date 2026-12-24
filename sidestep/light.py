@@ -1,8 +1,8 @@
-"""The light that runs around the edge of the screen when the cursor crosses.
+"""The light along the edge of the screen when the cursor crosses.
 
-It starts where the cursor comes in, travels both ways around the screen and fades. It
-is drawn once as a soft strip, tail to head, and the system then only slides that strip
-along each side, which costs next to nothing and stays smooth.
+It starts where the cursor comes in, spreads along that side to both of its ends and fades.
+It is drawn once as a soft strip, tail to head, and the system then only slides that strip
+along the side, which costs next to nothing and stays smooth.
 """
 
 import sys
@@ -11,7 +11,7 @@ import time
 
 
 DEPTH = 190  # how far the light reaches into the screen, in points
-SECONDS = 1.7
+SECONDS = 1.4
 OPPOSITE = {"left": "right", "right": "left", "up": "down", "down": "up"}
 # From the head of the light to its tail: the gradients of ui/app.css, a little brighter.
 COLOURS = {
@@ -48,36 +48,18 @@ def strength(t):
     return 1 if t < .4 else (1 - (t - .4) / .6) ** 1.5
 
 
-def travel(width, height, arriving):
-    """(how far the head goes, length of the tail, length of the soft head)."""
-    half = width + height  # to the point opposite the start
-    # Where the cursor leaves, the light only opens up around that point.
-    far = half if arriving else half * .13
-    return far, half * (.55 if arriving else .3), half * .06 + 40
+def travel(length, at, arriving):
+    """(how far the head goes, length of the tail, length of the soft head) from a point on a side this long."""
+    soft = length * .12 + 40
+    if not arriving:  # where the cursor leaves, the light only opens up around that point
+        return length * .34, length * .8, soft
+    return max(at, length - at), length * 1.3, soft  # as far as the corners, where it stays and fades
 
 
 def pieces(width, height, edge, at):
-    """The sides the light passes, going both ways from a point on one of them.
-
-    Each is (edge, first, last, passed): where on that side the light enters and leaves,
-    from the left or the top, and how far it has come by then.
-    """
-    # Clockwise, with where each side begins and ends.
-    sides = [("up", 0, width), ("right", 0, height), ("down", width, 0), ("left", height, 0)]
-    start = next(i for i, side in enumerate(sides) if side[0] == edge)
-    found = []
-    for step in (1, -1):
-        left, passed, i, first = width + height, 0, start, at
-        while left > 0:
-            name, a, b = sides[i % 4]
-            goal = b if step > 0 else a
-            length = min(left, abs(goal - first))
-            if length > 0:
-                found.append((name, first, first + (length if goal > first else -length), passed))
-            left, passed, i = left - length, passed + length, i + step
-            name, a, b = sides[i % 4]
-            first = a if step > 0 else b
-    return found
+    """The two ways the light goes from a point on one side, to both ends of it: (edge, first, last), from the left or the top."""
+    length = width if edge in ("up", "down") else height
+    return [(edge, at, last) for last in (length, 0) if last != at]
 
 
 def strip(look, tail, head, depth, scale=1.0):
@@ -197,13 +179,14 @@ def _windows(edge, point, look, arriving):
     ctypes.WinDLL("shcore").GetDpiForMonitor(ctypes.c_void_p(monitor), 0, ctypes.byref(dpi), ctypes.byref(w.UINT()))
     scale = dpi.value / 96
     depth = round(DEPTH * scale)
-    far, tail, head = travel(width, height, arriving)
+    at = _along(edge, point, left, top, width, height)
+    far, tail, head = travel(width if edge in ("up", "down") else height, at, arriving)
     image = strip(look, tail, head, depth, scale)
     long = image.width
     sides = []
     frames, start = 0, 0.0
     try:
-        for name, first, last, passed in pieces(width, height, edge, _along(edge, point, left, top, width, height)):
+        for name, first, last in pieces(width, height, edge, at):
             forward = last > first
             lying = turned(image, name, forward)
             header = Header(ctypes.sizeof(Header), lying.width, -lying.height, 1, 32)
@@ -217,14 +200,14 @@ def _windows(edge, point, look, arriving):
             old = gdi.SelectObject(dc, bitmap)
             # Layered, clicks go through, always on top, not in the taskbar, never active.
             window = user.CreateWindowExW(0x80000 | 0x20 | 0x8 | 0x80 | 0x8000000, "Static", None, 0x80000000, 0, 0, 1, 1, None, None, None, None)
-            sides.append((name, first, abs(last - first), passed, forward, window, dc, bitmap, old))
+            sides.append((name, first, abs(last - first), forward, window, dc, bitmap, old))
         message = w.MSG()
         start = time.perf_counter()
         shown = set()
         while (t := (time.perf_counter() - start) / SECONDS) < 1:
             gone, blend = far * ease(t), Blend(0, 0, round(255 * strength(t)), 1)
-            for name, first, length, passed, forward, window, dc, *_ in sides:
-                back = gone - passed - tail  # where the end of the tail is on this side
+            for name, first, length, forward, window, dc, *_ in sides:
+                back = gone - tail  # where the end of the tail is on this side
                 low, high = max(0, round(back)), min(round(length), round(back) + long)
                 if high - low < 1:
                     if window in shown:
@@ -273,17 +256,18 @@ def _mac(edge, point, look, arriving):
     bounds = Q.CGDisplayBounds(ids[0] if count else Q.CGMainDisplayID())
     left, top, width, height = bounds.origin.x, bounds.origin.y, bounds.size.width, bounds.size.height
     primary = Q.CGDisplayBounds(Q.CGMainDisplayID()).size.height
-    far, tail, head = travel(width, height, arriving)
+    at = _along(edge, point, left, top, width, height)
+    far, tail, head = travel(width if edge in ("up", "down") else height, at, arriving)
     # Soft along its way, so a quarter of the detail will do there.
     image = strip(look, tail / 4, head / 4, DEPTH * 2, 2)
     space = Q.CGColorSpaceCreateWithName(Q.kCGColorSpaceSRGB)
     sides = []
-    for name, first, last, passed in pieces(width, height, edge, _along(edge, point, left, top, width, height)):
+    for name, first, last in pieces(width, height, edge, at):
         lying = turned(image, name, last > first)
         picture = Q.CGImageCreate(
             lying.width, lying.height, 8, 32, lying.width * 4, space, Q.kCGImageAlphaPremultipliedLast,
             Q.CGDataProviderCreateWithCFData(lying.tobytes()), None, True, Q.kCGRenderingIntentDefault)
-        sides.append((name, first, abs(last - first), passed, last > first, picture))
+        sides.append((name, first, abs(last - first), last > first, picture))
     shown = threading.Event()
     problem = []
 
@@ -326,7 +310,7 @@ def _mac_panel(frame, sides, far, tail, head):
     whole = Q.CALayer.layer()
     whole.setFrame_(AppKit.NSMakeRect(0, 0, width, height))
     long = tail + head
-    for name, first, length, passed, forward, picture in sides:
+    for name, first, length, forward, picture in sides:
         low = first if forward else first - length
         across = name in ("up", "down")
         side, light = Q.CALayer.layer(), Q.CALayer.layer()
@@ -340,14 +324,14 @@ def _mac_panel(frame, sides, far, tail, head):
         light.setAnchorPoint_(AppKit.NSMakePoint(0, 0))
         light.setContents_(picture)
 
-        def at(gone):
-            back = gone - passed - tail
+        def lies(gone):
+            back = gone - tail
             return back if forward == across else length - back - long
 
-        light.setPosition_(AppKit.NSMakePoint(at(far), 0) if across else AppKit.NSMakePoint(0, at(far)))
+        light.setPosition_(AppKit.NSMakePoint(lies(far), 0) if across else AppKit.NSMakePoint(0, lies(far)))
         move = Q.CABasicAnimation.animationWithKeyPath_("position.x" if across else "position.y")
-        move.setFromValue_(at(0))
-        move.setToValue_(at(far))
+        move.setFromValue_(lies(0))
+        move.setToValue_(lies(far))
         move.setDuration_(SECONDS)
         move.setTimingFunction_(Q.CAMediaTimingFunction.functionWithControlPoints____(*CURVE))
         light.addAnimation_forKey_(move, "move")

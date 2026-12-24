@@ -43,7 +43,7 @@ memory only and is empty again when Sidestep closes. It leaves out what password
 **Scenes** set where sound and the microphone go in one press, from their own page or the quick panel. Point at one to
 edit it, or add a new one, which starts with the sound as it is set now. Turning a scene off brings back what was there before.
 
-**A light runs around the edge** of the screen when the cursor arrives, in that computer's colours. It stays off
+**A light runs along the side** of the screen where the cursor crosses, in the colours of the computer it goes to. It stays off
 over full screen games and videos, and can be turned off under **Settings**.
 
 **Hear one computer on another** from the **Sound** page: choose where it plays and where you hear it.

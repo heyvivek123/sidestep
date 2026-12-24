@@ -13,7 +13,7 @@ function tile(c) {
   const active = desk ? hasCursor(c) : false;
   node.className = `tile aura ${c.lit ? c.look : "offline"}${active ? " has-cursor" : ""}`;
   node.disabled = !desk?.online || !c.lit;
-  node.title = active ? `The cursor is on ${c.name}` : `Move the cursor to ${c.name}`;
+  node.title = active ? "" : `Move the cursor to ${c.name}`; // where it is, the dot shows
   node.setAttribute("aria-pressed", active);
   node.onclick = () => active || run("switch", { id: c.main ? null : c.id });
   const [name, about] = node.firstChild.children;
@@ -51,7 +51,7 @@ function render() {
   $("quick-routes").hidden = !routes;
   if (routes) {
     renderRoute("sound", (name) => `Hear ${name}`);
-    renderRoute("mic", (name) => `Use the ${name} microphone`);
+    renderRoute("mic", (name) => `${name} microphone`);
   }
   // With several computers the window is the place to choose one.
   $("quick-send").disabled = !others.length;
