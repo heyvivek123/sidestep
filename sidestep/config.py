@@ -35,7 +35,8 @@ DEFAULTS = {
 
 
 # The gradients in ui/app.css. Every computer gets its own and keeps it.
-LOOKS = ("green", "ember", "pink", "amber", "sunset", "teal", "coral", "meadow")
+LOOKS = ("green", "ember", "pink", "amber", "sunset", "teal", "coral", "meadow",
+         "lagoon", "dusk", "graphite", "violet", "garnet", "aurora", "citrus", "pine")
 
 
 def pick_look(used):

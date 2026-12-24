@@ -46,6 +46,7 @@ def again(codec):
 # The Macs of GitHub play and draw no more than some 28 a second.
 packets = packets[:40]
 PACE = 1 / 12
+TIMES = 4  # over and over, as a new window can take seconds to get going there
 films, now, asked = {"h264": packets, "hevc": again("hevc")}, ["h264"], []
 
 
@@ -55,7 +56,7 @@ class Engine:
         def film(of, width, wanted, send):
             asked.append(wanted)
             due = time.monotonic()
-            for about, data in films[now[0]]:
+            for about, data in films[now[0]] * TIMES:
                 send({"status": "live", "detail": "", "cursor": [.5, .5], **about, "took": 0, "trip": 0}, data)
                 due += PACE
                 time.sleep(max(0, due - time.monotonic()))
@@ -100,7 +101,7 @@ for codec in films:
     now[0] = codec
     view.loadRequest_(NSURLRequest.requestWithURL_(NSURL.URLWithString_(url + "peek?id=b")))
     best, ages = "", False
-    for _ in range(12):
+    for _ in range(12 + int(len(packets) * (TIMES - 1) * PACE / .5)):
         wait(.5)
         said = ask("""JSON.stringify([isSecureContext, typeof VideoDecoder, String(playable), document.hidden, $("speed").textContent, $("speed").title,
             $("picture").width, $("live").textContent, measured.length, measured.map((m) => Math.round(m.old)).slice(-12)])""")

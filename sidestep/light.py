@@ -23,6 +23,14 @@ COLOURS = {
     "teal": ("#c4e8ff", "#3fb0cf", "#1f8f9c", "#7fa9d8"),
     "coral": ("#ffd0a6", "#f4544a", "#f79a58", "#a9cbe4"),
     "meadow": ("#e8f7a6", "#a4d14e", "#5fae62", "#cfe3c4"),
+    "lagoon": ("#c4efff", "#3f9ff0", "#4fa35a", "#a8d8e6"),
+    "dusk": ("#ffb27a", "#f4583a", "#c9606e", "#8f9bc0"),
+    "graphite": ("#f2f4f6", "#a6abb2", "#6d7279", "#d3d6da"),
+    "violet": ("#ffc8e4", "#b07cf4", "#8f9ff8", "#f7a4ea"),
+    "garnet": ("#d6ceff", "#f0503f", "#a8382f", "#e98a80"),
+    "aurora": ("#ccfff3", "#46b873", "#ffc85e", "#8be0c4"),
+    "citrus": ("#ffe0a0", "#ff942f", "#5aa642", "#ffc26a"),
+    "pine": ("#c9ecdb", "#3f9f78", "#2f6f5b", "#8fc4ad"),
 }
 
 

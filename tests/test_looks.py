@@ -30,5 +30,8 @@ def test_computers_paired_before_looks_get_one_and_keep_it(tmp_path):
 
 
 def test_every_look_is_drawn():
-    css = (Path(__file__).parent.parent / "sidestep/ui/shared.css").read_text("utf-8")
+    ui = Path(__file__).parent.parent / "sidestep/ui"
+    css, balls, app = ((ui / name).read_text("utf-8") for name in ("shared.css", "orbs.js", "app.js"))
     assert all(re.search(rf"^\.{look} {{ background: ", css, re.M) for look in LOOKS)
+    assert all(re.search(rf'^  {look}: \[("#[0-9a-f]{{6}}",? ?){{6}}\],$', balls, re.M) for look in (*LOOKS, "offline"))
+    assert json.loads(re.search(r"^const LOOKS = (\[.*\]);$", app, re.M)[1]) == list(LOOKS)

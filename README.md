@@ -117,6 +117,7 @@ Settings and pairing keys are stored in `%APPDATA%\Sidestep`,
 | `sidestep/scenes.py`, `light.py` | Scenes; the light at the edge of the screen |
 | `sidestep/screens.py`, `webcam.py` | Seeing the screen of another computer; using its camera |
 | `sidestep/ui/graphs.js` | The live waveforms and graphs |
+| `sidestep/ui/orbs.js` | The balls of colour on the Sound page that move with the sound |
 | `sidestep/ui/` | The window, in plain HTML, CSS and JavaScript. The typeface is Urbanist (SIL Open Font License) |
 | `packaging/` | Icon, app and installer recipes, and tests of the built app and the camera |
 

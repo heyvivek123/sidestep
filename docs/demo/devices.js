@@ -95,30 +95,43 @@ void main() {
   gl_FragColor = vec4(color * alpha, alpha);
 }`;
 
-let studio; // the one drawing context all of them share, or null where there is none
+let studio; // the one drawing context everything solid or soft shares, or null where there is none
 
 function openStudio() {
   const canvas = document.createElement("canvas");
   const gl = canvas.getContext("webgl", { alpha: true, antialias: false, preserveDrawingBuffer: true });
   if (!gl) return null;
-  const program = gl.createProgram();
-  for (const [type, source] of [[gl.VERTEX_SHADER, "attribute vec2 p; void main() { gl_Position = vec4(p, 0., 1.); }"], [gl.FRAGMENT_SHADER, SHADER]]) {
-    const shader = gl.createShader(type);
-    gl.shaderSource(shader, source);
-    gl.compileShader(shader);
-    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS) && !gl.isContextLost()) console.error(gl.getShaderInfoLog(shader));
-    gl.attachShader(program, shader);
-  }
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
-  gl.useProgram(program);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0);
-  gl.vertexAttribPointer(gl.getAttribLocation(program, "p"), 2, gl.FLOAT, false, 0, 0);
-  const at = Object.fromEntries(["size", "turn", "kind", "dark", "faint", "lift"].map((name) => [name, gl.getUniformLocation(program, name)]));
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   canvas.addEventListener("webglcontextlost", () => { studio = undefined; });
-  return { canvas, gl, at };
+  return { canvas, gl, brushes: {} };
+}
+
+/** The drawing context, ready to draw with one shader, and where the values it takes go. Null where that is not possible. */
+function brush(name, source, values) {
+  if (studio === undefined) studio = openStudio();
+  if (!studio) return null;
+  const { canvas, gl, brushes } = studio;
+  if (brushes[name] === undefined) {
+    const program = gl.createProgram();
+    for (const [type, text] of [[gl.VERTEX_SHADER, "attribute vec2 p; void main() { gl_Position = vec4(p, 0., 1.); }"], [gl.FRAGMENT_SHADER, source]]) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, text);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS) && !gl.isContextLost()) console.error(gl.getShaderInfoLog(shader));
+      gl.attachShader(program, shader);
+    }
+    gl.bindAttribLocation(program, 0, "p");
+    gl.linkProgram(program);
+    brushes[name] = gl.getProgramParameter(program, gl.LINK_STATUS)
+      ? { program, at: Object.fromEntries(values.map((value) => [value, gl.getUniformLocation(program, value)])) } : null;
+  }
+  if (!brushes[name]) return null;
+  if (studio.holds !== name) gl.useProgram(brushes[name].program);
+  studio.holds = name;
+  return { canvas, gl, at: brushes[name].at };
 }
 
 /** The CSS transform that lays a box of that size exactly over four points: top left, top right, bottom right, bottom left. */
@@ -205,9 +218,9 @@ class Device {
     // From behind, there is no display to see.
     this.face.style.visibility = (b[0] - a[0]) * (e[1] - a[1]) - (b[1] - a[1]) * (e[0] - a[0]) > 1 ? "" : "hidden";
 
-    if (studio === undefined) studio = openStudio();
-    if (!studio) return;
-    const { canvas, gl, at } = studio, [gw, gh] = [Math.round(pw * fine), Math.round(ph * fine)];
+    const tool = brush("device", SHADER, ["size", "turn", "kind", "dark", "faint", "lift"]);
+    if (!tool) return;
+    const { canvas, gl, at } = tool, [gw, gh] = [Math.round(pw * fine), Math.round(ph * fine)];
     if (canvas.width !== gw || canvas.height !== gh) [canvas.width, canvas.height] = [gw, gh];
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.uniform2f(at.size, canvas.width, canvas.height);

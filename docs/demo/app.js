@@ -605,7 +605,7 @@ function fill(range) {
 
 let panel; // the parts of the panel that change, for the computer it was built for
 
-const LOOKS = ["green", "ember", "pink", "amber", "sunset", "teal", "coral", "meadow"];
+const LOOKS = ["green", "ember", "pink", "amber", "sunset", "teal", "coral", "meadow", "lagoon", "dusk", "graphite", "violet", "garnet", "aurora", "citrus", "pine"];
 
 /** The gradients to choose from for one computer. */
 function lookPicker(id) {
@@ -1052,15 +1052,16 @@ async function followSound() {
   requestAnimationFrame(frame);
 }
 
-/** One route: a tile for each end, a button between them that swaps them, and its settings. */
+/** One route: a ball of colour for each end, a button between them that swaps them, and its settings. */
 function routeCard(name) {
   const text = ROUTES[name];
   const change = (changes) => run("set_sound", { name, changes });
   const end = (side) => {
     const label = el("b"), pick = el("select", { ariaLabel: text[side], onchange: (e) => change({ [side]: e.target.value }) });
-    const tile = el("div", { className: "tile end" },
-      el("div", { className: "label" }, el("span", { textContent: text[side] }), label), icon("down"), pick);
-    return { tile, label, pick };
+    const orb = new Orb((name === "mic" ? 31 : 11) + (side === "to" ? 7.3 : 0), side === "to" ? 3 : 0); // the beats reach the second one later
+    const tile = el("div", { className: "end ball" }, orb.node,
+      el("div", { className: "label" }, el("span", { className: "soft", textContent: text[side] }), el("span", { className: "name" }, label, icon("down"))), pick);
+    return { tile, label, pick, orb };
   };
   const card = { from: end("from"), to: end("to"), status: badge(""), number: el("span", { className: "dots" }) };
   card.on = el("input", { type: "checkbox", className: "switch", id: name + "-on", onchange: (e) => change({ on: e.target.checked }) });
@@ -1086,7 +1087,7 @@ function routeCard(name) {
   card.node = el("section", { className: "card route" },
     el("div", { className: "row" }, el("h2", { textContent: text.title }), card.status),
     el("p", { className: "soft", textContent: text.hint }),
-    el("div", { className: "ends" }, card.from.tile, card.swap, card.to.tile),
+    el("div", { className: "ends orbs" }, card.from.tile, card.swap, card.to.tile),
     card.graphBox,
     card.trouble,
     el("div", { className: "rows" },
@@ -1123,7 +1124,6 @@ function renderSound() {
     const find = (id) => view.computers.find((c) => c.id === id);
     const [from, to] = [find(route.from), find(route.to)];
     for (const [end, computer] of [[card.from, from], [card.to, to]]) {
-      end.tile.className = `tile end aura ${computer.online ? computer.look : "offline"}`;
       say(end.label, computer.name);
       keepOptions(end.pick, view.computers, computer.id);
     }
@@ -1151,6 +1151,9 @@ function renderSound() {
     if (heard[name].playing !== live) {
       heard[name] = new Sound();
       heard[name].playing = live;
+    }
+    for (const [end, computer] of [[card.from, from], [card.to, to]]) {
+      end.orb.wear(computer.online ? computer.look : "offline", live ? heard[name] : null);
     }
   }
   if (lowPower()) return;

@@ -32,13 +32,16 @@ Colour is never the only sign: a badge has a word, a switch has a position, an e
 
 ## Gradients
 
-Eight, all from the Figma file: `green ember pink amber sunset teal coral meadow`, with the class `aura`.
+Sixteen, with the class `aura`. Eight are from the Figma file: `green ember pink amber sunset teal coral meadow`. Eight have
+patches of colour that melt into each other: `lagoon dusk graphite violet garnet aurora citrus pine`.
 
 - Each computer has its own, and it stands for that computer everywhere.
 - Nothing lies over a gradient but words, centred where its colour is strongest.
 - Words are white on all of them, as in the Figma file.
 - **No shadow, glow or shade behind words, and none on the gradient.** That was tried and looks wrong. The cost is contrast: white
   reaches about 3 : 1 on `ember pink sunset`, 4 : 1 on `teal` and only about 2 : 1 on `green amber coral meadow`. So never put anything there that is said nowhere else.
+- On the Sound page they are balls that drift, and rings run over them with the beat (`orbs.js`). Their colours are in `ORBS`, from top
+  to bottom, then light and shade. Words stand under them, in `--ink`. They stop in low power mode, with reduced motion and out of sight.
 - The colours of a gradient do not change. When words fall on a pale part, move or enlarge the gradient.
 
 ## Text

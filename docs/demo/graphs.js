@@ -71,6 +71,9 @@ function drawDots(node, text, label = text) {
 class Sound {
   bands = new Float32Array(24); // 0 to 1, low notes to high
   level = 0;
+  beat = 0; // how much louder it just got, 0 to 1
+  usual = 0; // how loud it has been lately
+  beaten = 0; // when the last beat was
   peaks = []; // loudest moment of each update, positive or negative
   updated = 0;
   playing = false;
@@ -94,6 +97,13 @@ class Sound {
     }
     const loud = (v) => Math.min(1, Math.max(0, (20 * Math.log10(v + 1e-6) + 54) / 48)); // -54 to -6 dB
     this.goal = { level: loud(Math.sqrt(sum / wave.length)), bands: this.#spectrum(wave) };
+    // Drums and syllables stand out from what was just heard, low notes most of all.
+    const strength = (this.goal.level + this.goal.bands.slice(0, 7).reduce((a, b) => a + b, 0) / 7) / 2;
+    // Only a clear jump counts, and the next one a moment later, so that one can be told from another.
+    const jump = Math.min(1, Math.max(0, (strength - this.usual) * 5 - .3));
+    this.beat = now - this.beaten > 260 ? jump : this.beat * .35;
+    if (this.beat === jump && jump > .25) this.beaten = now;
+    this.usual += (strength - this.usual) * .25;
     // Speech swings both ways; alternate so that the line reads as a pulse rather than a hill.
     const turn = this.peaks.length % 2 ? 1 : -1;
     this.peaks.push(this.goal.level < .02 ? 0 : turn * loud(Math.abs(peak)) * (turn > 0 ? 1 : .6));

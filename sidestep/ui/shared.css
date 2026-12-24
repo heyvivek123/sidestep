@@ -130,6 +130,15 @@ kbd { display: inline-block; min-width: 24px; padding: 0 var(--s2); border-radiu
 /* These two are turned so that their pale end is at the top, clear of the words. */
 .coral { background: linear-gradient(0deg, rgb(235 92 82 / .92) 0%, rgb(242 158 102 / .85) 42%, rgb(199 214 224 / .65) 78%, rgb(224 232 237 / .55) 100%) #f7f8f9; }
 .meadow { background: linear-gradient(0deg, #6b8f70 0%, #adc97a 36%, #7a9e73 66%, #ebedf0 82%, #f5f7f7 100%); }
+/* These have patches of colour that melt into each other. */
+.lagoon { background: radial-gradient(ellipse 75% 45% at 84% 44%, #3f6f26 0%, rgb(63 111 38 / 0) 100%), radial-gradient(ellipse 80% 40% at 85% 0%, #b4dbe8 0%, rgb(180 219 232 / 0) 100%), linear-gradient(172deg, #7fbccb 0%, #4595b8 36%, #1f6a86 62%, #2b7fcb 100%); }
+.dusk { background: radial-gradient(ellipse 70% 36% at 96% 34%, #7f8aa6 0%, rgb(127 138 166 / 0) 100%), radial-gradient(ellipse 70% 34% at 92% 0%, #ff6440 0%, rgb(255 100 64 / 0) 100%), linear-gradient(172deg, #a75f76 0%, #bd7178 34%, #cb4543 60%, #ea5c3a 80%, #f5943c 100%); }
+.graphite { background: linear-gradient(196deg, #cfd1d3 0%, #a6a8ab 24%, #505256 44%, #232427 66%, #5c5e62 100%); }
+.violet { background: radial-gradient(ellipse 60% 40% at 80% 16%, #ffbdd6 0%, rgb(255 189 214 / 0) 100%), linear-gradient(168deg, #f29fe8 0%, #bd86e8 36%, #8b94f4 72%, #786ad4 100%); }
+.garnet { background: radial-gradient(ellipse 52% 74% at 0% 16%, #cdc3ff 0%, rgb(205 195 255 / 0) 100%), linear-gradient(112deg, #dd5443 0%, #96382d 36%, #40211f 68%, #1b1315 100%); }
+.aurora { background: radial-gradient(ellipse 46% 40% at 4% 44%, #ffb48c 0%, rgb(255 180 140 / 0) 100%), linear-gradient(174deg, #ffd06a 0%, #a2c46e 28%, #3fa868 60%, #83e2c9 100%); }
+.citrus { background: radial-gradient(ellipse 60% 62% at 100% 34%, #3c8438 0%, rgb(60 132 56 / 0) 100%), linear-gradient(166deg, #ffca75 0%, #fd9331 42%, #dc6a2b 66%, #4a5a28 100%); }
+.pine { background: linear-gradient(170deg, #8fb3a2 0%, #42725f 32%, #20443a 64%, #49997a 100%); }
 .coral, .meadow { outline: 1px solid var(--line); outline-offset: -1px; }
 :is(.coral, .meadow):focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 

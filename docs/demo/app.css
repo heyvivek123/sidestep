@@ -345,7 +345,17 @@ button.screen.lifted { z-index: 3; scale: 1.08; cursor: grabbing; transition: sc
 .end > svg { width: 16px; height: 16px; margin-top: calc(-1 * var(--s3)); }
 .end select { position: absolute; inset: 0; height: 100%; opacity: 0; cursor: pointer; }
 .end:has(select:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
-.swap { position: absolute; z-index: 1; left: 50%; top: 46px; translate: -50% -50%; width: var(--control); padding: 0; background: var(--raised); box-shadow: 0 0 0 5px var(--card); }
+.ends.orbs { width: 100%; max-width: 408px; margin: var(--s2) auto; }
+.end.ball { position: relative; display: grid; justify-items: center; gap: var(--s4); min-width: 0; border-radius: var(--round-tile); }
+.orb { position: relative; width: 100%; aspect-ratio: 1; overflow: hidden; border-radius: 50%; outline: 0; }
+.orb.drawn { background: none; }
+.orb canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ball .label { align-items: center; line-height: 1.25; }
+.ball .name { display: flex; align-items: center; justify-content: center; gap: var(--s1); max-width: 100%; }
+.ball .name b { min-width: 0; }
+.ball .name svg { flex: none; width: 14px; height: 14px; color: var(--soft); }
+/* Between the two, level with their middles: a quarter of the width of both, less half the gap. */
+.swap { position: absolute; z-index: 1; left: 50%; top: 0; margin-top: calc(25% - var(--s1) / 2); translate: -50% -50%; width: var(--control); padding: 0; background: var(--raised); box-shadow: 0 0 0 5px var(--card); }
 .swap svg { transition: rotate var(--spring); }
 .heads { display: flex; gap: var(--s5); font-size: var(--text-title); line-height: 1.1; letter-spacing: -.024em; }
 .heads button { min-height: 0; padding: 0; border-radius: var(--round-key); color: var(--soft); font: inherit; font-weight: 400; letter-spacing: inherit; }
@@ -367,7 +377,7 @@ button.screen.lifted { z-index: 3; scale: 1.08; cursor: grabbing; transition: sc
 .set .volume input { width: 100%; }
 .set .volume + label, .set label + .volume { border-top: 1px solid var(--line); }
 .set .rows input:not(.switch, [type="range"]), .set .select { width: min(200px, 55%); }
-.set .looks { gap: var(--s2); }
+.set .looks { gap: var(--s3) var(--s2); margin: var(--s2) 0; }
 .set progress { margin: var(--s1) 0 var(--s3); }
 .set .line-row button { flex: none; }
 .set .card .white { background: var(--ground); }
@@ -382,7 +392,7 @@ button.screen.lifted { z-index: 3; scale: 1.08; cursor: grabbing; transition: sc
 .volume .dots { height: 16px; }
 .trouble { display: grid; gap: var(--s3); justify-items: start; padding: var(--s3) var(--s4); border-radius: var(--round-inner); background: var(--raised); }
 
-.looks { display: flex; justify-content: space-between; gap: var(--s1); }
+.looks { display: grid; grid-template-columns: repeat(8, auto); justify-content: space-between; gap: var(--s3) var(--s1); }
 .swatch { flex: none; width: 24px; height: 24px; min-height: 0; padding: 0; border-radius: 50%; }
 .swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--raised), 0 0 0 4px var(--ink); }
 .swatch:hover { scale: 1.15; }
@@ -557,7 +567,6 @@ dialog ol { padding-left: var(--s5); display: grid; gap: var(--s1); }
   .routes { grid-template-columns: minmax(0, 1fr); }
   .flow { grid-template-columns: minmax(0, 1fr); }
   .line-row { flex-wrap: wrap; padding: var(--s3) 0; }
-  .line-row .looks { gap: var(--s2); }
   .pace { flex-wrap: wrap; padding: var(--s3); }
   .pace canvas { order: 3; flex: 1 0 100%; }
   .ends-text { margin-left: auto; }

@@ -202,6 +202,7 @@ window.demo = (() => {
     seen: (yes) => {
       if (!yes) sleep ||= new Promise((done) => { awake = done; });
       else if (sleep) { sleep = null; awake(); }
+      if (typeof Orb !== "undefined") { Orb.asleep = !yes; Orb.go(); }
     },
     get sleep() { return sleep; },
   };
