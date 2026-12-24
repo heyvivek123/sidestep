@@ -57,6 +57,10 @@ on by itself on low battery or on a schedule. Turning it off by hand holds until
 The first computer goes quiet meanwhile, unless you keep it playing there too. Sharing a Mac's sound needs
 macOS 14.2 or newer and asks for permission once.
 
+**Follow my earphones** does that by itself: the sound of the other computer moves to the one you plug your earphones into,
+and goes back to how it was when you take them out. A choice made by hand, or a scene, stays until they next move. It goes by what
+the system says is plugged in, wired or Bluetooth. Some computers show one device for speakers and earphones, and so never say so.
+
 **Use one computer's microphone on another** from the same page. The computer that uses it needs a free virtual
 cable, because programs only accept a microphone from a driver: [VB-CABLE](https://vb-audio.com/Cable/) on
 Windows, [BlackHole](https://existential.audio/blackhole/) on a Mac. **Automatic** uses
