@@ -219,7 +219,7 @@ class MacBackend:
 
     def camera(self, width, near, video=()):
         from .macscreen import Camera  # only when wanted: it takes memory
-        return Camera(width, near)
+        return Camera(width, near, video)
 
     def webcams(self):
         from .macwebcam import names

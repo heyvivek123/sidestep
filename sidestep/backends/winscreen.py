@@ -10,7 +10,7 @@ from ctypes import wintypes as w
 from PIL import Image, ImageGrab
 
 from ..screens import ScreenError, shrink
-from ..video import RATE
+from ..video import RATE, REPEATS
 from .com import Com, Failed, P, guid
 
 TIMEOUT, LOST = 0x887A0027, 0x887A0026
@@ -18,7 +18,6 @@ FACTORY = "770aae78-f26f-4dba-a829-253c83d1b387"
 # How to make video, the best first: the format, whether the graphics chip makes it, and whether it also gets the picture ready.
 WAYS = ("hevc", True, True), ("h264", True, True), ("hevc", True, False), ("h264", True, False), ("h264", False, False)
 MULTITHREAD = "9b7e4e00-342c-4106-a19f-4f2704f689f0"
-REPEATS = 5  # of the last picture once nothing moves, to make it sharp
 _useless = []  # those that did not work here
 OUTPUT = "00cddea8-939b-4b83-a340-a685226666cc"
 TEXTURE = "6f15aaf2-d208-4e89-9ab4-489535d34f9c"

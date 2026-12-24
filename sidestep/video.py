@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 CODECS = "hevc", "h264"  # the smallest first
 RATE = 60  # pictures a second, at most
+REPEATS = 5  # of the last picture once nothing moves, to make it sharp
 
 
 @dataclass
@@ -58,6 +59,39 @@ def is_key(data, codec):
 
 def _kind(first, codec):
     return first & 31 if codec == "h264" else first >> 1 & 63
+
+
+def from_mp4(data):
+    """A picture as Macs make it, where each part has its length before it, as it is sent."""
+    out, at = [], 0
+    while at + 4 <= len(data):
+        size = int.from_bytes(data[at:at + 4], "big")
+        out.append(b"\0\0\0\1" + data[at + 4:at + 4 + size])
+        at += 4 + size
+    return b"".join(out)
+
+
+def headers_of_mp4(box, codec):
+    """What a decoder needs first, out of an avcC or hvcC box."""
+    out, at = [], 5 if codec == "h264" else 22
+
+    def take(count):
+        nonlocal at
+        for _ in range(count):
+            size = int.from_bytes(box[at:at + 2], "big")
+            out.append(b"\0\0\0\1" + box[at + 2:at + 2 + size])
+            at += 2 + size
+
+    if codec == "h264":
+        for mask in (31, 255):
+            count, at = box[at] & mask, at + 1
+            take(count)
+    else:
+        kinds, at = box[at], at + 1
+        for _ in range(kinds):
+            count, at = int.from_bytes(box[at + 1:at + 3], "big"), at + 3
+            take(count)
+    return b"".join(out)
 
 
 def no_waiting(data):

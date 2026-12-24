@@ -7,6 +7,8 @@ on:
       - sidestep/backends/com.py
       - sidestep/backends/winscreen.py
       - sidestep/backends/winvideo.py
+      - sidestep/backends/macscreen.py
+      - sidestep/backends/macvideo.py
       - sidestep/ui/peek.js
       - packaging/try_video.py
       - tests/test_video.py
@@ -46,3 +48,5 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: video }
       - run: python -u packaging/try_video.py video.bin
+      - run: pytest -q -rs -rP tests/test_video.py
+        if: always()

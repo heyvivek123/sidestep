@@ -2,17 +2,22 @@
 
 import platform
 import threading
+import time
 
 import objc
 import Quartz
 
 from ..screens import QUALITY, ScreenError
+from ..video import CODECS, RATE, REPEATS
 
 if tuple(int(part) for part in platform.mac_ver()[0].split(".")[:2]) < (12, 3):
     raise ScreenError("Showing this Mac's screen needs macOS 12.3 or newer.")
 
 import CoreMedia
 import ScreenCaptureKit
+
+
+_useless = []  # formats of video that did not work here
 
 
 class SidestepScreenOutput(objc.lookUpClass("NSObject"),
@@ -46,14 +51,16 @@ def _wait(start, name):
 
 
 class Camera:
-    def __init__(self, width, near):
+    def __init__(self, width, near, video=()):
         if not Quartz.CGPreflightScreenCaptureAccess():
             Quartz.CGRequestScreenCaptureAccess()  # asks the first time only
             raise ScreenError(
                 "This Mac has to allow it first. There, turn on Rybbon under System Settings, Privacy & Security, "
                 "Screen & System Audio Recording. Then quit Rybbon and open it again.")
         self._news, self._lock = threading.Event(), threading.Lock()
-        self._picture = self._problem = self._stream = None
+        self._picture = self._problem = self._stream = self._encoder = self._last = None
+        self._formats, self._again = [c for c in CODECS if c in video and c not in _useless], 0
+        self.key = False  # whether the next picture has to stand by itself
         display = Quartz.CGMainDisplayID()
         if near:
             _, ids, count = Quartz.CGGetDisplaysWithPoint(Quartz.CGPointMake(*near), 1, None, None)
@@ -66,11 +73,16 @@ class Camera:
             if source is None:
                 raise ScreenError("That screen is off.")
             pixels = Quartz.CGDisplayModeGetPixelWidth(Quartz.CGDisplayCopyDisplayMode(display)) or bounds.size.width
-            width = min(width, int(pixels))
+            width = min(width, int(pixels)) // 2 * 2
+            self._size = width, round(width * bounds.size.height / bounds.size.width) // 2 * 2
             how = ScreenCaptureKit.SCStreamConfiguration.alloc().init()
             how.setWidth_(width)
-            how.setHeight_(round(width * bounds.size.height / bounds.size.width))
-            how.setMinimumFrameInterval_(CoreMedia.CMTimeMake(1, 20))
+            how.setHeight_(self._size[1])
+            how.setMinimumFrameInterval_(CoreMedia.CMTimeMake(1, RATE if self._formats else 20))
+            if self._formats:  # as an encoder takes it, in the colours of HD video
+                how.setPixelFormat_(int.from_bytes(b"420v", "big"))
+                how.setColorMatrix_(Quartz.kCGDisplayStreamYCbCrMatrix_ITU_R_709_2)
+                how.setQueueDepth_(5)
             how.setShowsCursor_(False)
             what = ScreenCaptureKit.SCContentFilter.alloc().initWithDisplay_excludingWindows_(source, [])
             self._output = SidestepScreenOutput.alloc().init()
@@ -89,9 +101,10 @@ class Camera:
         self._news.set()
 
     def take(self, timeout):
-        """The newest picture as JPEG, or None when nothing changes in this time."""
-        if not self._news.wait(timeout):
-            return None
+        """The newest picture, or None when nothing changes in this time: JPEG, or packets of video if that was asked for."""
+        restless = self._last is not None and (self._again or self.key)
+        if not self._news.wait(.05 if restless else timeout):
+            return self._film(None) if restless else None
         with self._lock:
             self._news.clear()
             picture, self._picture = self._picture, None
@@ -99,13 +112,48 @@ class Camera:
             raise ScreenError(f"The Mac stopped showing its screen: {self._problem}")
         if picture is None:
             return None
+        if self._formats:
+            return self._film(picture)
+        return self._jpeg(picture)
+
+    def _jpeg(self, picture):
         with objc.autorelease_pool():
             data = self._draw.JPEGRepresentationOfImage_colorSpace_options_(
                 Quartz.CIImage.imageWithCVPixelBuffer_(picture), self._colours,
                 {Quartz.kCGImageDestinationLossyCompressionQuality: QUALITY / 100})
             return bytes(data) if data else None
 
+    def _film(self, picture):
+        begun = time.perf_counter()
+        self._again = REPEATS if picture is not None else self._again - (self._again > 0)
+        self._last = picture if picture is not None else self._last
+        while self._formats:
+            try:
+                if not self._encoder:
+                    from .macvideo import Encoder
+                    self._encoder, self.key = Encoder(self._size, self._formats[0]), True
+                    print(f"Screen: video of {self._size[0]} x {self._size[1]} as {self._formats[0]}")
+                key, self.key = self.key, False
+                packets = self._encoder.add(self._last, key)
+                break
+            except (OSError, ImportError) as e:
+                print(f"Screen: no video as {self._formats[0]} ({e})")
+                _useless.append(self._formats.pop(0))
+                self._end_film()
+        else:
+            return self._jpeg(self._last)
+        for packet in packets:
+            packet.took = time.perf_counter() - begun
+        return packets or None
+
+    def _end_film(self):
+        if self._encoder:
+            self._encoder.close()
+            self._encoder = None
+
     def close(self):
+        self._end_film()
+        self._last = None
         if self._stream:
             self._output.camera = None
             self._stream.stopCaptureWithCompletionHandler_(None)

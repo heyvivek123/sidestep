@@ -30,6 +30,17 @@ def test_h264_says_that_no_picture_is_held_back():
     assert video.no_waiting(b"\0\0\0\1\x67\x64") == b"\0\0\0\1\x67\x64"  # nonsense stays as it is
 
 
+def test_video_as_macs_make_it():
+    parts = [SPS, PPS]
+    box = bytes([1, 100, 0, 40, 255, 0xE1]) + len(SPS).to_bytes(2, "big") + SPS + b"\1" + len(PPS).to_bytes(2, "big") + PPS + b"\xfd\xf8\xf8\0"
+    assert video.headers_of_mp4(box, "h264") == b"".join(b"\0\0\0\1" + part for part in parts)
+    parts = [b"\x40\1vps", b"\x42\1sequence", b"\x44\1pps"]
+    box = bytes(22) + b"\3" + b"".join(bytes([0x80 | part[0] >> 1, 0, 1, 0, len(part)]) + part for part in parts)
+    sent = video.headers_of_mp4(box, "hevc")
+    assert sent == b"".join(b"\0\0\0\1" + part for part in parts) == video.headers(sent, "hevc")
+    assert video.from_mp4(b"\0\0\0\2ab\0\0\0\1c") == b"\0\0\0\1ab\0\0\0\1c"
+
+
 def test_only_known_formats():
     assert video.codecs(["h264", "vp8", "hevc"]) == ("hevc", "h264")
     assert video.codecs(None) == video.codecs("h264") == video.codecs([3]) == ()
@@ -41,7 +52,7 @@ def moving():
     window = subprocess.Popen([sys.executable, "-c", """
 import tkinter
 root = tkinter.Tk(); root.geometry("700x500+40+40"); root.attributes("-topmost", True)
-box = tkinter.Text(root, font=("Segoe UI", 13)); box.pack(fill="both", expand=True)
+box = tkinter.Text(root, font=("Arial", 13)); box.pack(fill="both", expand=True)
 box.insert("end", "\\n".join(f"{i} The quick brown fox jumps over the lazy dog" for i in range(3000)))
 at = [0]
 def go():
@@ -52,10 +63,17 @@ go(); root.mainloop()"""])
     window.terminate()
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="for Windows")
-def test_the_screen_as_video(moving):
-    from sidestep.backends.winscreen import Camera
-    camera, packets, at = Camera(1920, None, video.CODECS), [], []
+@pytest.mark.skipif(sys.platform not in ("win32", "darwin"), reason="for Windows and macOS")
+@pytest.mark.parametrize("formats", [video.CODECS, ("h264",)])
+def test_the_screen_as_video(moving, formats):
+    if sys.platform == "win32":
+        from sidestep.backends.winscreen import Camera
+    else:
+        import Quartz
+        from sidestep.backends.macscreen import Camera
+        if not Quartz.CGPreflightScreenCaptureAccess():
+            pytest.skip("may not look at the screen here")
+    camera, packets, at = Camera(1920, None, formats), [], []
     try:
         end = time.monotonic() + 6
         while time.monotonic() < end:

@@ -1,0 +1,79 @@
+"""Makes video of a Mac's screen, with VideoToolbox. The chip of the Mac does the work."""
+
+import threading
+import time
+
+import CoreMedia
+import objc
+import VideoToolbox as VT
+
+from ..video import RATE, Packet, bitrate, from_mp4, headers_of_mp4, is_key, no_waiting
+
+PROFILE = {"h264": VT.kVTProfileLevel_H264_High_AutoLevel, "hevc": VT.kVTProfileLevel_HEVC_Main_AutoLevel}
+KIND = {"h264": CoreMedia.kCMVideoCodecType_H264, "hevc": CoreMedia.kCMVideoCodecType_HEVC}
+ATOM = {"h264": "avcC", "hevc": "hvcC"}
+
+
+class Encoder:
+    def __init__(self, size, codec):
+        self.codec, self.size = codec, size
+        # Without a chip for it, H.265 takes far too long.
+        need = {VT.kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder: True} if codec == "hevc" else None
+        code, self._session = VT.VTCompressionSessionCreate(None, *size, KIND[codec], need, None, None, None, None, None)
+        if code or not self._session:
+            raise OSError(f"no encoder: {code}")
+        bits = bitrate(*size)
+        for key, value in ((VT.kVTCompressionPropertyKey_RealTime, True), (VT.kVTCompressionPropertyKey_AllowFrameReordering, False),
+                           (VT.kVTCompressionPropertyKey_ProfileLevel, PROFILE[codec]), (VT.kVTCompressionPropertyKey_ExpectedFrameRate, RATE),
+                           (VT.kVTCompressionPropertyKey_AverageBitRate, bits), (VT.kVTCompressionPropertyKey_MaxKeyFrameInterval, 1 << 30),
+                           (VT.kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality, True)):
+            VT.VTSessionSetProperty(self._session, key, value)  # one that this Mac does not know makes no difference
+        VT.VTCompressionSessionPrepareToEncodeFrames(self._session)
+        self.how = "VideoToolbox"
+        self._made, self._news, self._begun = [], threading.Condition(), time.perf_counter()
+
+    def add(self, picture, key=False):
+        """The next picture, or the last one once more, which makes it sharper. Gives what is ready, which is mostly this one."""
+        def done(status, flags, sample):
+            with self._news:
+                self._made.append((status, sample))
+                self._news.notify()
+
+        now = CoreMedia.CMTimeMake(int((time.perf_counter() - self._begun) * 1_000_000), 1_000_000)
+        options = {VT.kVTEncodeFrameOptionKey_ForceKeyFrame: True} if key else None
+        code, _ = VT.VTCompressionSessionEncodeFrameWithOutputHandler(
+            self._session, picture, now, CoreMedia.CMTimeMake(1, RATE), options, None, done)
+        if code:
+            raise OSError(f"no video: {code}")
+        with self._news:
+            self._news.wait_for(lambda: self._made, .1)
+            made, self._made = self._made, []
+        packets = []
+        for status, sample in made:
+            if status:
+                raise OSError(f"no video: {status}")
+            if sample is not None:  # else it left one out
+                packets.append(self._pack(sample))
+        return packets
+
+    def _pack(self, sample):
+        with objc.autorelease_pool():
+            block = CoreMedia.CMSampleBufferGetDataBuffer(sample)
+            size = CoreMedia.CMBlockBufferGetDataLength(block)
+            code, data = CoreMedia.CMBlockBufferCopyDataBytes(block, 0, size, None)
+            if code:
+                raise OSError(f"no video: {code}")
+            data = from_mp4(b"".join(data) if isinstance(data, tuple) else bytes(data))
+            key = is_key(data, self.codec)
+            if key:
+                kind = CoreMedia.CMSampleBufferGetFormatDescription(sample)
+                atoms = CoreMedia.CMFormatDescriptionGetExtension(
+                    kind, CoreMedia.kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms)
+                data = headers_of_mp4(bytes(atoms[ATOM[self.codec]]), self.codec) + data
+                if self.codec == "h264":
+                    data = no_waiting(data)
+        return Packet(data, self.codec, key, *self.size, how=self.how)
+
+    def close(self):
+        VT.VTCompressionSessionInvalidate(self._session)
+        self._session = None
