@@ -24,7 +24,7 @@ CHANGES = {
         ('"DirectShow Softcam/NamedMutex"', '"Sidestep Camera/NamedMutex"'),
         ('"DirectShow Softcam/SharedMemory"', '"Sidestep Camera/SharedMemory"')],
 }
-FLAGS = ("/nologo /LD /MT /O2 /Gy /MP /EHsc /std:c++17 /permissive- /DWIN32 /DNDEBUG /DUNICODE /D_UNICODE "
+FLAGS = ("/nologo /LD /MT /O2 /Gy /MP /EHsc /std:c++17 /DWIN32 /DNDEBUG /DUNICODE /D_UNICODE "
          "/D_CRT_SECURE_NO_WARNINGS /I src /I src\\softcam /I src\\baseclasses /Foobjects\\ /Fesidestep-camera.dll")
 LIBRARIES = "winmm.lib user32.lib gdi32.lib advapi32.lib ole32.lib oleaut32.lib uuid.lib strmiids.lib"
 
