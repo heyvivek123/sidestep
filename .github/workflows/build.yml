@@ -1,121 +1,14 @@
 name: Build apps
-
-on:
-  push:
-    branches: [main]
-  workflow_dispatch:
-
-permissions:
-  contents: read
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
+on: { workflow_dispatch: }
+permissions: { contents: read }
 jobs:
-  test:
-    runs-on: ubuntu-24.04
+  trycam:
+    runs-on: windows-2022
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.13" }
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb xdotool xclip xterm
-      - run: pip install -q -e .[test]
-      - run: pytest -q
-
-  mac:
-    runs-on: macos-15 # Apple silicon
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.13" }
-      - run: pip install -q -e .[test] pyinstaller pillow
-      - run: pytest -q -rs -rP
-      - run: pyinstaller --noconfirm packaging/sidestep.spec
-      # macOS remembers the Accessibility permission by this rule. Without a paid certificate
-      # it would otherwise name this exact build, and forget the permission after every update.
-      - run: |
-          codesign --force --sign - --identifier com.sidestep.app \
-            --requirements '=designated => identifier "com.sidestep.app"' dist/Sidestep.app
-          codesign --verify --deep --strict dist/Sidestep.app
-          codesign --display --requirements - dist/Sidestep.app
-      - name: Try the built app
-        env:
-          SCREENSHOT: '["screencapture", "-x", "dist/screenshot.png"]'
-        run: python packaging/smoke.py dist/Sidestep.app/Contents/MacOS/Sidestep
-      - name: Make the disk image
-        run: |
-          mkdir dist/image
-          cp -R dist/Sidestep.app dist/image/
-          ln -s /Applications dist/image/Applications
-          hdiutil create -volname Sidestep -srcfolder dist/image -format UDZO -ov dist/Sidestep-Mac.dmg
-      - name: Let the app update itself
-        run: |
-          cp -R dist/Sidestep.app "$RUNNER_TEMP/Sidestep.app"
-          python packaging/try_update.py "$RUNNER_TEMP/Sidestep.app/Contents/MacOS/Sidestep" dist/Sidestep-Mac.dmg
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: Sidestep-Mac
-          path: |
-            dist/*.dmg
-            dist/screenshot.png
-
-  windows:
-    runs-on: windows-2022
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.13" }
-      - run: pip install -q -e .[test] pyinstaller pillow
-      - run: pytest -q -rs -rP
-      - run: pyinstaller --noconfirm packaging/sidestep.spec
-      - name: Make the installer
-        shell: bash
-        run: |
-          command -v makensis || export PATH="$PATH:/c/Program Files (x86)/NSIS"
-          command -v makensis || choco install nsis -y --no-progress
-          version=$(python -c "import sidestep; print(sidestep.__version__)")
-          makensis -V2 -DVERSION="$version" packaging/windows.nsi
-      - name: Install it and try the installed app
-        shell: pwsh
-        env:
-          SCREENSHOT: '["powershell", "-File", "packaging/screenshot.ps1"]'
-        run: |
-          Start-Process dist/Sidestep-Setup.exe -ArgumentList '/S' -Wait
-          python packaging/smoke.py "$env:LOCALAPPDATA\Programs\Sidestep\Sidestep.exe"
-          if ($LASTEXITCODE) { exit 1 }
-          python packaging/try_update.py "$env:LOCALAPPDATA\Programs\Sidestep\Sidestep.exe" dist/Sidestep-Setup.exe
-          if ($LASTEXITCODE) { exit 1 }
-          Start-Process "$env:LOCALAPPDATA\Programs\Sidestep\Uninstall.exe" -ArgumentList '/S' -Wait
-          for ($i = 0; $i -lt 25 -and (Test-Path "$env:LOCALAPPDATA\Programs\Sidestep\Sidestep.exe"); $i++) { Start-Sleep 1 }
-          if (Test-Path "$env:LOCALAPPDATA\Programs\Sidestep\Sidestep.exe") { throw "Uninstalling left files behind" }
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: Sidestep-Windows
-          path: |
-            dist/Sidestep-Setup.exe
-            dist/screenshot.png
-
-  # A new version number on main becomes a release, which is where the app looks for updates.
-  release:
-    if: github.ref == 'refs/heads/main'
-    needs: [test, mac, windows]
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { merge-multiple: true, path: files }
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          version=$(sed -n 's/__version__ = "\(.*\)"/\1/p' sidestep/__init__.py)
-          gh release view "v$version" >/dev/null 2>&1 && exit 0
-          gh release create "v$version" files/*.dmg files/*.exe --target "$GITHUB_SHA" --title "Sidestep $version" --generate-notes
+      - run: pip install -q opencv-python-headless pygrabber
+      - run: python packaging/build_camera.py
+      - run: python -u packaging/try_camera.py
