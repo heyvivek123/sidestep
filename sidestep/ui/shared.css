@@ -32,7 +32,7 @@
   --white: #fff; /* on a gradient */
   --glow: rgb(255 255 255 / .75); /* rings on a gradient */
   --rim: rgb(26 29 33 / .25); /* around lime on something light */
-  --shade: rgb(24 14 20 / .55); /* behind white words on a gradient, as much as that one needs */
+  --shade: transparent; /* behind white words on a gradient, in a deep tone of its own colour */
 
   /* Space, in steps of 4 */
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px; --s12: 48px; --s16: 64px; --s24: 96px;
@@ -119,9 +119,9 @@ kbd { display: inline-block; min-width: 24px; padding: 0 var(--s2); border-radiu
 .dots svg { width: auto; height: 100%; fill: currentColor; stroke: none; }
 
 /* The gradients. Every computer has its own. They have nothing over them but words.
-   Words are white on the deep ones, with a soft shade right behind the letters, and dark on the pale ones,
+   Words are white on the deep ones, with a wide, soft shade behind the letters that cannot be told from the gradient, and dark on the pale ones,
    so that they can be read (4.5 : 1). The colour is strongest in the middle, so the words are centred there. */
-.aura { border-radius: var(--round-tile); color: var(--white); text-align: center; text-shadow: 0 0 3px var(--shade), 0 0 7px var(--shade), 0 0 16px var(--shade); }
+.aura { border-radius: var(--round-tile); color: var(--white); text-align: center; text-shadow: 0 0 2px var(--shade), 0 0 16px var(--shade), 0 0 32px var(--shade); }
 .green { background: linear-gradient(180deg, #e5b882 0%, #70c254 36%, #30a63b 74%, #59ad70 100%); }
 .sunset { background: linear-gradient(173.5deg, #b8ada6 0%, #d6825e 31%, #738fa3 71%, #5c758a 86%); }
 .teal { background: linear-gradient(170deg, #bdccde 0%, #5794a6 36%, #38707a 80%); }
@@ -131,14 +131,16 @@ kbd { display: inline-block; min-width: 24px; padding: 0 var(--s2); border-radiu
 /* These two are turned so that their pale end is at the top, clear of the words. */
 .coral { background: linear-gradient(0deg, rgb(235 92 82 / .92) 0%, rgb(242 158 102 / .85) 42%, rgb(199 214 224 / .65) 78%, rgb(224 232 237 / .55) 100%) #f7f8f9; }
 .meadow { background: linear-gradient(0deg, #6b8f70 0%, #adc97a 36%, #7a9e73 66%, #ebedf0 82%, #f5f7f7 100%); }
-.teal { --shade: rgb(24 14 20 / .27); }
-.sunset { --shade: rgb(24 14 20 / .45); }
+.teal { --shade: rgb(8 40 46 / .47); }
+.sunset { --shade: rgb(60 28 26 / .8); }
+.pink { --shade: rgb(84 4 38 / .9); }
+.ember { --shade: rgb(74 20 4 / .96); }
 .aura:is(.green, .amber, .coral, .meadow) { color: var(--on-lime); text-shadow: none; }
 .coral, .meadow { outline: 1px solid var(--line); outline-offset: -1px; }
 :is(.coral, .meadow):focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .aura :is(.solid, .badge) { text-shadow: none; }
 /* Text that can be cut short would cut its shadow short too, into a box. So what holds it casts it. */
-.aura :is(.label, .dots) { text-shadow: none; filter: drop-shadow(0 0 3px var(--shade)) drop-shadow(0 0 7px var(--shade)) drop-shadow(0 0 16px var(--shade)); }
+.aura :is(.label, .dots) { text-shadow: none; filter: drop-shadow(0 0 2px var(--shade)) drop-shadow(0 0 16px var(--shade)) drop-shadow(0 0 32px var(--shade)); }
 .aura:is(.offline, .green, .amber, .coral, .meadow) :is(.label, .dots) { filter: none; }
 
 @media (prefers-reduced-motion: reduce) {

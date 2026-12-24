@@ -36,7 +36,7 @@ main > section + section { margin-top: var(--space); }
 .skip:focus { top: 16px; }
 .button { padding: 0 var(--s6); }
 .buttons { display: flex; flex-wrap: wrap; gap: var(--s3); }
-.brand { white-space: nowrap; }
+.brand { padding: var(--s3) 0; white-space: nowrap; }
 
 .nav { display: flex; align-items: center; gap: var(--s6); height: 88px; }
 .nav nav { display: flex; gap: clamp(16px, 2vw, 32px); margin-left: auto; }
@@ -231,6 +231,7 @@ main > .page-head + * { margin-top: 0; }
   .cards > .card { grid-column: 1 / -1; min-height: 0; }
   .peek-card img { height: auto; }
   .private { min-height: 420px; }
+  .lock-card { background-size: 190% 190%; }
   .keys div { grid-template-columns: 1fr; }
   .system .button, #elsewhere .button { width: 100%; }
   .nav nav { gap: var(--s4); }
