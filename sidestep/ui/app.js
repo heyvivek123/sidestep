@@ -67,6 +67,10 @@ const rest = (on) => { for (const part of document.querySelectorAll("#choose, .s
 /** Rybbon itself has stopped: say so where it cannot be missed. Nothing in the window works until it is back. */
 function stopped(why) {
   if (gone) return;
+  if (updating) { // it is restarting, which takes a moment
+    late ||= setTimeout(() => { updating = false; leave(); stopped(why); }, 60000);
+    return;
+  }
   gone = true;
   rest(true);
   if (!state?.role) return toast(why);
@@ -80,14 +84,96 @@ function stopped(why) {
   say($("summary-more"), "Open Rybbon again to go on.");
 }
 
+/* Waiting: the name writes itself, in the letters of the icon (packaging/make_icon.py) */
+
+// Each stroke: when it starts and how long it takes, in seconds, and its line.
+const NAME = [
+  [0, 0.24, "M0 0V-105A105 105 0 0 1 140.9-203.7"],
+  [0.2, 0.24, "M237-210V-92.4a92.4 92.4 0 0 0 184.8 0"],
+  [0.42, 0.26, "M421.8-210V42A92.4 108 0 0 1 272.5 127.1"],
+  [0.64, 0.42, "M511.8-385V-105a105 105 0 0 0 210 0a105 105 0 0 0-210 0"],
+  [0.98, 0.42, "M811.8-385V-105a105 105 0 0 0 210 0a105 105 0 0 0-210 0"],
+  [1.32, 0.34, "M1321.8-105a105 105 0 1 0-210 0a105 105 0 1 0 210 0"],
+  [1.6, 0.36, "M1411.8 0V-117.6a92.4 92.4 0 0 1 184.8 0V0"],
+];
+const ROUND = 3400; // written, read, and wiped away again from the front
+
+function writeName(again) {
+  let logo = $("wait").querySelector("svg");
+  if (!logo) {
+    $("wait").insertAdjacentHTML("afterbegin", `<svg viewBox="-56 -441 1709 647" role="img" aria-label="Rybbon">${NAME.map(([,, line]) => `<path pathLength="1" d="${line}"/>`).join("")}</svg>`);
+    logo = $("wait").firstElementChild;
+  }
+  if (still.matches) return [];
+  return [...logo.children].map((path, i) => {
+    const [at, long] = NAME[i].map((n) => n * 1000), pen = "cubic-bezier(.45, .1, .4, 1)";
+    // Unseen until its turn: the round end of the pen would show as a dot.
+    const written = [{ strokeDashoffset: 1, opacity: 0 }, { strokeDashoffset: .99, opacity: 1, offset: .01 }, { strokeDashoffset: 0, opacity: 1 }];
+    if (!again) return path.animate(written, { delay: at, duration: long, easing: pen, fill: "backwards" });
+    const wipe = 2700 + at * .25;
+    return path.animate([
+      { strokeDashoffset: 1, opacity: 0 }, { strokeDashoffset: 1, opacity: 0, offset: at / ROUND },
+      { strokeDashoffset: .99, opacity: 1, offset: at / ROUND + .001, easing: pen },
+      { strokeDashoffset: 0, opacity: 1, offset: (at + long) / ROUND }, { strokeDashoffset: 0, opacity: 1, offset: wipe / ROUND, easing: "ease-in" },
+      { strokeDashoffset: -.99, opacity: 1, offset: (wipe + 200) / ROUND }, { strokeDashoffset: -1, opacity: 0, offset: (wipe + 201) / ROUND },
+      { strokeDashoffset: -1, opacity: 0 }], { duration: ROUND, iterations: Infinity });
+  });
+}
+
+/** The first look at the window after a start. A click or a key goes straight on. */
+async function welcome() {
+  if (still.matches || self !== top || sessionStorage.welcomed) return; // nor inside the website
+  sessionStorage.welcomed = true;
+  $("wait").hidden = false;
+  const strokes = writeName();
+  const skip = () => strokes.forEach((s) => s.finish());
+  addEventListener("pointerdown", skip);
+  addEventListener("keydown", skip);
+  for (const stroke of strokes) stroke.playbackRate = 1.6;
+  await Promise.all(strokes.map((s) => s.finished));
+  await new Promise((done) => setTimeout(done, 200));
+  removeEventListener("pointerdown", skip);
+  removeEventListener("keydown", skip);
+  leave();
+}
+
+function leave() {
+  $("wait").classList.add("done");
+  setTimeout(() => { if ($("wait").classList.contains("done")) $("wait").hidden = true; }, still.matches ? 0 : 250);
+}
+
+let updating = false; // whether an update is being installed, which ends with a restart
+let late; // when to stop believing in that
+
+function renderWait() {
+  const now = state.update.status === "installing";
+  if (now === updating) return;
+  updating = now;
+  clearTimeout(late);
+  late = 0;
+  rest(now);
+  if (!now) {
+    $("wait").querySelectorAll("path").forEach((path) => path.getAnimations().forEach((a) => a.cancel()));
+    return leave();
+  }
+  $("wait-title").textContent = `Installing version ${state.update.latest}`;
+  $("wait-more").textContent = "Rybbon restarts by itself in a moment.";
+  $("wait").classList.remove("done");
+  $("wait").hidden = false;
+  writeName(true);
+}
+
 /* Drawing */
 
 let entered; // the page last shown, to animate only when it changes
+let opening; // done once the name has been written
 
 function render() {
   // Parts are rebuilt on change, so put keyboard focus back where it was.
   const focus = document.activeElement?.id;
   applyTheme();
+  if (!opening) opening = welcome().then(() => { opening = "done"; render(); });
+  if (opening !== "done") return;
 
   $("choose").hidden = Boolean(state.role);
   $("app").hidden = !state.role;
@@ -120,6 +206,7 @@ function render() {
     renderScenes();
     renderCopied();
     renderSettings();
+    renderWait();
   }
   const slim = page !== "desk"; // the side closes to a strip of pages
   const now = state.role ? `${state.role} ${page} ${!desk || adding}` : "choose";

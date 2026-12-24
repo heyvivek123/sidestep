@@ -88,7 +88,8 @@ on `--raised`, the others `--faint`.
 
 **The name.** The icon and the website spell rybbon in letters of one thick round pen that touch, in ink on white. Under 48 px the icon
 shows the r alone. On the website the name is drawn stroke by stroke in 2 seconds when somebody arrives, not on every page after that,
-and not with reduced motion.
+and not with reduced motion. The app writes it only on its waiting screen: once after a start (1.4 seconds, a click or a key skips it) and over and
+over while it installs an update. Its header and the quick panel keep the plain name. In low power mode it stands still.
 
 **The side.** Open on Desk only, with the computers and the state of the cursor. On every other page it closes to a strip of 112 px:
 the seven pages, each an icon with its name. A badge below them tells when the cursor is locked or on another computer, or when

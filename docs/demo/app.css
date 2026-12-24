@@ -128,6 +128,16 @@ input[type="range"]::-moz-range-thumb {
 .choices button:active { scale: .97; }
 .choices button:hover { box-shadow: 0 0 0 3px var(--ground), 0 0 0 5px var(--ink); }
 
+/* While the app opens or updates itself, the name is written in the letters of the icon. */
+.wait { position: fixed; inset: 0; z-index: 40; display: grid; place-content: center; justify-items: center; gap: var(--s6); background: var(--ground); transition: opacity .25s; }
+.wait[hidden] { display: none; }
+.wait.done { opacity: 0; }
+.wait svg { width: 240px; height: auto; fill: none; stroke: currentColor; stroke-width: 106; stroke-linecap: round; stroke-linejoin: round; }
+.wait path { stroke-dasharray: 1 2; }
+.wait p { display: grid; gap: var(--s1); min-height: 44px; text-align: center; }
+.wait b { font-weight: 500; }
+.wait span { color: var(--soft); }
+
 /* Shell */
 .app { height: 100%; display: grid; grid-template-columns: 337px minmax(0, 1fr); transition: grid-template-columns var(--glide); }
 .side { display: flex; flex-direction: column; gap: var(--s4); padding: var(--s6) 0 var(--s6) var(--s6); min-height: 0; overflow: hidden; }
