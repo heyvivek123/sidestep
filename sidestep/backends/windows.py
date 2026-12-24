@@ -246,13 +246,13 @@ class WindowsBackend:
     def webcams(self):
         return []  # it only uses the cameras of others
 
-    def virtual_camera(self, folder):
+    def virtual_camera(self):
         from .wincam import Camera
-        return Camera(folder)
+        return Camera()
 
-    def forget_camera(self, folder):
+    def forget_camera(self):
         from .wincam import forget
-        forget(folder)
+        forget()
 
     def full_screen(self):
         window = ForegroundWindow()

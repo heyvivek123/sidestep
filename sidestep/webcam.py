@@ -110,7 +110,7 @@ class Webcam:
 
     async def run(self):
         """Follow the choice for as long as this computer has its role."""
-        here, backend, folder = self.engine.config["id"], self.engine.backend, self.engine.config.dir / "camera"
+        here, backend = self.engine.config["id"], self.engine.backend
         looked, forgotten, told = 0.0, False, None
         try:
             while True:
@@ -119,12 +119,15 @@ class Webcam:
                     used = view["on"] and view["to"] == here
                     if used and not (self._feeder and self._feeder.alive(view["from"])):
                         await self._stop_feeding()
-                        self._feeder, forgotten = _Feeder(self, view["from"], folder), False
+                        self._feeder, forgotten = _Feeder(self, view["from"]), False
                     elif not used:
                         await self._stop_feeding()
                         if not forgotten:
                             forgotten = True
-                            await asyncio.to_thread(backend.forget_camera, folder)
+                            try:
+                                await asyncio.to_thread(backend.forget_camera)
+                            except OSError as e:
+                                print(f"The camera could not be taken off the lists: {e}")
                     now = asyncio.get_running_loop().time()
                     if view["on"] and view["from"] == here and now - looked > LOOK:
                         looked = now
@@ -147,8 +150,8 @@ class Webcam:
 class _Feeder:
     """Carries the pictures into the camera that other programs see. Has a thread of its own."""
 
-    def __init__(self, webcam, of, folder):
-        self._webcam, self._of, self._folder = webcam, of, folder
+    def __init__(self, webcam, of):
+        self._webcam, self._of = webcam, of
         self._over = threading.Event()
         webcam.status, webcam.detail = "starting", ""
         self._thread = threading.Thread(target=self._run, daemon=True)
@@ -167,7 +170,7 @@ class _Feeder:
     def _run(self):
         while not self._over.is_set():
             try:
-                camera = self._webcam.engine.backend.virtual_camera(self._folder)
+                camera = self._webcam.engine.backend.virtual_camera()
             except (ScreenError, OSError) as e:
                 self._say("failed", str(e))
                 self._over.wait(3)

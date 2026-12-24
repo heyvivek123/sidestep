@@ -6,6 +6,7 @@ person alone needs no administrator.
 
 import ctypes
 import hashlib
+import os
 import shutil
 import winreg
 from pathlib import Path
@@ -15,6 +16,9 @@ from ..webcam import SIZE
 
 SOURCE = Path(__file__).parent / "camera/sidestep-camera.dll"
 NAME = "Sidestep Camera"
+# Not in the app's folder, where programs that use the camera would get in the way of an update, and not
+# with the settings, which other programs may be kept from reading.
+FOLDER = Path(os.environ["LOCALAPPDATA"]) / NAME
 ID = "{5B1D2C7E-93A4-4E0B-8C56-2F7A61D0E9B3}"
 CLASSES = "Software\\Classes\\CLSID\\"
 LISTED = CLASSES + "{860BB310-5D01-11D0-BD3B-00A0C911CE86}\\Instance\\" + NAME  # among the video inputs
@@ -30,34 +34,34 @@ def _write(path, **values):
             winreg.SetValueEx(key, "" if name == "default" else name, 0, kind, value)
 
 
-def _library(folder):
-    """A copy outside the app's folder: programs that use the camera would get in the way of an update there."""
+def _library():
+    """The copy that programs load."""
     if not SOURCE.exists():
         raise ScreenError("This copy of Sidestep was made without the camera.")
     data = SOURCE.read_bytes()
-    path = folder / hashlib.sha256(data).hexdigest()[:12] / SOURCE.name
+    path = FOLDER / hashlib.sha256(data).hexdigest()[:12] / SOURCE.name
     if not path.exists() or path.read_bytes() != data:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
-    for old in folder.iterdir():
+    for old in FOLDER.iterdir():
         if old != path.parent:
             shutil.rmtree(old, ignore_errors=True)  # stays while a program has it open
     return path
 
 
-def forget(folder):
+def forget():
     """Take the camera off the lists of other programs."""
     for path in (LISTED, CLASSES + ID + "\\InprocServer32", CLASSES + ID):
         try:
             winreg.DeleteKey(winreg.HKEY_CURRENT_USER, path)
         except FileNotFoundError:
             pass
-    shutil.rmtree(folder, ignore_errors=True)
+    shutil.rmtree(FOLDER, ignore_errors=True)
 
 
 class Camera:
-    def __init__(self, folder):
-        path = _library(folder)
+    def __init__(self):
+        path = _library()
         _write(CLASSES + ID, default=NAME)
         _write(CLASSES + ID + "\\InprocServer32", default=str(path), ThreadingModel="Both")
         _write(LISTED, FriendlyName=NAME, CLSID=ID, FilterData=FILTER)
