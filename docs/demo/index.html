@@ -7,7 +7,7 @@
 <title>Rybbon</title>
 <link rel="icon" href="../icon.png">
 <link rel="stylesheet" href="shared.css?v=c79e420e">
-<link rel="stylesheet" href="app.css?v=7870b531">
+<link rel="stylesheet" href="app.css?v=c443a9eb">
 </head>
 <body>
 <svg hidden>
@@ -28,7 +28,6 @@
   <symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 7.5h9M18 7.5h2M4 16.5h2M11 16.5h9"/><circle cx="15.5" cy="7.5" r="2.5"/><circle cx="8.5" cy="16.5" r="2.5"/></symbol>
   <symbol id="i-down" viewBox="0 0 24 24"><path d="M6.5 9.5l5.5 5.5 5.5-5.5"/></symbol>
   <symbol id="i-eye" viewBox="0 0 24 24"><path d="M3 12s3.2-6 9-6 9 6 9 6-3.2 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.6"/></symbol>
-  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="3"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"/></symbol>
   <symbol id="i-file" viewBox="0 0 24 24"><path d="M13.5 3.5h-5a3 3 0 0 0-3 3v11a3 3 0 0 0 3 3h7a3 3 0 0 0 3-3v-9zM13.5 3.5v5h5"/></symbol>
 </svg>
 
@@ -80,20 +79,27 @@
         <h1>Your desk</h1>
         <p class="soft" id="desk-hint"></p>
       </header>
-      <div id="computers" class="pills layers"></div>
-      <div id="desk" class="desk card">
-        <div class="zoom" role="group" aria-label="Tools">
-          <button id="lock" class="plain"><svg><use href="#i-lock"/></svg><span></span></button>
-          <button id="zoom-fit" class="plain" title="Show every computer" hidden>Fit</button>
-          <button id="zoom-out" aria-label="Zoom out" title="Zoom out"><svg><use href="#i-minus"/></svg></button>
-          <span id="zoom-now"></span>
-          <button id="zoom-in" aria-label="Zoom in" title="Zoom in"><svg><use href="#i-plus"/></svg></button>
-        </div>
+      <div id="list" class="mates">
+        <div id="computers" class="pills"></div>
+        <label id="dock" class="dock" hidden>
+          <span><b id="summary"></b><span id="summary-more" class="soft" role="status"></span></span>
+          <input id="lock" type="checkbox" class="switch">
+        </label>
       </div>
-      <div id="pace" class="card pace">
-        <div class="stat"><svg><use href="#i-pulse"/></svg><div><b>Response time</b><span id="pace-now"></span></div></div>
-        <canvas id="pace-graph" role="img" aria-label="Response time over the last minute"></canvas>
-        <div class="ends-text"><b id="pace-name"></b><span id="pace-range"></span></div>
+      <div class="desk-main">
+        <div id="desk" class="desk card">
+          <div class="zoom" role="group" aria-label="Zoom">
+            <button id="zoom-fit" class="plain" title="Show every computer" hidden>Fit</button>
+            <button id="zoom-out" aria-label="Zoom out" title="Zoom out"><svg><use href="#i-minus"/></svg></button>
+            <span id="zoom-now"></span>
+            <button id="zoom-in" aria-label="Zoom in" title="Zoom in"><svg><use href="#i-plus"/></svg></button>
+          </div>
+        </div>
+        <div id="pace" class="card pace">
+          <div class="stat"><svg><use href="#i-pulse"/></svg><div><b>Response time</b><span id="pace-now"></span></div></div>
+          <canvas id="pace-graph" role="img" aria-label="Response time over the last minute"></canvas>
+          <div class="ends-text"><b id="pace-name"></b><span id="pace-range"></span></div>
+        </div>
       </div>
       <aside id="panel" class="panel" aria-label="Selected computer"></aside>
     </section>
@@ -320,11 +326,11 @@
 
 <p id="toast" role="alert" hidden></p>
 <script>const VERSION = "0.17.0";</script>
-<script src="demo.js?v=bbca37c3"></script>
+<script src="demo.js?v=27651c12"></script>
 <script src="common.js?v=a091ef4a"></script>
 <script src="graphs.js?v=a85b1893"></script>
 <script src="devices.js?v=3ecf8995"></script>
 <script src="orbs.js?v=83005fcf"></script>
-<script src="app.js?v=f9a5a2ff"></script>
+<script src="app.js?v=5a16a44d"></script>
 </body>
 </html>

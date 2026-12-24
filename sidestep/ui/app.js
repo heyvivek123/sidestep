@@ -62,7 +62,7 @@ async function refresh() {
 
 let gone = false;
 
-const rest = (on) => { for (const part of document.querySelectorAll("#choose, .side, .page > section")) part.inert = on; };
+const rest = (on) => { for (const part of document.querySelectorAll("#choose, .side, .app > .dock, .page > section")) part.inert = on; };
 
 /** Rybbon itself has stopped: say so where it cannot be missed. Nothing in the window works until it is back. */
 function stopped(why) {
@@ -78,6 +78,7 @@ function stopped(why) {
   $("problem-text").textContent = why;
   if ($("problem").hidden) { $("problem").hidden = false; reveal([$("problem")]); }
   document.querySelector(".page").scrollTop = 0;
+  $("dock").hidden = true;
 }
 
 /* Waiting: the name writes itself, in the letters of the icon (packaging/make_icon.py) */
@@ -192,6 +193,7 @@ function render() {
     $("page-scenes").hidden = page !== "scenes";
     $("page-copied").hidden = page !== "copied";
     $("page-settings").hidden = page !== "settings";
+    arrange();
     renderSide();
     if (desk) renderDesk();
     if (state.role === "guest") renderGuest();
@@ -208,6 +210,7 @@ function render() {
     if (!entered || entered === "choose") reveal(document.querySelectorAll(".choose:not([hidden]) > *, .top > *"));
     const section = document.querySelector(".page > section:not([hidden])");
     if (state.role) reveal(section.children);
+    $("app").classList.toggle("away", page !== "desk");
     entered = now;
   }
   if (focus && document.activeElement?.id !== focus) $(focus)?.focus();
@@ -222,10 +225,18 @@ function show(name) {
   scrollTo(0, 0);
 }
 
+/** The computers and the state of the cursor stand on the page for them. In a narrow window that state comes last, on every page. */
+const narrow = matchMedia("(max-width: 760px)");
+function arrange() {
+  const list = $("list"), section = $(!desk || adding ? "page-link" : "page-desk");
+  const put = (node, where) => node.parentNode !== where && where.append(node);
+  if (list.parentNode !== section) section.firstElementChild.after(list);
+  put($("dock"), narrow.matches ? $("app") : list);
+}
+
 /** Whether files can go straight there from here. */
 const reaches = (id) => peers().some((p) => p.id === id && p.online);
 
-const narrow = matchMedia("(max-width: 760px)");
 const rows = new Map(); // kept between draws so that selecting animates
 
 /** A line in the sidebar. Selecting one makes it narrower and pops out a button that closes it. */
@@ -272,21 +283,25 @@ function renderSide() {
   const online = all.filter((c) => !c.here && c.online).length;
   const watchers = state.watched_by.length ? `Screen seen on ${state.watched_by.join(" and ")}` : "";
   const ready = desk?.online, where = ready && all.find(hasCursor), at = !where ? "" : where.here ? "Here" : "On " + where.name;
-  $("lock").hidden = !ready || (!online && !desk.locked);
-  $("lock").setAttribute("aria-pressed", Boolean(desk?.locked));
-  $("lock").title = `Keep the cursor ${where?.here ? "here" : "on " + where?.name}`;
-  say($("lock").lastChild, desk?.locked ? "Locked" : "Lock cursor");
+  // One line to keep the cursor where it is. It also says so when somebody can see this screen.
+  const locks = ready && (online > 0 || desk.locked);
+  $("dock").hidden = !locks && !watchers;
+  $("lock").hidden = !locks;
+  $("lock").checked = Boolean(desk?.locked);
+  say($("summary"), locks ? "Lock cursor" : "This computer");
+  say($("summary-more"), watchers || at);
 
-  // What the strip tells. The desk itself shows where the cursor is.
-  const note = $("note"), told = desk?.active && page !== "desk" ? "Live" : watchers ? "Seen" : ready && desk.locked ? "Locked" : "";
-  note.hidden = !told || (page === "desk" && !watchers);
+  // What the strip still tells on the other pages.
+  const note = $("note"), told = desk?.active ? "Live" : watchers ? "Seen" : ready && desk.locked ? "Locked" : "";
+  $("app").classList.toggle("telling", Boolean(told));
+  note.hidden = !told || page === "desk"; // where the line itself is
   say(note, told);
   note.title = note.ariaLabel = [at && "Cursor " + at[0].toLowerCase() + at.slice(1), ready && desk.locked && "locked", watchers].filter(Boolean).join(", ");
-  note.classList.toggle("on", told === "Live");
+  note.classList.toggle("on", Boolean(desk?.active));
   note.onclick = () => show("desk");
 }
 
-$("lock").onclick = () => run("set_locked", { locked: !desk.locked });
+$("lock").onchange = (e) => run("set_locked", { locked: e.target.checked });
 
 /* The desk */
 
@@ -299,18 +314,9 @@ let view = null; // the part of the desk being looked at, { w, x, y }, or null f
 function wholeDesk() {
   const xs = [0, ...desk.devices.map((d) => d.x)], ys = [0, ...desk.devices.map((d) => d.y)];
   const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-  const { clientWidth, clientHeight } = $("desk"), foot = clientHeight < 500 ? 48 : 0; // for the zoom control
-  const across = right - left + 1.35, down = bottom - top + 1.3, layers = $("computers");
-  const fit = (side, head) => {
-    const w = Math.min(280, (clientWidth - side) / across, ((clientHeight - head - foot) / down) * SHAPE);
-    return { w, x: (left + right - side / w) / 2, y: (top + bottom + ((foot - head) / w) * SHAPE) / 2, left, right, top, bottom };
-  };
-  const all = fit(0, 0);
-  if (narrow.matches) return all;
-  // Where the computers would come under the layers in the corner, they go beside or below those, wherever they can be bigger.
-  const side = layers.offsetLeft + layers.offsetWidth - $("desk").offsetLeft, head = layers.offsetTop + layers.offsetHeight - $("desk").offsetTop;
-  const under = clientHeight / 2 + (top - all.y - .5) * all.w / SHAPE < head && clientWidth / 2 + (left - all.x - .5) * all.w < side;
-  return under ? [fit(0, head), fit(side, 0)].sort((a, b) => b.w - a.w)[0] : all;
+  const { clientWidth, clientHeight } = $("desk"), free = clientHeight < 400 ? 48 : 0; // for the zoom control
+  const w = Math.min(280, clientWidth / (right - left + 1.35), ((clientHeight - free) / (bottom - top + 1.3)) * SHAPE);
+  return { w, x: (left + right) / 2, y: (top + bottom) / 2 + (free / 2 / w) * SHAPE, left, right, top, bottom };
 }
 
 /** Tile size and origin for the view, and the places around the computers where one can be dropped. */
@@ -772,6 +778,7 @@ function renderGuest() {
     acceptFiles(tile, h.online ? h.id : null);
     return tile;
   }));
+  for (const tile of $("hosts").children) tile.classList.toggle("selected", state.hosts.length > 1 && tile.dataset.id === selected);
   $("stop-adding").hidden = !paired;
   $("pair-title").textContent = paired ? "Connect to another computer" : "Connect to your main computer";
   $("found").hidden = !state.found.length;
