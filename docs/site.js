@@ -87,3 +87,84 @@ if (topics.length) {
   addEventListener("scroll", mark, { passive: true });
   mark();
 }
+
+/* A ribbon follows the arrow, in a colour of its own after every reload. */
+const RIBBONS = [ // light end, middle, dark end
+  ["#a5d873", "#5cba49", "#1f8f35"], ["#ffc08a", "#f58a62", "#e4504a"], ["#ffe27a", "#fbc63f", "#ee9f1c"], ["#9fd0f5", "#4b9fe6", "#1f6fcb"],
+  ["#a3dcd6", "#3fa9a5", "#1b6f78"], ["#ffc2d6", "#f584ab", "#dd4f86"],
+  null, // no colour: black on the light page, white on the dark one, as the arrow
+];
+const LIFE = 260, WIDTH = 7; // milliseconds a piece of it stays, pixels at the arrow
+const ribbon = (() => {
+  let last = -1;
+  try { last = Number(localStorage.ribbon ?? -1); } catch { /* then the same one may come twice */ }
+  const others = RIBBONS.map((_, i) => i).filter((i) => i !== last);
+  const mine = others[Math.floor(Math.random() * others.length)];
+  try { localStorage.ribbon = mine; } catch { /* as above */ }
+  return mine;
+})();
+let points = [], pen = null, drawing = false;
+
+function drawRibbon() {
+  const now = performance.now(), { canvas } = pen;
+  pen.clearRect(0, 0, canvas.width, canvas.height);
+  points = points.filter((p) => now - p.at < LIFE);
+  drawing = points.length > 0;
+  if (!drawing) return;
+  requestAnimationFrame(drawRibbon);
+  // Evened out twice, so that quick turns stay round.
+  let line = points;
+  for (let n = 0; n < 2; n++) line = line.map((p, i) => {
+    const a = line[i - 1], b = line[i + 1];
+    return a && b ? { x: (a.x + 2 * p.x + b.x) / 4, y: (a.y + 2 * p.y + b.y) / 4, at: p.at } : p;
+  });
+  if (line.length < 3) return;
+  const half = (p) => WIDTH / 2 * Math.max(0, 1 - (now - p.at) / LIFE) ** .7;
+  const side = (way) => line.map((p, i) => {
+    const a = line[Math.max(0, i - 1)], b = line[Math.min(line.length - 1, i + 1)], long = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    return [p.x - (b.y - a.y) / long * half(p) * way, p.y + (b.x - a.x) / long * half(p) * way];
+  });
+  const [light, middle, dark] = RIBBONS[ribbon] ?? (isDark() ? ["#c9ced6", "#eceef0", "#ffffff"] : ["#8b9099", "#3a3d44", "#111215"]);
+  const first = line[0], end = line.at(-1), paint = pen.createLinearGradient(first.x, first.y, end.x + .01, end.y);
+  paint.addColorStop(0, `${light}00`);
+  paint.addColorStop(.35, light);
+  paint.addColorStop(.75, middle);
+  paint.addColorStop(1, dark);
+  pen.fillStyle = paint;
+  pen.beginPath();
+  const outline = [...side(1), ...side(-1).reverse()];
+  outline.forEach(([x, y], i) => {
+    const [nextX, nextY] = outline[(i + 1) % outline.length];
+    if (i) pen.quadraticCurveTo(x, y, (x + nextX) / 2, (y + nextY) / 2); else pen.moveTo(x, y);
+  });
+  pen.closePath();
+  pen.fill();
+  pen.beginPath();
+  pen.arc(end.x, end.y, half(end), 0, 7);
+  pen.fill();
+}
+function fitRibbon() {
+  const scale = devicePixelRatio || 1;
+  pen.canvas.width = innerWidth * scale;
+  pen.canvas.height = innerHeight * scale;
+  pen.scale(scale, scale);
+}
+addEventListener("pointermove", (e) => {
+  if (e.pointerType !== "mouse" || still.matches) return;
+  if (!pen) {
+    const canvas = document.createElement("canvas");
+    canvas.className = "ribbon";
+    canvas.ariaHidden = "true";
+    document.body.append(canvas);
+    pen = canvas.getContext("2d");
+    fitRibbon();
+    addEventListener("resize", fitRibbon);
+  }
+  const at = performance.now();
+  // Back from the app on the page, which has a mouse of its own: a new ribbon, not one across the window.
+  if (points.length && at - points.at(-1).at > 90) points = [];
+  if (!drawing) requestAnimationFrame(drawRibbon);
+  drawing = true;
+  const moves = e.getCoalescedEvents?.() ?? [];
+  for (const move of moves.length ? moves : [e]) points.push({ x: move.clientX + 7, y: move.clientY + 11, at });
+}, { passive: true });

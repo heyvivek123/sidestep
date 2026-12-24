@@ -254,3 +254,14 @@ main > .page-head + * { margin-top: 0; }
   .card, .private, .tile, .window, .quick, #elsewhere, .name { border: 1px solid; }
   #chapters .now button { outline: 3px solid Highlight; outline-offset: -3px; }
 }
+
+/* The arrow of the site: ink on the light page, white on the dark one. site.js draws the ribbon behind it. */
+:root {
+  cursor: url(img/cursor.svg) 5 4, url(img/cursor.png) 5 4, auto; /* Firefox */
+  cursor: -webkit-image-set(url(img/cursor.png) 1x, url(img/cursor@2x.png) 2x) 5 4, auto; /* the others: Safari does not draw the svg */
+}
+[data-theme=dark] {
+  cursor: url(img/cursor-dark.svg) 5 4, url(img/cursor-dark.png) 5 4, auto; /* Firefox */
+  cursor: -webkit-image-set(url(img/cursor-dark.png) 1x, url(img/cursor-dark@2x.png) 2x) 5 4, auto; /* the others: Safari does not draw the svg */
+}
+.ribbon { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 90; pointer-events: none; }

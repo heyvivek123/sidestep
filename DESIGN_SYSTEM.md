@@ -86,6 +86,10 @@ The website is larger because it is read on phones and from further away. Number
 on every control, and nothing moves when pressed. Selected: `--raised`, or a ring in `--ink`. The icon of the open page is `--ink`
 on `--raised`, the others `--faint`.
 
+**The arrow of the website.** Ink with a white edge on the light page, white with an ink edge on the dark one (`docs/img/cursor*`). A thin
+ribbon follows it in one of seven colours, another one after every reload (`RIBBONS` in `docs/site.js`). It is gone a quarter of a second
+after the mouse stops, and never there with reduced motion or on a touch screen.
+
 **The name.** The icon and the website spell rybbon in letters of one thick round pen that touch, in ink on white. Under 48 px the icon
 shows the r alone. On the website the name is drawn stroke by stroke in 2 seconds when somebody arrives, not on every page after that,
 and not with reduced motion. The app writes it only on its waiting screen: once after a start (1.4 seconds, a click or a key skips it) and over and
