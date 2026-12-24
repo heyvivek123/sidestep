@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 UI, DEMO = ROOT / "sidestep/ui", ROOT / "docs/demo"
-FILES = ("app.css", "app.js", "common.js", "devices.js", "graphs.js", "quick.js", "index.html", "quick.html")
+FILES = ("shared.css", "app.css", "app.js", "common.js", "devices.js", "graphs.js", "quick.js", "index.html", "quick.html")
 
 
 def made():

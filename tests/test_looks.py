@@ -30,5 +30,5 @@ def test_computers_paired_before_looks_get_one_and_keep_it(tmp_path):
 
 
 def test_every_look_is_drawn():
-    css = (Path(__file__).parent.parent / "sidestep/ui/app.css").read_text("utf-8")
+    css = (Path(__file__).parent.parent / "sidestep/ui/shared.css").read_text("utf-8")
     assert all(re.search(rf"^\.{look} {{ background: ", css, re.M) for look in LOOKS)

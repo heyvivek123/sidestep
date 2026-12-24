@@ -1,0 +1,146 @@
+/* What the app and the website have in common: colours, corners, shadows, motion, gradients and the parts both use.
+   The app loads this file, and the website its copy in docs/demo. The rules are written down in DESIGN_SYSTEM.md.
+   Text sizes (--text-...) and the height of buttons (--control) have the same names in both and are set in app.css
+   and site.css, because a website is read from further away and with fingers. */
+
+@font-face { font-family: Urbanist; src: url(urbanist.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+
+:root {
+  color-scheme: light;
+
+  /* Surfaces, from the back to the front */
+  --ground: #eceef0;
+  --card: #f7f8f9;
+  --raised: #fff;
+  --pill: rgb(247 248 249 / .8);
+  --sunk: #e4e7ea;
+  /* Words */
+  --ink: #1a1d21;
+  --soft: #5f6773; /* explanations and states */
+  --faint: #7e8590; /* tabs that are not selected, 24 px or larger */
+  --deep: #0f5c5c; /* a live number */
+  --danger: #b3263e;
+  /* The main button, and what lies on top of everything */
+  --strong: #16181c;
+  --strong-hover: #33373e;
+  --on-strong: #fff;
+  --line: rgb(26 29 33 / .14);
+  --veil: rgb(17 18 21 / .5); /* behind a dialog */
+  /* The same in light and dark */
+  --lime: #dcf72b; /* on, live, chosen, under way */
+  --on-lime: #1a1d21;
+  --white: #fff; /* on a gradient */
+  --glow: rgb(255 255 255 / .75); /* rings on a gradient */
+  --rim: rgb(26 29 33 / .25); /* around lime on something light */
+  --shade: rgb(24 14 20 / .55); /* behind white words on a gradient, as much as that one needs */
+
+  /* Space, in steps of 4 */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px; --s12: 48px; --s16: 64px; --s24: 96px;
+
+  /* Corners: keys, what is inside a card, gradient tiles, cards, and all the way */
+  --round-key: 8px;
+  --round-inner: 18px;
+  --round-tile: 25px;
+  --round-card: 33px;
+  --round: 999px;
+
+  --shadow-small: 0 4px 14px rgb(20 26 36 / .08); /* what floats */
+  --shadow-large: 0 24px 60px -24px rgb(20 26 36 / .28); /* windows */
+
+  --ease: cubic-bezier(.3, 1.5, .5, 1); /* for what is pressed or switched */
+  --spring: .7s var(--ease);
+  --glide: .5s cubic-bezier(.22, 1, .36, 1); /* for everything else that moves */
+}
+@supports (transition-timing-function: linear(0, 1)) {
+  :root { --ease: linear(0, .062, .212, .399, .59, .759, .897, .997, 1.061, 1.096, 1.107, 1.101, 1.086, 1.066, 1.046, 1.027, 1.012, 1.001, .994, .99, .989, .989, .991, .993, .995, .997, .999, 1); }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground: #111215;
+  --card: #1a1c20;
+  --raised: #282b31;
+  --pill: rgb(26 28 32 / .8);
+  --sunk: #34383f;
+  --ink: #f2f4f6;
+  --soft: #a3aab4;
+  --faint: #6d747f;
+  --deep: #7fd1c4;
+  --danger: #ff8fa0;
+  --strong: #f2f4f6;
+  --strong-hover: #fff;
+  --on-strong: #16181c;
+  --line: rgb(242 244 246 / .16);
+  --shadow-small: 0 4px 14px rgb(0 0 0 / .3);
+  --shadow-large: 0 24px 60px -24px rgb(0 0 0 / .6);
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 400 var(--text-body)/1.4 Urbanist, system-ui, sans-serif; -webkit-font-smoothing: antialiased; /* macOS thickens text otherwise */ }
+b { font-weight: 500; }
+svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.soft { color: var(--soft); font-size: var(--text-small); }
+.brand { font-size: var(--text-lead); line-height: 1.2; font-weight: 600; letter-spacing: -.018em; text-decoration: none; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* Buttons. One that is pressed springs. */
+button, .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s2);
+  min-height: var(--control);
+  padding: 0 calc(var(--control) * .45);
+  border: 0;
+  border-radius: var(--round);
+  background: none;
+  color: inherit;
+  font: 500 var(--text-button)/1.4 Urbanist, system-ui, sans-serif;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color .15s, box-shadow .15s, color .2s, opacity .15s, scale var(--spring);
+}
+.button { white-space: nowrap; }
+:is(button, .button):active:not(:disabled) { scale: .94; }
+button:disabled { opacity: .55; cursor: default; }
+.dark { background: var(--strong); color: var(--on-strong); }
+.dark:hover:not(:disabled) { background: var(--strong-hover); }
+.white { background: var(--raised); }
+.white:hover:not(:disabled) { box-shadow: inset 0 0 0 1px var(--line); }
+
+/* The state of something. Lime is for what is on or live. */
+.badge { flex: none; padding: var(--s1) var(--s3); border-radius: var(--round); background: var(--ground); color: var(--soft); font-size: var(--text-small); line-height: 1.2; font-weight: 500; white-space: nowrap; }
+.badge.on { background: var(--lime); color: var(--on-lime); }
+
+kbd { display: inline-block; min-width: 24px; padding: 0 var(--s2); border-radius: var(--round-key); background: var(--ground); box-shadow: inset 0 0 0 1px var(--line); color: var(--soft); font: 500 var(--text-small)/24px Urbanist, system-ui, sans-serif; text-align: center; white-space: nowrap; }
+
+/* Numbers in dots, drawn by drawDots() in graphs.js */
+.dots { display: inline-flex; gap: var(--s1); align-items: flex-end; }
+.dots svg { width: auto; height: 100%; fill: currentColor; stroke: none; }
+
+/* The gradients. Every computer has its own. They have nothing over them but words.
+   Words are white on the deep ones, with a soft shade right behind the letters, and dark on the pale ones,
+   so that they can be read (4.5 : 1). The colour is strongest in the middle, so the words are centred there. */
+.aura { border-radius: var(--round-tile); color: var(--white); text-align: center; text-shadow: 0 0 3px var(--shade), 0 0 7px var(--shade), 0 0 16px var(--shade); }
+.green { background: linear-gradient(180deg, #e5b882 0%, #70c254 36%, #30a63b 74%, #59ad70 100%); }
+.sunset { background: linear-gradient(173.5deg, #b8ada6 0%, #d6825e 31%, #738fa3 71%, #5c758a 86%); }
+.teal { background: linear-gradient(170deg, #bdccde 0%, #5794a6 36%, #38707a 80%); }
+.pink { background: radial-gradient(ellipse 55.6% 55.6% at 50% 46.7%, #eb3878 0%, #ed6394 31%, #f08fb0 62%, #f0b4c8 81%, #f0d9e0 100%); }
+.ember { background: radial-gradient(ellipse 55.6% 70.3%, #f25e21 0%, rgb(237 125 56 / .44) 52%, rgb(218 156 124 / .445) 69%, rgb(199 186 191 / .45) 86%, rgb(189 204 217 / 0) 100%) #bfcbd6; }
+.amber { background: linear-gradient(155deg, #c7cccc 0%, #d6a66b 35%, #dbb829 78%); }
+/* These two are turned so that their pale end is at the top, clear of the words. */
+.coral { background: linear-gradient(0deg, rgb(235 92 82 / .92) 0%, rgb(242 158 102 / .85) 42%, rgb(199 214 224 / .65) 78%, rgb(224 232 237 / .55) 100%) #f7f8f9; }
+.meadow { background: linear-gradient(0deg, #6b8f70 0%, #adc97a 36%, #7a9e73 66%, #ebedf0 82%, #f5f7f7 100%); }
+.teal { --shade: rgb(24 14 20 / .27); }
+.sunset { --shade: rgb(24 14 20 / .45); }
+.aura:is(.green, .amber, .coral, .meadow) { color: var(--on-lime); text-shadow: none; }
+.coral, .meadow { outline: 1px solid var(--line); outline-offset: -1px; }
+:is(.coral, .meadow):focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.aura :is(.solid, .badge) { text-shadow: none; }
+/* Text that can be cut short would cut its shadow short too, into a box. So what holds it casts it. */
+.aura :is(.label, .dots) { text-shadow: none; filter: drop-shadow(0 0 3px var(--shade)) drop-shadow(0 0 7px var(--shade)) drop-shadow(0 0 16px var(--shade)); }
+.aura:is(.offline, .green, .amber, .coral, .meadow) :is(.label, .dots) { filter: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after, ::backdrop { transition: none !important; animation: none !important; }
+}

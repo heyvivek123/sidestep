@@ -18,6 +18,7 @@ from .transfers import FolderReader
 UI = Path(__file__).parent / "ui"
 FILES = {
     "": ("index.html", "text/html"),
+    "shared.css": ("shared.css", "text/css"),
     "app.css": ("app.css", "text/css"),
     "graphs.js": ("graphs.js", "text/javascript"),
     "devices.js": ("devices.js", "text/javascript"),
