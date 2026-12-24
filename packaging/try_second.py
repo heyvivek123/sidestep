@@ -75,7 +75,7 @@ def drive(app):
         host.start()
         guest = app.engine
         host.do("start_pairing", {})
-        guest.do("pair", {"address": "127.0.0.1:25940", "code": host.do("state", {})["code"]})
+        guest.do("pair", {"address": "127.0.0.1", "port": 25940, "code": host.do("state", {})["code"]})
         wait(lambda: guest.do("state", {})["desk"], "not connected")
         wait(lambda: app.window and app.panel, "no window")
         time.sleep(3)
