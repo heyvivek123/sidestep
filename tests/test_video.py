@@ -99,6 +99,7 @@ def test_sizes_and_speed_of_the_encoder(source, width):
     for y in range(0, image.height, 16):
         draw.text((20, y), f"{y} The quick brown fox jumps over the lazy dog. " * 6, fill="#111215")
     draw.rectangle((100, 100, 500, 400), fill="#c01020")
+    draw.rectangle((600, 0, 900, image.height), fill="#ECEEF0")
     raw = image.convert("RGBX").tobytes("raw", "BGRX")
     encoder, packets, times = Encoder(source, width, "h264", False), [], []
     converting, work = [], encoder.convert.work
@@ -126,6 +127,6 @@ def test_sizes_and_speed_of_the_encoder(source, width):
     shown = [f for p in packets for f in decoder.decode(av.Packet(p.data))]
     assert len(shown) == 60 and (shown[0].width, shown[0].height) == encoder.size
     k = encoder.size[0] / source[0]
-    red, ground = shown[0].to_image().getpixel((int(300 * k), int(250 * k))), shown[0].to_image().getpixel((int((source[0] - 20) * k), 20))
+    red, ground = shown[0].to_image().getpixel((int(300 * k), int(250 * k))), shown[0].to_image().getpixel((int(750 * k), int(250 * k)))
     print(red, ground, shown[0].colorspace)
     assert all(abs(a - b) < 12 for a, b in zip(red, (0xc0, 0x10, 0x20))) and all(abs(a - b) < 8 for a, b in zip(ground, (0xec, 0xee, 0xf0)))
