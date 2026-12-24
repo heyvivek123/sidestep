@@ -92,6 +92,8 @@ if (topics.length) {
 const RIBBONS = [ // light end, middle, dark end
   ["#a5d873", "#5cba49", "#1f8f35"], ["#ffc08a", "#f58a62", "#e4504a"], ["#ffe27a", "#fbc63f", "#ee9f1c"], ["#9fd0f5", "#4b9fe6", "#1f6fcb"],
   ["#a3dcd6", "#3fa9a5", "#1b6f78"], ["#ffc2d6", "#f584ab", "#dd4f86"],
+  ["#86cf8e", "#45b3d8", "#2f7fd0"], ["#ffb27a", "#f0583a", "#b0608c"], ["#d3d6da", "#8f9398", "#63666b"], ["#ff9cec", "#b07cf4", "#6f7cf4"],
+  ["#cbc2ff", "#e8523f", "#a8382f"], ["#ffd26c", "#5fc07a", "#35b596"], ["#9ccf5c", "#ffb63f", "#ff7f24"], ["#a8d8c2", "#49a37e", "#2f7d62"],
   null, // no colour: black on the light page, white on the dark one, as the arrow
 ];
 const LIFE = 260, WIDTH = 7; // milliseconds a piece of it stays, pixels at the arrow
