@@ -25,7 +25,7 @@ jobs:
       - run: pytest -q
 
   mac:
-    runs-on: macos-15 # Apple silicon
+    runs-on: macos-26 # Apple silicon
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
