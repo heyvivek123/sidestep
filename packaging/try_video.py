@@ -3,6 +3,8 @@
 Give it the file that tests/test_video.py leaves behind.
 """
 
+import base64
+import io
 import json
 import struct
 import sys
@@ -13,9 +15,9 @@ from pathlib import Path
 
 import AppKit
 import av
-import objc
 import WebKit
 from Foundation import NSURL, NSDate, NSMakeRect, NSRunLoop, NSURLRequest
+from PIL import Image, ImageChops, ImageStat
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from sidestep import video, window
@@ -97,7 +99,7 @@ def ask(script):
 for codec in films:
     now[0] = codec
     view.loadRequest_(NSURLRequest.requestWithURL_(NSURL.URLWithString_(url + "peek?id=b")))
-    best = ""
+    best, ages = "", False
     for _ in range(12):
         wait(.5)
         said = ask("""JSON.stringify([isSecureContext, typeof VideoDecoder, String(playable), document.hidden, $("speed").textContent, $("speed").title,
@@ -105,17 +107,22 @@ for codec in films:
         if not said.startswith("["):
             print("not yet:", said[:200])
             continue
+        ages = ages or not ask("""(() => { window.ages = []; const before = show;
+            show = (...all) => { before(...all); ages.push(Math.round(measured.at(-1).old)); }; })()""")
         best = said if json.loads(said)[4] else best or said
     print(codec, best, "asked for", asked[-1:])
     found = json.loads(best)
-    # The last picture, small, is the one that was sent last.
-    shown = json.loads(ask("""(() => { const c = document.createElement("canvas"), b = c.getContext("2d"); [c.width, c.height] = [16, 12];
-        b.imageSmoothingQuality = "high"; b.drawImage($("picture"), 0, 0, 16, 12); return JSON.stringify([...b.getImageData(0, 0, 16, 12).data]); })()"""))
+    # What the window shows at the end has to be the picture that was sent last.
+    shown = Image.open(io.BytesIO(base64.b64decode(ask('$("picture").toDataURL("image/png")').partition(",")[2]))).convert("RGB")
     decoder = av.CodecContext.create(codec, "r")
-    last = [f for _, data in films[codec] for f in decoder.decode(av.Packet(data))][-1].to_image().resize((16, 12))
-    off = sum(abs(a - b) for i, pixel in enumerate(last.getdata()) for a, b in zip(pixel, shown[i * 4:i * 4 + 3])) / (16 * 12 * 3)
-    print(f"off by {off:.1f} of 255")
+    sent = [f.to_image() for _, data in films[codec] for f in decoder.decode(av.Packet(data))]
+    away = [ImageStat.Stat(ImageChops.difference(shown, one)).mean for one in sent]
+    away = [sum(one) / 3 for one in away]
+    best = min(range(len(sent)), key=away.__getitem__)
+    off = away[-1]
+    print(f"shows picture {best + 1} of {len(sent)} ({away[best]:.1f} of 255 from it), {off:.1f} from the last, {away[0]:.1f} from the first")
+    print("how old each was:", ask("JSON.stringify(ages)"))
     assert codec in found[2] and found[4], f"{codec} does not play"
-    assert off < 9, "it shows something else"
+    assert best == len(sent) - 1 and off < 9, "it shows something else"
     assert sorted(found[9])[len(found[9]) // 2] < PACE * 900, "pictures are held back"
 print("Video test passed")
