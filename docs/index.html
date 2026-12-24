@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sidestep: one mouse and keyboard for your Mac and PC</title>
+<meta name="description" content="Move the cursor off the edge of one screen and it carries on to the next computer. Sidestep also shares sound, microphone, camera, files and copied text between a Mac and a Windows PC.">
+<meta property="og:title" content="Sidestep: one mouse and keyboard for your Mac and PC">
+<meta property="og:description" content="Move the cursor off the edge of one screen and it carries on to the next computer.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://heyvivek123.github.io/sidestep/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#eceef0">
+<link rel="icon" href="icon.png">
+<link rel="preload" href="urbanist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site.css">
+<script src="site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#top">Skip to content</a>
+<header class="nav wrap">
+  <a class="mark" href="./">sidestep.</a>
+  <nav aria-label="Main">
+    <a href="#features">Features</a>
+    <a href="#screenshots">Screenshots</a>
+    <a href="guide.html">Guide</a>
+    <a href="https://github.com/heyvivek123/sidestep">GitHub</a>
+  </nav>
+  <a class="button dark" href="download.html">Download</a>
+</header>
+
+<main id="top">
+<section class="hero wrap">
+  <h1 data-in>One mouse and keyboard for your Mac and PC</h1>
+  <div class="hero-side" data-in>
+    <p class="lead">Move the cursor off the edge of one screen and it carries on to the next computer. Copied text, files, sound and the camera cross over too.</p>
+    <p class="buttons"><a class="button dark" data-download href="download.html">Download Sidestep</a><a class="button white" href="guide.html">Read the guide</a></p>
+  </div>
+  <div id="crossing" class="crossing" role="group" aria-label="A Windows PC and a MacBook side by side. Move your mouse from one screen to the other." data-in>
+    <div class="pc"><div class="screen teal" id="pc"><canvas></canvas><p><b>Windows PC</b><span></span></p></div><i class="stand"></i><i class="foot"></i></div>
+    <div class="mac"><div class="screen sunset" id="mac"><canvas></canvas><p><b>MacBook</b><span></span></p></div><i class="base"></i></div>
+    <svg id="arrow" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M5 2.6v16.6l4.4-4 2.8 6.3 2.9-1.3-2.8-6.2h6z"/></svg>
+  </div>
+</section>
+
+<section class="wrap sound" id="features">
+  <div class="words">
+    <h2>Hear your PC through the MacBook’s earphones</h2>
+    <p>Choose which computer plays and which one you listen on. It works in both directions, and the first computer goes quiet meanwhile.</p>
+    <p>The microphone has a route of its own. Speak into the MacBook and use it in a call on the PC. The microphone needs a free virtual cable, and <a href="guide.html#microphone">the guide shows how to add it</a>.</p>
+  </div>
+  <img src="img/listen.webp" width="880" height="1294" loading="lazy" alt="The Listen card in Sidestep: a Windows PC playing, heard on a MacBook, with a live dot graph of the sound.">
+  <img src="img/mic.webp" width="880" height="1444" loading="lazy" alt="The Microphone card in Sidestep: the MacBook microphone used on a Windows PC, with a live waveform.">
+</section>
+
+<section class="wrap pair">
+  <article>
+    <h2>Use the MacBook’s camera on the PC</h2>
+    <p>Pick Sidestep Camera in your call on Windows. The camera is only on while a program uses it, or while its page in Sidestep is open.</p>
+    <img src="img/camera.webp" width="1790" height="848" loading="lazy" alt="The Camera page in Sidestep, showing a drawn person as the picture, with the camera on the MacBook and used on the Windows PC.">
+  </article>
+  <article>
+    <h2>See the other screen in a small window</h2>
+    <p>It stays in front while you work and can fill the whole screen. One press takes the cursor over there.</p>
+    <div class="window"><img src="img/peek.webp" width="1360" height="996" loading="lazy" alt="A small Sidestep window with a live view of a MacBook’s screen and the buttons Fill the screen and Go there."></div>
+  </article>
+</section>
+
+<section class="wrap scenes">
+  <div class="words">
+    <h2>Set up scenes for calls, work and films</h2>
+    <p>A scene sets where sound and the microphone go, in one press. Turn it off and everything goes back to how it was.</p>
+  </div>
+  <div class="tiles">
+    <div class="tile ember"><b>Call</b><span>Windows PC heard on MacBook.<br>MacBook microphone</span></div>
+    <div class="tile green"><b>Work</b><span>Windows PC heard on MacBook</span></div>
+    <div class="tile pink"><b>Movie night</b><span>MacBook heard on Windows PC</span></div>
+  </div>
+  <div class="quick">
+    <img src="img/quick.webp" width="744" height="908" loading="lazy" alt="Sidestep’s quick panel, with both computers, three scenes, sound and microphone switches, and buttons to send files, see the screen and lock the cursor.">
+    <div class="words">
+      <h3>The quick panel sits in the menu bar</h3>
+      <p>Click the icon at the top of a Mac, or by the clock on Windows. Scenes, sound, files and the cursor lock are all there, also after you close the window.</p>
+    </div>
+  </div>
+</section>
+
+<section class="wrap more">
+  <h2>Everything else that crosses over</h2>
+  <dl>
+    <div><dt>Files and folders</dt><dd>Drop them on a computer in the window. They arrive in its Downloads folder.</dd></div>
+    <div><dt>Copied text and images</dt><dd>Copy on one computer and paste on the other.</dd></div>
+    <div><dt>What you copied lately</dt><dd>A short list from every computer. It is empty again once Sidestep closes, and leaves out what password managers mark as private.</dd></div>
+    <div><dt>Light at the edge</dt><dd>It runs around the screen when the cursor arrives. Full-screen games and videos are left alone.</dd></div>
+    <div><dt>Cursor lock</dt><dd>Keep the cursor on one computer while you play. <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Esc</kbd> always brings it back.</dd></div>
+    <div><dt>Updates</dt><dd>One press installs a new version on every connected computer.</dd></div>
+  </dl>
+</section>
+
+<section class="wrap shots" id="screenshots">
+  <h2>Screenshots</h2>
+  <div class="tabs" role="tablist" aria-label="Pages of the app">
+    <button role="tab" data-shot="desk" aria-selected="true">Desk</button>
+    <button role="tab" data-shot="files" aria-selected="false" tabindex="-1">Files</button>
+    <button role="tab" data-shot="sound" aria-selected="false" tabindex="-1">Sound</button>
+    <button role="tab" data-shot="camera-page" aria-selected="false" tabindex="-1">Camera</button>
+    <button role="tab" data-shot="scenes" aria-selected="false" tabindex="-1">Scenes</button>
+    <button role="tab" data-shot="dark" aria-selected="false" tabindex="-1">Dark</button>
+  </div>
+  <div class="window" role="tabpanel" aria-label="Desk"><img id="shot" src="img/desk.webp" width="2560" height="1720" loading="lazy" alt="The Desk page of Sidestep"></div>
+</section>
+
+<section class="wrap">
+  <div class="private teal">
+    <h2>What you share stays on your network</h2>
+    <p>There is no account and no cloud service. Your computers talk to each other directly, encrypted with TLS 1.3, and only to the ones you paired with a 6&#8209;digit code.</p>
+  </div>
+</section>
+
+<section class="wrap get">
+  <h2>Download Sidestep for both computers</h2>
+  <p class="buttons"><a class="button dark" href="https://github.com/heyvivek123/sidestep/releases/latest/download/Sidestep-Mac.dmg">Download for Mac</a><a class="button dark" href="https://github.com/heyvivek123/sidestep/releases/latest/download/Sidestep-Setup.exe">Download for Windows</a></p>
+  <p class="soft">Free. For Macs with Apple silicon, and Windows 10 or 11. The first start takes a few extra steps, <a href="download.html">shown on the download page</a>.</p>
+</section>
+</main>
+
+<footer class="wrap foot-links">
+  <a class="mark" href="./">sidestep.</a>
+  <nav aria-label="Footer"><a href="download.html">Download</a><a href="guide.html">Guide</a><a href="guide.html#privacy">Privacy</a><a href="https://github.com/heyvivek123/sidestep">GitHub</a><a href="https://github.com/heyvivek123/sidestep/issues">Report a problem</a></nav>
+  <p class="soft">Mac and Windows are trademarks of their owners. Sidestep is not made by Apple or Microsoft.</p>
+</footer>
+</body>
+</html>

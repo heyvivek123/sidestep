@@ -3,6 +3,7 @@ name: Build apps
 on:
   push:
     branches: [main]
+    paths-ignore: ["docs/**"] # the website
   workflow_dispatch:
 
 permissions:
