@@ -121,43 +121,6 @@ async function seeScreen(id) {
   }
 }
 
-/**
- * Draw the screen or camera of a computer on a canvas, for ever.
- * wanted() says what to ask for, or null for nothing now. tell() hears how it goes each time.
- */
-async function followPictures(canvas, wanted, tell) {
-  const brush = canvas.getContext("2d");
-  let now = { number: 0, status: "", cursor: "", detail: "" }, of;
-  const pause = (ms) => new Promise((done) => setTimeout(done, ms));
-  while (true) {
-    const want = document.hidden ? null : wanted();
-    if (want?.of !== of) {
-      of = want?.of;
-      now = { number: 0, status: "", cursor: "", detail: "" };
-    }
-    if (!want) { await pause(200); continue; }
-    try {
-      const answer = await fetch("look?" + new URLSearchParams({ after: now.number, cursor: now.cursor, status: now.status, ...want }));
-      if (!answer.ok) throw new Error();
-      const said = (name) => answer.headers.get("X-" + name);
-      const blob = await answer.blob();
-      if (blob.size) {
-        const picture = await createImageBitmap(blob);
-        if (canvas.width !== picture.width || canvas.height !== picture.height) [canvas.width, canvas.height] = [picture.width, picture.height];
-        brush.drawImage(picture, 0, 0);
-        picture.close();
-        now.number = Number(said("Number"));
-      }
-      Object.assign(now, { cursor: said("Cursor"), status: said("Status"), detail: decodeURIComponent(said("Detail")) });
-      tell(now);
-    } catch {
-      Object.assign(now, { status: "", detail: "" });
-      tell(now);
-      await pause(1000);
-    }
-  }
-}
-
 /** Follow the chosen appearance. */
 function applyTheme() {
   const dark = state.appearance === "system"

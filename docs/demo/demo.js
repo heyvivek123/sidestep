@@ -58,6 +58,7 @@ window.demo = (() => {
     p.low = Boolean(p.why);
   }
 
+  let call; // the made-up one that uses the camera
   const acts = {
     switch: ({ id }) => { desk.active = id; desk.locked = false; },
     set_locked: ({ locked }) => { desk.locked = locked; },
@@ -72,7 +73,12 @@ window.demo = (() => {
       Object.assign(s.power, changes, { refused: changes.on === false && was });
     },
     set_sound: ({ name, changes }) => turn(name, changes.follow ? { ...changes, ...ends(PC, MAC) } : changes), // the earphones are in the MacBook
-    set_camera: ({ changes }) => { Object.assign(desk.camera, changes); desk.camera.status = desk.camera.on ? "ready" : "off"; },
+    set_camera: ({ changes }) => {
+      Object.assign(desk.camera, changes);
+      desk.camera.status = !desk.camera.on ? "off" : desk.camera.status === "live" ? "live" : "ready";
+      clearTimeout(call);
+      if (desk.camera.on) call = setTimeout(() => { desk.camera.status = "live"; refresh(); }, 1600); // a made-up call begins
+    },
     use_scene: ({ id }) => {
       const scene = desk.scenes.find((one) => one.id === id);
       for (const [name, kept] of Object.entries(before)) turn(name, kept);
@@ -132,29 +138,16 @@ window.demo = (() => {
     return btoa(Array.from(new Uint8Array(data.buffer), (b) => String.fromCharCode(b)).join(""));
   }
 
-  let picture;
-  async function see(query) {
-    const about = { "X-Number": "1", "X-Status": "live", "X-Detail": "", "X-Cursor": "" };
-    if (Number(query.get("after")) >= 1) { // nothing new for a while
-      await new Promise((done) => setTimeout(done, 1000));
-      return new Response(new Blob([]), { headers: about });
-    }
-    picture ||= real("camera.webp").then((r) => r.blob());
-    return new Response(await picture, { headers: about });
-  }
-
-  const real = window.fetch.bind(window);
   const answer = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
   window.fetch = async (path, options = {}) => {
     const [name, query] = String(path).split("?"), about = new URLSearchParams(query);
-    if (["state", "waves", "look"].includes(name)) await demo.sleep;
+    if (["state", "waves"].includes(name)) await demo.sleep;
     if (name === "state") {
       power();
       mac.delays = [...mac.delays.slice(-39), 1 + Math.random() * .5];
       return answer(s);
     }
     if (name === "waves") return answer({ sound: wave(), mic: wave() });
-    if (name === "look") return see(about);
     if (name === "panel") {
       if (about.get("height") && window.frameElement) window.frameElement.style.height = about.get("height") + "px";
       return answer({});

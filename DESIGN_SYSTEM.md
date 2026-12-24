@@ -40,7 +40,7 @@ patches of colour that melt into each other: `lagoon dusk graphite violet garnet
 - Words are white on all of them, as in the Figma file.
 - **No shadow, glow or shade behind words, and none on the gradient.** That was tried and looks wrong. The cost is contrast: white
   reaches about 3 : 1 on `ember pink sunset`, 4 : 1 on `teal` and only about 2 : 1 on `green amber coral meadow`. So never put anything there that is said nowhere else.
-- On the Sound and Scenes pages they are balls that drift (`orbs.js`). Every drum, note and syllable starts a swell that bends the colours like glass, makes them flare and carries them along. A press there does the same, from under the finger. Those of the scenes only drift, as they make no sound. Their colours are in `ORBS`, from top
+- On the Sound, Scenes and Camera pages they are balls that drift (`orbs.js`). Every drum, note and syllable starts a swell that bends the colours like glass, makes them flare and carries them along. A press there does the same, from under the finger. Those of the scenes only drift, as they make no sound. Their colours are in `ORBS`, from top
   to bottom, then light and shade. Words stand under them, in `--ink`. They stop in low power mode, with reduced motion and out of sight.
 - The colours of a gradient do not change. When words fall on a pale part, move or enlarge the gradient.
 
@@ -111,6 +111,9 @@ a border, what is on or chosen gets the highlight colour, and gradients stay onl
 computers. Check a new control there too.
 
 **Sound** has no graph. The balls of colour show that it plays, and how loud.
+
+**Camera** shows two balls, whose camera it is and where it is used. They melt into one another like drops, and light runs
+across, only while a program uses the camera. There is no preview: the program on the other computer has its own.
 
 **Scenes** are cards with a ball each, the name and what it does. Pointing at one puts its buttons in place of the words, and nothing moves.
 

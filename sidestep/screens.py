@@ -177,8 +177,6 @@ class Screens:
                 del self.watches[watch.what, watch.id]
 
     async def _look(self, watch):
-        if watch.what == "camera" and watch.id == self.engine.config["id"]:
-            await self._film_camera(lambda picture: self._got(watch, picture))
         connection = watch.connection = await self.engine.role.reach_screen(watch.id, watch.width, watch.what, watch.video)
         pinger = asyncio.create_task(protocol.keep_alive(connection))
         try:
@@ -346,7 +344,7 @@ class Screens:
                 for packet in picture if film else [picture]:
                     _send(connection, packet, ready)
 
-    async def _film_camera(self, send, ready=None):
+    async def _film_camera(self, send, ready):
         """Send what this computer's camera sees for as long as it is lent. Each time once the last has been seen."""
         camera = name = None
         try:
@@ -356,8 +354,7 @@ class Screens:
                     break
                 await asyncio.sleep(.15)
             while True:
-                if ready:
-                    await ready.wait()
+                await ready.wait()
                 chosen = self.engine.webcam.lent()["device"]
                 if not camera or chosen != name:
                     if camera:

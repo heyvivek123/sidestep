@@ -2,8 +2,9 @@
 
 /* The balls of soft colour on the Sound page, one for each end of a route. They hold the colours of a computer's gradient,
    which drift all the time. While sound goes through, every drum, note and syllable pushes them about like thick glass
-   moving over them, and makes them glow. A press does the same, from under the finger. Each scene has one too, which only drifts. The graphics
-   card draws them, and only while someone can see them. Where it cannot, the plain gradient underneath shows. */
+   moving over them, and makes them glow. A press does the same, from under the finger. Each scene has one too, which only
+   drifts, and the Camera page has two that join while the camera is used. The graphics card draws them, and only
+   while someone can see them. Where it cannot, the plain gradient underneath shows. */
 
 const ORBS = { // from top to bottom, then its light and its shade
   green: ["#f0c488", "#86d55a", "#27a43a", "#3dbb86", "#ecfab4", "#06482c"],
@@ -26,14 +27,7 @@ const ORBS = { // from top to bottom, then its light and its shade
 };
 const PUSHES = 7; // how many sounds and presses can push at once
 
-const ORB = `
-precision highp float;
-uniform float size, time, seed, loud;
-uniform vec2 gone; // how far sounds have carried the colours
-uniform vec3 tones[6];
-uniform vec4 pushes[${PUSHES}]; // how far from its start, how far it reaches inwards and outwards, how strong
-uniform vec2 starts[${PUSHES}]; // the middle for a sound, the finger for a press
-
+const NOISE = `
 vec3 hash(vec3 p) {
   p = vec3(dot(p, vec3(127.1, 311.7, 74.7)), dot(p, vec3(269.5, 183.3, 246.1)), dot(p, vec3(113.5, 271.9, 124.6)));
   return fract(sin(p) * 43758.5453) * 2. - 1.;
@@ -45,7 +39,16 @@ float noise(vec3 p) {
     mix(mix(corner(i, f, vec3(0, 0, 0)), corner(i, f, vec3(1, 0, 0)), u.x), mix(corner(i, f, vec3(0, 1, 0)), corner(i, f, vec3(1, 1, 0)), u.x), u.y),
     mix(mix(corner(i, f, vec3(0, 0, 1)), corner(i, f, vec3(1, 0, 1)), u.x), mix(corner(i, f, vec3(0, 1, 1)), corner(i, f, vec3(1, 1, 1)), u.x), u.y), u.z);
 }
+`;
 
+const ORB = `
+precision highp float;
+uniform float size, time, seed, loud;
+uniform vec2 gone; // how far sounds have carried the colours
+uniform vec3 tones[6];
+uniform vec4 pushes[${PUSHES}]; // how far from its start, how far it reaches inwards and outwards, how strong
+uniform vec2 starts[${PUSHES}]; // the middle for a sound, the finger for a press
+${NOISE}
 void main() {
   vec2 at = (gl_FragCoord.xy / size - .5) * 2.;
   float r = length(at);
@@ -100,10 +103,87 @@ void main() {
   gl_FragColor = vec4(clamp(color, 0., 1.) * inside, inside);
 }`;
 
+/** Two of them that melt into one another like drops. */
+const PAIR = `
+precision highp float;
+uniform vec2 size;
+uniform float time, seed, apart, joined, flow, beat;
+uniform vec3 one[6], two[6];
+${NOISE}
+vec3 ramp(vec3 tones[6], float down) {
+  vec3 c = mix(tones[0], tones[1], smoothstep(-.02, .34, down));
+  c = mix(c, tones[2], smoothstep(.28, .66, down));
+  return mix(c, tones[3], smoothstep(.62, .98, down));
+}
+
+void main() {
+  vec2 at = (gl_FragCoord.xy - .5 * size) / (.5 * size.y);
+  vec2 a = at + vec2(apart, 0.), b = at - vec2(apart, 0.);
+  float da = length(a) - 1., db = length(b) - 1., soft = .004 + .56 * joined;
+  float side = clamp(.5 + .5 * (db - da) / soft, 0., 1.), d = mix(db, da, side) - soft * side * (1. - side);
+  if (d > .02) { gl_FragColor = vec4(0.); return; }
+  float r = max(0., 1. + d), slow = time * .3;
+  vec2 n = mix(b / max(length(b), .001), a / max(length(a), .001), side);
+
+  // The colours lie in patches that drift, as in a single one. They run from the first to the second.
+  vec2 p = at * .88 + n * r * (.16 * r * r + .3 * pow(r, 9.));
+  p = vec2(.93 * p.x - .37 * p.y, .37 * p.x + .93 * p.y);
+  vec2 gone = vec2(-flow, flow * .12), far = p * vec2(.62, 1.02) + gone;
+  vec2 q = vec2(noise(vec3(far + seed, slow)), noise(vec3(far + seed + 9.3, slow + 4.)));
+  p += q * 1.05;
+  float wave = 0.; // of light, on the same way
+  for (int i = 0; i < 2; i++) {
+    float where = -2.3 + 4.9 * fract(beat + .5 * float(i)), x = at.x - where + .5 * q.y;
+    wave += exp(-pow(x / (x > 0. ? .16 : .5), 2.)) * smoothstep(-2.3, -1.4, where) * smoothstep(2.5, 1.3, where);
+  }
+  wave *= joined * smoothstep(1.02, .7, r);
+  p.x -= wave * .22;
+  far = p * vec2(.68, 1.08) + gone;
+  float down = clamp(.5 - .5 * (p.y + .5 * noise(vec3(far * 1.1 - seed, slow * 1.3 + 2.))), 0., 1.);
+  float second = mix(step(0., at.x), smoothstep(-.5, .5, at.x + joined * (1.5 * q.x + .7 * q.y - .12)), smoothstep(0., .3, joined));
+  vec3 color = mix(ramp(one, down), ramp(two, down), second), high = mix(one[4], two[4], second), low = mix(one[5], two[5], second);
+  float light = noise(vec3(far * .95 + seed * 2. + 3., slow * 1.2 + 7.)), shade = noise(vec3(far - seed + 15., slow * 1.1 + 1.));
+  float glow = wave * .8;
+  color = mix(color, low, .9 * smoothstep(-.06, .52, shade - .14 * n.y * r - .04 - glow * .26));
+  color = mix(color, high, .95 * smoothstep(-.02, .5, light + .16 * n.x * r + .1 * n.y * r - .03 + glow * .1));
+  float bright = dot(color, vec3(.3, .59, .11));
+  color *= 1. + glow * (1. - bright) * (.25 + 1.3 * smoothstep(.3, .6, bright));
+
+  float edge = r * r * r * r, lit = dot(n * r, vec2(-.55, .6)) + q.x * .5;
+  color = mix(color, high, edge * .5 * smoothstep(.1, 1., lit));
+  color = mix(color, low, edge * .55 * smoothstep(.15, 1., -lit));
+  color += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) * .07;
+  float inside = smoothstep(0., -4. / size.y, d);
+  gl_FragColor = vec4(clamp(color, 0., 1.) * inside, inside);
+}`;
+
 const toneOf = (look) => ORBS[look].flatMap((c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255));
 
 /** How strong a push still is: it comes up in a sixth of a second and sinks slowly. */
 const strength = ({ hit, age }) => hit.force * Math.min(1, age / .17) * Math.exp(-Math.max(0, age - .2) / .55);
+
+/** The colours of one computer, which melt into those of the next. */
+class Tones {
+  melt = 1;
+
+  /** Whether they are other ones than before. */
+  wear(look) {
+    if (look === this.look) return false;
+    this.goal = toneOf(look);
+    this.from = this.look && !still.matches ? this.now : this.goal;
+    this.now = this.from;
+    this.melt = this.look && !still.matches ? 0 : 1;
+    this.look = look;
+    return true;
+  }
+
+  step(passed) {
+    if (this.melt >= 1) return;
+    this.melt = Math.min(1, this.melt + passed / 700);
+    const far = this.melt * this.melt * (3 - 2 * this.melt);
+    this.now = this.goal.map((v, i) => this.from[i] + (v - this.from[i]) * far);
+  }
+}
 
 class Orb {
   static all = [];
@@ -113,6 +193,7 @@ class Orb {
 
   canvas = el("canvas", { ariaHidden: "true" });
   node = el("div", { className: "orb" }, this.canvas);
+  tones = new Tones();
   time = Math.random() * 60; // where the colours have drifted to
   speed = 1;
   loud = 0;
@@ -142,13 +223,8 @@ class Orb {
 
   wear(look, sound) {
     this.sound = sound;
-    if (look !== this.look) {
+    if (this.tones.wear(look)) {
       this.node.className = "orb aura " + look;
-      this.goal = toneOf(look);
-      this.from = this.look && !still.matches ? this.tones : this.goal;
-      this.tones = this.from;
-      this.melt = this.look && !still.matches ? 0 : 1;
-      this.look = look;
       this.draw();
     }
     Orb.go();
@@ -184,20 +260,16 @@ class Orb {
     const goal = 1 + this.loud * .4 + this.pushes.reduce((sum, push) => sum + strength(push), 0) * .5;
     this.speed += (goal - this.speed) * (1 - Math.exp(-passed / 120));
     this.time += (this.speed * passed) / 1000;
-    if (this.melt < 1) {
-      this.melt = Math.min(1, this.melt + passed / 700);
-      const far = this.melt * this.melt * (3 - 2 * this.melt);
-      this.tones = this.goal.map((v, i) => this.from[i] + (v - this.from[i]) * far);
-    }
+    this.tones.step(passed);
     this.draw();
   }
 
   /** Whether it moves quickly now, rather than just drift. */
-  get lively() { return this.sound || this.melt < 1 || this.pushes.length > 0; }
+  get lively() { return this.sound || this.tones.melt < 1 || this.pushes.length > 0; }
 
   draw() {
     const side = Math.round(this.canvas.clientWidth * Math.min(2, devicePixelRatio || 1));
-    const tool = side && this.tones && brush("orb", ORB, ["size", "time", "seed", "loud", "gone", "tones", "pushes", "starts"]);
+    const tool = side && this.tones.now && brush("orb", ORB, ["size", "time", "seed", "loud", "gone", "tones", "pushes", "starts"]);
     if (!tool) return;
     const { canvas, gl, at } = tool;
     if (canvas.width !== side || canvas.height !== side) canvas.width = canvas.height = side;
@@ -207,7 +279,7 @@ class Orb {
     gl.uniform1f(at.seed, this.seed);
     gl.uniform1f(at.loud, this.loud);
     gl.uniform2fv(at.gone, this.gone);
-    gl.uniform3fv(at.tones, this.tones);
+    gl.uniform3fv(at.tones, this.tones.now);
     const pushes = new Float32Array(PUSHES * 4).fill(1);
     for (let i = 0; i < PUSHES; i++) {
       const push = this.pushes[i], wide = push ? 1 - Math.exp(-push.age / .5) : 0;
@@ -244,6 +316,86 @@ class Orb {
       if (Orb.going) requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
+  }
+}
+
+/** The two of the Camera page: whose camera it is, and where it is used. */
+class Pair {
+  canvas = el("canvas", { ariaHidden: "true" });
+  balls = [el("div", { className: "orb" }), el("div", { className: "orb" })];
+  tones = [new Tones(), new Tones()];
+  time = Math.random() * 60;
+  joined = 0; // from 0, two drops, to 1, one. It swings a little, as drops do
+  swing = 0;
+  flow = 0; // how far the colours have run across
+  beat = 0; // and the light
+
+  constructor() {
+    this.node = el("div", { className: "pair" }, ...this.balls, this.canvas);
+    Orb.all.push(this);
+    new ResizeObserver(() => {
+      this.draw();
+      Orb.go();
+    }).observe(this.node);
+  }
+
+  /** used is whether a program uses the camera now. */
+  wear(looks, used) {
+    let other = used !== this.used;
+    this.used = used;
+    this.tones.forEach((tones, i) => {
+      if (!tones.wear(looks[i])) return;
+      this.balls[i].className = "orb aura " + looks[i];
+      other = true;
+    });
+    if (still.matches) {
+      other ||= this.joined !== Number(used);
+      [this.joined, this.swing] = [Number(used), 0];
+    }
+    if (other) this.draw();
+    Orb.go();
+  }
+
+  step(passed) {
+    for (let left = passed; left > 0; left -= 10) {
+      const part = Math.min(10, left) / 1000;
+      this.swing += (57 * ((this.used ? 1 : 0) - this.joined) - 10.4 * this.swing) * part;
+      this.joined += this.swing * part;
+    }
+    const now = Math.min(1, Math.max(0, this.joined)), seconds = passed / 1000;
+    this.time += seconds;
+    this.flow += seconds * .5 * now;
+    this.beat = (this.beat + seconds * .3 * now) % 1;
+    for (const tones of this.tones) tones.step(passed);
+    this.draw();
+  }
+
+  get lively() {
+    return this.used || Math.abs(this.joined) > .002 || this.tones.some((tones) => tones.melt < 1);
+  }
+
+  draw() {
+    const { clientWidth: wide, clientHeight: high } = this.canvas, sharp = Math.min(1.5, devicePixelRatio || 1);
+    const tool = wide && this.tones[0].now && brush("pair", PAIR, ["size", "time", "seed", "apart", "joined", "flow", "beat", "one", "two"]);
+    if (!tool) return;
+    const { canvas, gl, at } = tool, size = [Math.round(wide * sharp), Math.round(high * sharp)];
+    if (canvas.width !== size[0] || canvas.height !== size[1]) [canvas.width, canvas.height] = size;
+    gl.viewport(0, 0, ...size);
+    gl.uniform2fv(at.size, size);
+    gl.uniform1f(at.time, this.time);
+    gl.uniform1f(at.seed, 11);
+    gl.uniform1f(at.apart, 1.045 - .095 * this.joined);
+    gl.uniform1f(at.joined, Math.min(1, Math.max(0, this.joined)));
+    gl.uniform1f(at.flow, this.flow);
+    gl.uniform1f(at.beat, this.beat);
+    gl.uniform3fv(at.one, this.tones[0].now);
+    gl.uniform3fv(at.two, this.tones[1].now);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (this.canvas.width !== size[0] || this.canvas.height !== size[1]) [this.canvas.width, this.canvas.height] = size;
+    const g = this.canvas.getContext("2d");
+    g.globalCompositeOperation = "copy";
+    g.drawImage(canvas, 0, 0);
+    this.node.classList.add("drawn");
   }
 }
 document.addEventListener("visibilitychange", () => Orb.go());

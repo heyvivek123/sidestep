@@ -26,18 +26,26 @@ class SidestepCameraOutput(objc.lookUpClass("NSObject"),
 
 
 def names():
+    """Those that can be lent. Looked up once the camera is shared, so macOS asks then, and not in the middle of a call."""
+    _permission()
     return [str(device.localizedName()) for device in AV.AVCaptureDevice.devicesWithMediaType_(AV.AVMediaTypeVideo)]
 
 
-def _allowed():
+def _permission():
+    """What macOS says about the camera. It asks the person once."""
     global asked
     status = AV.AVCaptureDevice.authorizationStatusForMediaType_(AV.AVMediaTypeVideo)
+    if status == AV.AVAuthorizationStatusNotDetermined and not asked:
+        asked = True
+        AV.AVCaptureDevice.requestAccessForMediaType_completionHandler_(AV.AVMediaTypeVideo, lambda allowed: None)
+    return status
+
+
+def _allowed():
+    status = _permission()
     if status == AV.AVAuthorizationStatusAuthorized:
         return
     if status == AV.AVAuthorizationStatusNotDetermined:
-        if not asked:
-            asked = True
-            AV.AVCaptureDevice.requestAccessForMediaType_completionHandler_(AV.AVMediaTypeVideo, lambda allowed: None)
         raise ScreenError("The Mac is asking whether Rybbon may use the camera. Allow it there.")
     raise ScreenError("macOS is blocking the camera. On the Mac, allow Rybbon under System Settings, "
                       "Privacy & Security, Camera.")

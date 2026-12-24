@@ -2,7 +2,7 @@
 
 The host decides which computers take part. The one that uses the camera fetches the pictures, in
 the way that screens are looked at, and only while a program there wants them. So the camera is on
-only then, or while the Camera page shows it.
+only then.
 """
 
 import asyncio

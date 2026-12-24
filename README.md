@@ -49,8 +49,8 @@ edit it, or add a new one, which starts with the sound as it is set now. Turning
 **A light runs along the side** of the screen where the cursor crosses, in the colours of the computer it goes to. It stays off
 over full screen games and videos, and can be turned off with **Edge light** under **Settings**.
 
-**Low power mode** under **Settings** stops everything that moves on that computer: animations, the edge light, live graphs and
-the camera preview. It also looks for changes less often, and sends fewer pictures of its screen and camera. The **Low power** tab turns it
+**Low power mode** under **Settings** stops everything that moves on that computer: animations, the edge light and live
+graphs. It also looks for changes less often, and sends fewer pictures of its screen and camera. The **Low power** tab turns it
 on by itself on low battery or on a schedule. Turning it off by hand holds until the reason has passed.
 
 **Listen to one computer on another** from the **Sound** page: choose where it plays and where you hear it.
@@ -73,8 +73,8 @@ says how many arrive and how old they are. A Mac has to allow it once, under **S
 Under **Settings**, each computer can keep its screen to itself.
 
 **Use a Mac's camera on a Windows PC** from the **Camera** page. Then choose **Rybbon Camera** in your call or recording
-program. The Mac asks for permission once. Its camera is only on while a program on the PC uses it, or while the
-Camera page is open. There is nothing else to install.
+program. The Mac asks for permission once. Its camera is only on while a program on the PC uses it, and the two balls on
+the page join while it does. There is nothing else to install.
 
 **Ctrl+Alt+Esc** always brings the mouse and keyboard back (Ctrl+Option+Esc on a Mac keyboard).
 Ctrl+Alt+1 is the computer with the mouse and keyboard, 2 and up are the others, and 0 locks the cursor where it is.

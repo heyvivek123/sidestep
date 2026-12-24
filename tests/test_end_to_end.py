@@ -945,10 +945,7 @@ def test_the_camera_of_the_guest_is_used_on_the_host(pair):
     shown.wanted = False
     wait(lambda: not _Webcam.open, 8)
     wait(lambda: camera()["status"] == "ready")
-    # Its own window can show the picture too.
-    wait(lambda: guest.screens.look(mac, 0, "", "live", 1280, "camera")[1])
     host.do("set_camera", {"changes": {"on": False}})
-    wait(lambda: not _Webcam.open)
     wait(lambda: host.backend.shown is None)
     assert "turned%20off" in wait(lambda: host.screens.look(mac, 0, "", "starting", 1280, "camera")[0]["X-Detail"])
 
