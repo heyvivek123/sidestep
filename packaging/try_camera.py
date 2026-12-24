@@ -28,7 +28,7 @@ def dump(root,path,d=0):
     try: k=winreg.OpenKey(root,path)
     except OSError as e: print("  "*d,path,"-",e); return
     for i in range(winreg.QueryInfoKey(k)[1]):
-        n,v,t=winreg.EnumValue(k,i); print("  "*d,path[-45:],n,str(v)[:90])
+        n,v,t=winreg.EnumValue(k,i); print("  "*d,path[-45:],n,(v.hex() if isinstance(v,bytes) else str(v)[:90]))
     for i in range(winreg.QueryInfoKey(k)[0]): dump(root,path+"\\"+winreg.EnumKey(k,i),d+1)
 C="{5B1D2C7E-93A4-4E0B-8C56-2F7A61D0E9B3}"; V="{860BB310-5D01-11D0-BD3B-00A0C911CE86}"
 for r,n in ((winreg.HKEY_CURRENT_USER,"HKCU"),(winreg.HKEY_LOCAL_MACHINE,"HKLM")):
