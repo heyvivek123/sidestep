@@ -1063,7 +1063,7 @@ function renderCamera() {
   say(cam.status, trouble ? "Needs attention" : { off: "Off", waiting: "Offline", starting: "Connecting", ready: "Ready", live: `Live on ${to.name}` }[view.status]);
   cam.status.classList.toggle("on", !trouble && view.status === "live");
   say(cam.help, trouble || (view.status === "live" ? `A program on ${to.name} is using it.`
-    : `Choose Sidestep Camera in any call on ${to.name}. The camera is only on while it is used there, or while you look at this page.`));
+    : `Choose Sidestep Camera in a call on ${to.name}. It is only on while used there, or while this page is open.`));
   cam.help.classList.toggle("error", Boolean(trouble));
   $("camera-view").className = `view aura ${from.lit ? from.look : "offline"}`;
   say($("camera-why"), !view.on ? "The camera is off" : view.status === "waiting" ? "Not connected" : trouble ? "No picture" : "Connecting to its camera");

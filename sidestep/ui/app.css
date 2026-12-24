@@ -646,16 +646,18 @@ dialog ol { padding-left: 20px; display: grid; gap: 4px; }
 #quick [hidden] { display: none; }
 
 /* Camera */
-.camera { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr); gap: 24px; padding: 20px; border-radius: 33px; align-items: start; }
-.view { position: relative; aspect-ratio: 16 / 11; border-radius: 24px; overflow: hidden; display: grid; place-items: center; }
+.camera { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr); gap: 24px; padding: 20px; border-radius: 33px; }
+.view { position: relative; border-radius: 24px; overflow: hidden; display: grid; place-items: center; }
 #camera-picture { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-#camera-side { display: grid; gap: 14px; padding-top: 4px; }
+#camera-side { display: grid; gap: 14px; padding: 4px 0; align-content: start; }
+#camera-side > .soft { min-height: 2.8em; }
 #camera-side .ends { grid-template-columns: 1fr 1fr; gap: 8px; }
+#camera-side .tile { min-height: 164px; }
 #camera-side .rows { padding: 0; }
 #camera-side .select { width: 190px; }
 #camera-side .select select { padding-left: 16px; text-overflow: ellipsis; }
 .end.only svg { display: none; }
-@media (max-width: 1080px) { .camera { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1080px) { .camera { grid-template-columns: minmax(0, 1fr); } .view { aspect-ratio: 16 / 9; } }
 
 /* The window that shows another computer's screen */
 .peek { height: 100%; display: flex; flex-direction: column; gap: 10px; padding: 10px; overflow: hidden; user-select: none; -webkit-user-select: none; }
