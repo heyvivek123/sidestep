@@ -1018,9 +1018,20 @@ def test_the_guest_as_a_second_screen(pair):
 
     # The person says no to installing it.
     turn(True)
-    assert status() == "installing"
+    wait(lambda: status() == "installing")
     wait(lambda: status() == "off" and "not installed" in (host.do("state", {})["error"] or ""))
     assert not windows and not extra.asked
+    # It is turned off while the system still asks, so the answer no longer matters.
+    extra.allowed = True
+    turn(True)
+    wait(lambda: status() == "installing")
+    turn(False)
+    windows.clear()  # it was told so, just in case
+    wait(lambda: extra.there)
+    time.sleep(.3)
+    assert status() == "off" and second.id is None and True not in windows
+    windows.clear()
+    extra.there = False
     # It is installed, and the window opens on the guest. Until that asks, the desktop is as it was.
     extra.allowed = True
     turn(True)

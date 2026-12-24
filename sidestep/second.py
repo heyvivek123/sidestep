@@ -27,6 +27,7 @@ class SecondScreen:
         self._viewers = set()  # the connections that show it
         self._lock = asyncio.Lock()
         self._giving_up = None
+        self._turns = 0  # how often it was turned on or off, to tell what is no longer wanted
         self._side = "right"  # of the desktop
 
     def view(self):
@@ -49,21 +50,26 @@ class SecondScreen:
         self.host.engine.spawn(self._start(link))
 
     async def _start(self, link):
+        turn = self._turns
         try:
-            if not await asyncio.to_thread(self.extra.installed):
+            there = await asyncio.to_thread(self.extra.installed)
+            if turn != self._turns:
+                return  # no longer wanted
+            if not there:
                 self.status = "installing"
-                if not await asyncio.to_thread(self.extra.ask, "install"):
+                there = await asyncio.to_thread(self.extra.ask, "install")
+                if turn != self._turns:
+                    return
+                if not there:
                     raise ScreenError("The extra screen was not installed, so nothing has changed.")
                 self.status = "opening"
-            if self.id != link.id:
-                return  # no longer wanted
             if self.host.active:
                 self.host.do_switch(None)
             self._side = self.host._towards(link)
             self._tell(True)
             self._give_up_in(ANSWER, f"{link.options['name']} did not open its window.")
         except (ScreenError, OSError) as e:
-            if self.id == link.id:
+            if turn == self._turns:
                 self.end(str(e))
 
     def _tell(self, on):
@@ -92,6 +98,7 @@ class SecondScreen:
             return
         self._tell(False)
         self.id, self.status = None, "off"
+        self._turns += 1
         for connection in self._viewers:
             connection.writer.close()  # or it would get in the way of the next one
         self._viewers.clear()
