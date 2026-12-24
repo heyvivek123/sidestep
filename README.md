@@ -1,6 +1,7 @@
-<h1 align="center"><img src="docs/icon.png" alt="Rybbon" width="120"></h1>
-
-<p align="center"><b>One mouse and keyboard for your Mac and PC</b></p>
+<h1 align="center"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/images/banner-dark.webp">
+  <img src=".github/images/banner.webp" alt="Rybbon. One mouse and keyboard for your Mac and PC" width="100%">
+</picture></h1>
 
 <p align="center">
   <a href="https://github.com/heyvivek123/sidestep/releases/latest/download/Rybbon-Mac.dmg"><b>Download for Mac</b></a> &nbsp;·&nbsp;
