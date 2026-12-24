@@ -193,7 +193,11 @@ try:
     call(host, "watch", body=b"")
     time.sleep(2)
     if sys.platform == "win32":  # the window itself asked for video
-        logs = "".join((home / "sidestep.log").read_text("utf-8") for home, _, _ in copies)
+        for _ in range(15):  # it can only once the pictures asked for above have ended
+            logs = "".join((home / "sidestep.log").read_text("utf-8") for home, _, _ in copies)
+            if "Screen: video of" in logs:
+                break
+            time.sleep(1)
         print([line for line in logs.splitlines() if line.startswith("Screen:")])
         assert "Screen: video of" in logs, "the window got no video"
     call(host, "watch?close", body=b"")

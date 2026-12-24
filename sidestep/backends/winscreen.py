@@ -159,7 +159,7 @@ class Camera:
         self._ways = [way for way in WAYS if way[0] in video and way not in _useless]
         self.key = False  # whether the next picture has to stand by itself
         self._last, self._fast, self._tried = None, None, 0.0
-        self._slow = False
+        self._slow, self._said = False, None
         self._start()
 
     def _start(self):
@@ -167,9 +167,12 @@ class Camera:
         try:
             self._fast = _Duplication(self.area)
         except Failed as e:
-            # Not allowed for a moment while Windows shows the lock screen or asks for an administrator.
-            self._slow = e.code != 0x80070005
-            print(f"Screen: the slower way is used ({e})")
+            # Not allowed for a moment while Windows shows the lock screen or asks for an administrator, and
+            # not possible while another part of this app has it, for one more computer that looks.
+            self._slow = e.code not in (0x80070005, 0x80070057)
+            if str(e) != self._said:
+                self._said = str(e)
+                print(f"Screen: the slower way is used ({e})")
         except OSError as e:
             self._slow = True
             print(f"Screen: the slower way is used ({e})")
