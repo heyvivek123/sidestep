@@ -188,10 +188,12 @@ window.demo = (() => {
     camera: () => { show("camera"); acts.set_camera({ changes: { on: true } }); },
     scenes: () => { show("scenes"); if (!desk.scene) acts.use_scene({ id: "call" }); },
   };
-  let awake, sleep = null; // resolved once the window can be seen again
+  let wanted, awake, sleep = null; // resolved once the window can be seen again
   return {
     go: async (page) => {
-      if (!state) await refresh();
+      wanted = page;
+      if (!state || sleep) await refresh();
+      if (wanted !== page) return; // scrolled on meanwhile
       pages[page]();
       await refresh();
     },
