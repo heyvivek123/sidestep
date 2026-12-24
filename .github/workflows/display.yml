@@ -1,0 +1,39 @@
+name: Test the extra screen
+
+on:
+  push:
+    paths:
+      - sidestep/backends/windisplay.py
+      - packaging/get_display.py
+      - packaging/try_display.py
+      - .github/workflows/display.yml
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install -q -e .
+      - run: python packaging/get_display.py
+      - name: Trust the driver's makers, as the person does when Windows asks
+        shell: pwsh
+        run: |
+          $made = (Get-AuthenticodeSignature sidestep/backends/display/MttVDD.cat)
+          $made | Format-List Status, SignerCertificate
+          Export-Certificate -Cert $made.SignerCertificate -FilePath maker.cer | Out-Null
+          Import-Certificate -FilePath maker.cer -CertStoreLocation Cert:\LocalMachine\TrustedPublisher | Out-Null
+      - run: python -u packaging/try_display.py
+      - if: always()
+        shell: pwsh
+        run: |
+          Get-Content C:\Windows\INF\setupapi.dev.log -Tail 120
+          Get-PnpDevice -Class Display | Format-Table -AutoSize
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: display, path: display.jpg }
