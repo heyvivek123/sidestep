@@ -1,0 +1,48 @@
+name: Test video
+
+on:
+  push:
+    paths:
+      - sidestep/video.py
+      - sidestep/backends/com.py
+      - sidestep/backends/winscreen.py
+      - sidestep/backends/winvideo.py
+      - sidestep/ui/peek.js
+      - packaging/try_video.py
+      - tests/test_video.py
+      - .github/workflows/video.yml
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install -q -e .[test] av
+      - run: pytest -q -rs -rP tests/test_video.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: video
+          path: |
+            video.bin
+            video.png
+            screen.png
+
+  mac:
+    needs: windows
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install -q -e .[test] av
+      - uses: actions/download-artifact@v4
+        with: { name: video }
+      - run: python -u packaging/try_video.py video.bin

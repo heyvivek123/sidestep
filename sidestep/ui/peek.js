@@ -2,7 +2,8 @@
 /* The small window that shows another computer's screen. */
 
 const of = new URLSearchParams(location.search).get("id");
-let now = { number: 0, status: "", cursor: "", detail: "" }; // what is known of the picture
+let now = { status: "", cursor: null, detail: "" }; // what is known of the picture
+let seen = false; // whether there is a picture
 
 // A Mac keeps the strip beside its camera to itself.
 const isFull = () => innerWidth >= screen.width && innerHeight >= screen.height - (state?.os === "macos" ? 45 : 1);
@@ -18,13 +19,12 @@ function fit() {
   const { width, height } = $("picture"), { clientWidth, clientHeight } = $("view");
   const scale = Math.min(clientWidth / width, clientHeight / height);
   Object.assign($("screen").style, { width: width * scale + "px", height: height * scale + "px" });
-  const [x, y] = now.cursor.split(",");
   $("pointer").style.visibility = now.cursor ? "" : "hidden";
-  if (now.cursor) $("pointer").style.translate = `${x * width * scale}px ${y * height * scale}px`;
+  if (now.cursor) $("pointer").style.translate = `${now.cursor[0] * width * scale}px ${now.cursor[1] * height * scale}px`;
 }
 
 function draw() {
-  const live = now.status === "live" && now.number > 0, was = $("screen").hidden;
+  const live = now.status === "live" && seen, was = $("screen").hidden;
   $("screen").hidden = !live;
   $("waiting").hidden = live;
   say($("live"), live ? "Live" : now.status === "failed" ? "Not available" : "Connecting");
@@ -85,4 +85,145 @@ addEventListener("pointermove", () => {
 refresh();
 keepRefreshing();
 document.addEventListener("visibilitychange", refresh);
-followPictures($("picture"), () => ({ of, width: wanted() }), (news) => { now = news; draw(); });
+
+/* The screen itself: video, or pictures from a computer that makes none. */
+
+const NAMES = { hevc: "hev1.1.6.L156.B0", h264: "avc1.640033" }; // as the window's decoder calls them
+const brush = $("picture").getContext("2d", { alpha: false });
+let playable = []; // the kinds of video that work here
+let measured = []; // the last second: when each picture was drawn, and how old it was
+
+function show(picture, width, height, about, begun) {
+  const canvas = $("picture");
+  if (canvas.width !== width || canvas.height !== height) [canvas.width, canvas.height] = [width, height];
+  brush.drawImage(picture, 0, 0, width, height);
+  picture.close();
+  seen = true;
+  const at = performance.now();
+  measured.push({ at, old: (about.took ?? 0) + (about.trip ?? 0) + at - begun, about });
+}
+
+/** How it is going, while the picture moves. */
+function count() {
+  const at = performance.now();
+  measured = measured.filter((m) => at - m.at < 1000);
+  if (measured.length < 10) return; // too few to say
+  const old = measured.map((m) => m.old).sort((a, b) => a - b)[measured.length >> 1], { codec, how } = measured.at(-1).about;
+  say($("speed"), `${measured.length} per second, ${Math.round(old)} ms`);
+  $("speed").title = `${{ hevc: "H.265", h264: "H.264" }[codec] ?? "Pictures"} ${how ?? ""}`.trim();
+}
+setInterval(count, 1000);
+
+/** Plays packets of video on the canvas. */
+class Player {
+  constructor(fail) { this.fail = fail; this.waiting = new Map(); this.time = 0; }
+
+  play(about, data) {
+    const kind = `${about.codec} ${about.width} ${about.height}`;
+    if (about.key && kind !== this.kind) {
+      this.stop();
+      this.kind = kind;
+      this.decoder = new VideoDecoder({
+        output: (frame) => {
+          const { about, begun } = this.waiting.get(frame.timestamp) ?? { about: {}, begun: performance.now() };
+          this.waiting.delete(frame.timestamp);
+          show(frame, about.width ?? frame.displayWidth, about.height ?? frame.displayHeight, about, begun);
+          draw();
+        },
+        error: () => this.fail(about.codec),
+      });
+      this.decoder.configure({ codec: NAMES[about.codec], codedWidth: about.width, codedHeight: about.height, optimizeForLatency: true });
+    }
+    if (this.decoder?.state !== "configured") return;
+    const timestamp = this.time += 16667;
+    this.waiting.set(timestamp, { about, begun: performance.now() });
+    this.decoder.decode(new EncodedVideoChunk({ type: about.key ? "key" : "delta", timestamp, data }));
+  }
+
+  stop() {
+    if (this.decoder && this.decoder.state !== "closed") this.decoder.close();
+    this.decoder = this.kind = null;
+    this.waiting.clear();
+  }
+}
+
+/** Reads the parts that the server sends, see _film in window.py. */
+async function* parts(body) {
+  const reader = body.getReader();
+  let held = new Uint8Array(0);
+  async function take(size) {
+    if (held.length < size) {
+      const got = [held];
+      let length = held.length;
+      while (length < size) {
+        const { value, done } = await reader.read();
+        if (done) return null;
+        got.push(value);
+        length += value.length;
+      }
+      held = new Uint8Array(length);
+      let at = 0;
+      for (const piece of got) { held.set(piece, at); at += piece.length; }
+    }
+    const piece = held.subarray(0, size);
+    held = held.subarray(size);
+    return piece;
+  }
+  const length = async () => {
+    const four = await take(4);
+    return four && new DataView(four.buffer, four.byteOffset, 4).getUint32(0);
+  };
+  while (true) {
+    const size = await length(), about = size && await take(size);
+    if (!about) return;
+    const more = await length(), data = more === null ? null : await take(more);
+    if (!data) return;
+    yield [JSON.parse(new TextDecoder().decode(about)), data];
+  }
+}
+
+async function follow() {
+  for (const codec in NAMES) {
+    try {
+      if ((await VideoDecoder.isConfigSupported({ codec: NAMES[codec], codedWidth: 1920, codedHeight: 1080, optimizeForLatency: true })).supported) playable.push(codec);
+    } catch { /* an old system; it gets pictures */ }
+  }
+  while (true) {
+    if (document.hidden) { await new Promise((done) => setTimeout(done, 200)); continue; }
+    const stop = new AbortController(), width = wanted();
+    const player = new Player((codec) => { playable = playable.filter((c) => c !== codec); stop.abort(); });
+    let settle;
+    const changed = () => {
+      clearTimeout(settle);
+      settle = setTimeout(() => { if (document.hidden || wanted() !== width) stop.abort(); }, 300);
+    };
+    addEventListener("resize", changed);
+    document.addEventListener("visibilitychange", changed);
+    try {
+      const answer = await fetch("film?" + new URLSearchParams({ of, width, video: playable }), { signal: stop.signal });
+      for await (const [about, data] of parts(answer.body)) {
+        now = { status: about.status, detail: about.detail, cursor: about.cursor };
+        if (about.codec === "jpeg") {
+          const begun = performance.now(), picture = await createImageBitmap(new Blob([data], { type: "image/jpeg" }));
+          show(picture, picture.width, picture.height, about, begun);
+        } else if (about.codec) {
+          player.play(about, data.slice());
+        }
+        draw();
+      }
+      throw new Error();
+    } catch {
+      if (!stop.signal.aborted) {
+        now = { status: "", cursor: null, detail: "" };
+        draw();
+        await new Promise((done) => setTimeout(done, 1000));
+      }
+    } finally {
+      stop.abort();
+      player.stop();
+      removeEventListener("resize", changed);
+      document.removeEventListener("visibilitychange", changed);
+    }
+  }
+}
+follow();

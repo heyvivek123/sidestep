@@ -3,6 +3,9 @@
 The computer that looks says when it has seen a picture, and only then gets the next one. So
 pictures never queue up, which would delay both them and the mouse. The cursor is sent by
 itself, because it moves far more often than the rest changes.
+
+A computer that can make video sends that, to a window that can play it. A few of its pictures
+may be on their way at once, or it would be as slow as the way there and back.
 """
 
 import asyncio
@@ -11,12 +14,16 @@ import threading
 import time
 import urllib.parse
 import uuid
+from collections import deque
 
 from . import protocol
 from .protocol import ProtocolError
+from .video import Packet, codecs
 
 EVERY = 1 / 20  # seconds between pictures, at least
-CURSOR_EVERY = 1 / 30
+CURSOR_EVERY = 1 / 60
+AHEAD = 4  # pictures of a video on their way at once
+KEPT = 60  # of them, for a window that is a little late
 LOW_EVERY = {"screen": 1 / 6, "camera": 1 / 15}  # between pictures while either computer saves energy
 GONE_AFTER = 4  # seconds without a window that asks before we stop looking
 RETRY = 3
@@ -43,13 +50,14 @@ def shrink(image, width):
 class Watch:
     """What this computer knows of a screen or camera it looks at."""
 
-    def __init__(self, what, id_, width):
-        self.what, self.id, self.width = what, id_, width
+    def __init__(self, what, id_, width, video=()):
+        self.what, self.id, self.width, self.video = what, id_, width, video
         self.status, self.detail = "starting", ""
         self.number, self.picture, self.cursor = 0, None, None
         self.asked = time.monotonic()
         self.news = threading.Condition()  # what a window waits for
         self.connection = self.task = None
+        self.count, self.packets = 0, deque(maxlen=KEPT)  # (number, packet of video or JPEG, more about it)
 
     def tell(self, **changes):
         with self.news:
@@ -83,17 +91,55 @@ class Screens:
             return {"X-Status": watch.status, "X-Detail": urllib.parse.quote(watch.detail), "X-Number": str(watch.number),
                     "X-Cursor": point()}, watch.picture if watch.number > after else b""
 
-    async def _begin(self, what, id_, width):
+    def film(self, id_, width, video, send):
+        """Hand send() all there is to see and to know, as it comes, until it raises. For the threads of the window's server."""
+        video = codecs(video)
+        watch = told = None
+        while True:
+            now_on = self.watches.get(("film", id_))
+            if not now_on or now_on.task.done():
+                now_on = asyncio.run_coroutine_threadsafe(self._begin("film", id_, width, video), self.engine.loop).result(5)
+            if now_on is not watch:
+                watch, last, lost, asked = now_on, 0, True, False  # lost: until a picture comes that stands by itself
+            if (watch.width, watch.video) != (width, video):
+                self.engine.loop.call_soon_threadsafe(self._resize, watch, width, video)
+            watch.asked = time.monotonic()
+            now = lambda: {"status": watch.status, "detail": watch.detail, "cursor": watch.cursor}
+            with watch.news:
+                watch.news.wait_for(lambda: watch.count > last or now() != told, 1)
+                told, new = now(), [p for p in watch.packets if p[0] > last]
+            if new:
+                lost = lost or new[0][0] != last + 1  # too late for some
+                last = new[-1][0]
+            if lost and new:
+                alone = [i for i, (_, _, about) in enumerate(new) if about.get("key", True)]
+                if alone:
+                    new, lost, asked = new[alone[-1]:], False, False
+                else:
+                    new = []
+                    if not asked:
+                        asked = True
+                        self.engine.loop.call_soon_threadsafe(self._ask_key, watch)
+            for _, data, about in new:
+                send({**told, **about}, data)
+            if not new:
+                send(told, b"")
+
+    def _ask_key(self, watch):
+        if watch.connection:
+            watch.connection.send("key")
+
+    async def _begin(self, what, id_, width, video=()):
         watch = self.watches.get((what, id_))
         if not watch or watch.task.done():
-            watch = self.watches[what, id_] = Watch(what, id_, width)
+            watch = self.watches[what, id_] = Watch(what, id_, width, video)
             watch.task = asyncio.create_task(self._keep_looking(watch))
         return watch
 
-    def _resize(self, watch, width):
-        watch.width = width
+    def _resize(self, watch, width, video=()):
+        watch.width, watch.video = width, video
         if watch.connection:
-            watch.connection.send("width", width=width)
+            watch.connection.send("width", width=width, video=video)
 
     async def stop(self):
         tasks = [*(watch.task for watch in self.watches.values()), *self._showing]
@@ -131,20 +177,21 @@ class Screens:
     async def _look(self, watch):
         if watch.what == "camera" and watch.id == self.engine.config["id"]:
             await self._film_camera(lambda picture: self._got(watch, picture))
-        connection = watch.connection = await self.engine.role.reach_screen(watch.id, watch.width, watch.what)
+        connection = watch.connection = await self.engine.role.reach_screen(watch.id, watch.width, watch.what, watch.video)
         pinger = asyncio.create_task(protocol.keep_alive(connection))
         try:
             while True:
                 m = await connection.receive()
-                if m["t"] == "picture":
+                if m["t"] in ("picture", "video"):
                     size = m.get("size")
                     if not isinstance(size, int) or not 0 < size <= protocol.MAX_MESSAGE:
                         raise ProtocolError("malformed message")
                     async with asyncio.timeout(protocol.DEAD_AFTER * 2):
                         picture = await connection.reader.readexactly(size)
-                    self._got(watch, picture)
+                    self._got(watch, picture, _about(m) if m["t"] == "video" else {"trip": m.get("trip")})
                     if self.engine.power.low:  # the next one comes only after this
-                        self.engine.loop.call_later(LOW_EVERY[watch.what], lambda: watch.connection is connection and connection.send("seen"))
+                        pause = LOW_EVERY["camera" if watch.what == "camera" else "screen"] * (AHEAD if m["t"] == "video" else 1)
+                        self.engine.loop.call_later(pause, lambda: watch.connection is connection and connection.send("seen"))
                     else:
                         connection.send("seen")
                 elif m["t"] == "cursor":
@@ -160,8 +207,10 @@ class Screens:
             pinger.cancel()
             await connection.close()
 
-    def _got(self, watch, picture):
+    def _got(self, watch, picture, about={}):
         self._next += 1
+        watch.count += 1
+        watch.packets.append((watch.count, picture, {"codec": "jpeg", **about}))
         watch.tell(number=self._next, picture=picture, status="live", detail="")
 
     def in_use(self):
@@ -174,11 +223,11 @@ class Screens:
 
     # Between computers
 
-    async def summon(self, link, width, what):
+    async def summon(self, link, width, what, video=()):
         """Have another computer connect and show its screen or camera."""
         number, arrived = uuid.uuid4().hex, asyncio.get_running_loop().create_future()
         self._summoned[number] = arrived, link.id
-        link.connection.send("show", id=number, width=width, what=what)
+        link.connection.send("show", id=number, width=width, what=what, video=video)
         try:
             async with asyncio.timeout(10):
                 return await arrived
@@ -198,9 +247,9 @@ class Screens:
             host, of, what = self.engine.role, request.get("of"), request.get("what")
             name = host.config["devices"][id_]["name"]
             if of == host.config["id"]:
-                await self.show(connection, request.get("width"), name, what)
+                await self.show(connection, request.get("width"), name, what, request.get("video"))
             elif of in host.links and of != id_:
-                far = await self.summon(host.links[of], request.get("width"), what)
+                far = await self.summon(host.links[of], request.get("width"), what, codecs(request.get("video")))
                 try:
                     await _join(connection, far)
                 finally:
@@ -210,18 +259,17 @@ class Screens:
         else:
             raise ProtocolError("malformed message")
 
-    async def show(self, connection, width, name, what="screen"):
+    async def show(self, connection, width, name, what="screen", video=()):
         """Show this computer's screen or camera until the other side goes."""
         if what != "camera":
             self.watched_by[connection] = name
         self._showing.add(asyncio.current_task())
         tasks = []
-        view = {"width": _width(width), "camera": None}
+        view = {"width": _width(width), "video": codecs(video), "camera": None}
         try:
             if what != "camera" and not self.engine.config["share_screen"]:
                 raise ScreenError(f"{self.engine.config['name']} does not let other computers see its screen. Turn that on in Settings there.")
-            ready = asyncio.Event()
-            ready.set()
+            ready = _Way()
             tasks = [asyncio.create_task(t) for t in (
                 self._listen(connection, view, ready), protocol.keep_alive(connection),
                 *([self._film_camera(lambda picture: _send(connection, picture, ready), ready)] if what == "camera"
@@ -244,9 +292,11 @@ class Screens:
         while True:
             m = await connection.receive()
             if m["t"] == "seen":
-                ready.set()
+                ready.seen()
             elif m["t"] == "width":
-                view["width"] = _width(m.get("width"))
+                view.update(width=_width(m.get("width")), video=codecs(m.get("video")))
+            elif m["t"] == "key" and view["camera"]:
+                view["camera"].key = True
 
     def _cursor(self):
         """Where the cursor is on this computer, or None while it is on another one."""
@@ -271,21 +321,25 @@ class Screens:
 
     async def _film(self, connection, view, ready):
         """Send a picture whenever something has changed and the one before has been seen."""
-        backend, width, taken = self.engine.backend, None, 0.0
+        backend, asked, taken, film = self.engine.backend, None, 0.0, False
         while True:
             await ready.wait()
-            await asyncio.sleep(max(0, taken + (LOW_EVERY["screen"] if self.engine.power.low else EVERY) - time.monotonic()))
+            pause = LOW_EVERY["screen"] if self.engine.power.low else 0 if film else EVERY  # a film keeps its own time
+            if (wait := taken + pause - time.monotonic()) > 0:
+                await asyncio.sleep(wait)
             camera, at = view["camera"], self._cursor()
-            if not camera or width != view["width"] or at and not _within(at, camera.area) and _within(at, backend.screen()):
+            wanted = view["width"], view["video"]
+            if not camera or wanted != asked or at and not _within(at, camera.area) and _within(at, backend.screen()):
                 # First, at another size, or on the monitor that the cursor has gone to.
                 view["camera"] = None
                 if camera:
                     await asyncio.shield(asyncio.to_thread(camera.close))
-                width = view["width"]
-                camera = view["camera"] = await _open(backend.camera, width, at)
+                asked = wanted
+                camera = view["camera"] = await _open(backend.camera, wanted[0], at, wanted[1])
             if picture := await _take(camera):
-                taken = time.monotonic()
-                _send(connection, picture, ready)
+                taken, film = time.monotonic(), isinstance(picture, list)
+                for packet in picture if film else [picture]:
+                    _send(connection, packet, ready)
 
     async def _film_camera(self, send, ready=None):
         """Send what this computer's camera sees for as long as it is lent. Each time once the last has been seen."""
@@ -333,10 +387,45 @@ async def _take(camera):
         raise
 
 
+class _Way:
+    """The pictures between here and there. The next one leaves when there is room for it."""
+
+    def __init__(self):
+        self.sent, self.most, self.trip = deque(), 1, None
+        self._room = asyncio.Event()
+        self._room.set()
+
+    async def wait(self):
+        await self._room.wait()
+
+    def add(self, most):
+        self.sent.append(time.monotonic())
+        self.most = most
+        if len(self.sent) >= most:
+            self._room.clear()
+
+    def seen(self):
+        if self.sent:
+            self.trip = round((time.monotonic() - self.sent.popleft()) * 1000, 1)  # milliseconds there and back
+        if len(self.sent) < self.most:
+            self._room.set()
+
+
 def _send(connection, picture, ready):
-    ready.clear()
-    connection.send("picture", size=len(picture))
-    connection.writer.write(picture)
+    video = isinstance(picture, Packet)
+    data = picture.data if video else picture
+    connection.send("video" if video else "picture", size=len(data), trip=ready.trip, **(picture.about() if video else {}))
+    connection.writer.write(data)
+    ready.add(AHEAD if video else 1)
+
+
+def _about(m):
+    """What is known of a picture of a video. It goes to the window, so only what it should have."""
+    if m.get("codec") not in codecs((m.get("codec"),)) or not all(isinstance(m.get(k), int) and 0 < m[k] <= 8192 for k in ("width", "height")):
+        raise ProtocolError("malformed message")
+    number = lambda v: float(v) if isinstance(v, (int, float)) else None
+    return {"codec": m["codec"], "key": bool(m.get("key")), "width": m["width"], "height": m["height"],
+            "took": number(m.get("took")), "trip": number(m.get("trip")), "how": str(m.get("how", ""))[:100]}
 
 
 def _within(at, area):

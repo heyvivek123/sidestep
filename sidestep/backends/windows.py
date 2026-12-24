@@ -239,9 +239,9 @@ class WindowsBackend:
             return None
         return {"percent": power.percent, "charging": power.ac == 1}
 
-    def camera(self, width, near):
+    def camera(self, width, near, video=()):
         from .winscreen import Camera
-        return Camera(width, near)
+        return Camera(width, near, video)
 
     def webcams(self):
         return []  # it only uses the cameras of others

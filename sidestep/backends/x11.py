@@ -88,7 +88,7 @@ class X11Backend:
                 pass
         return None
 
-    def camera(self, width, near):
+    def camera(self, width, near, video=()):
         return _Camera(width, self._display.get_display_name())
 
     # Cameras, for the tests

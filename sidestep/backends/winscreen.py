@@ -10,10 +10,15 @@ from ctypes import wintypes as w
 from PIL import Image, ImageGrab
 
 from ..screens import ScreenError, shrink
+from ..video import RATE
+from .com import Com, Failed, P, guid
 
 TIMEOUT, LOST = 0x887A0027, 0x887A0026
-P = ctypes.c_void_p
 FACTORY = "770aae78-f26f-4dba-a829-253c83d1b387"
+# How to make video, the best first: the format, and whether by the graphics chip.
+WAYS = ("hevc", True), ("h264", True), ("h264", False)
+REPEATS = 5  # of the last picture once nothing moves, to make it sharp
+_useless = []  # those that did not work here
 OUTPUT = "00cddea8-939b-4b83-a340-a685226666cc"
 TEXTURE = "6f15aaf2-d208-4e89-9ab4-489535d34f9c"
 
@@ -36,45 +41,6 @@ class _Mapped(ctypes.Structure):
     _fields_ = [("data", P), ("pitch", w.UINT), ("depth", w.UINT)]
 
 
-def _guid(text):
-    import uuid
-    return (ctypes.c_byte * 16).from_buffer_copy(uuid.UUID(text).bytes_le)
-
-
-class _Failed(OSError):
-    def __init__(self, what, code):
-        super().__init__(f"{what}: {code & 0xFFFFFFFF:#x}")
-        self.code = code & 0xFFFFFFFF
-
-
-class _Com:
-    """A COM object whose methods are called by their number."""
-
-    def __init__(self, pointer):
-        self.pointer = pointer
-
-    def call(self, number, *args, returns=ctypes.c_long):
-        table = ctypes.cast(ctypes.cast(self.pointer, ctypes.POINTER(P))[0], ctypes.POINTER(P))
-        types = [type(a) if isinstance(a, ctypes._SimpleCData) else P for a in args]
-        return ctypes.WINFUNCTYPE(returns, P, *types)(table[number])(self.pointer, *args)
-
-    def get(self, number, *args):
-        """Call a method whose last argument is where the new object goes."""
-        found = P()
-        code = self.call(number, *args, ctypes.byref(found))
-        if code < 0:
-            raise _Failed(f"method {number}", code)
-        return _Com(found)
-
-    def cast(self, guid):
-        return self.get(0, ctypes.byref(_guid(guid)))
-
-    def free(self):
-        if self.pointer:
-            self.call(2, returns=w.ULONG)
-            self.pointer = None
-
-
 class _Duplication:
     def __init__(self, area):
         self._held = []
@@ -90,17 +56,17 @@ class _Duplication:
 
     def _open(self, area):
         found = P()
-        code = ctypes.WinDLL("dxgi").CreateDXGIFactory1(ctypes.byref(_guid(FACTORY)), ctypes.byref(found))
+        code = ctypes.WinDLL("dxgi").CreateDXGIFactory1(ctypes.byref(guid(FACTORY)), ctypes.byref(found))
         if code < 0:
-            raise _Failed("factory", code)
-        factory = self._hold(_Com(found))
+            raise Failed("factory", code)
+        factory = self._hold(Com(found))
         adapter, output = self._find(factory, area)
         device, context = P(), P()
         code = ctypes.WinDLL("d3d11").D3D11CreateDevice(
             adapter.pointer, 0, None, 0x20, None, 0, 7, ctypes.byref(device), None, ctypes.byref(context))
         if code < 0:
-            raise _Failed("device", code)
-        self.context, self.device = self._hold(_Com(context)), self._hold(_Com(device))
+            raise Failed("device", code)
+        self.context, self.device = self._hold(Com(context)), self._hold(Com(device))
         self.source = self._hold(self._hold(output.cast(OUTPUT)).get(22, self.device.pointer))
         size = _TextureDesc(area[2], area[3], 1, 1, 87, 1, 0, 3, 0, 0x20000, 0)  # for the processor to read
         self.copy = self._hold(self.device.get(5, ctypes.byref(size), None))
@@ -111,12 +77,12 @@ class _Duplication:
         for i in range(16):
             try:
                 adapter = self._hold(factory.get(12, w.UINT(i)))
-            except _Failed:
+            except Failed:
                 break
             for j in range(16):
                 try:
                     output = self._hold(adapter.get(7, w.UINT(j)))
-                except _Failed:
+                except Failed:
                     break
                 about = _OutputDesc()
                 output.call(7, ctypes.byref(about))
@@ -127,18 +93,18 @@ class _Duplication:
                     return adapter, output
         raise OSError("no such output")
 
-    def take(self, timeout, width):
-        """The newest picture, or None when nothing changes in this time."""
+    def grab(self, timeout):
+        """Get the newest picture for read(). False when nothing changes in this time."""
         end = time.monotonic() + timeout
         while (left := end - time.monotonic()) > 0:
             frame, resource = _Frame(), P()
             code = self.source.call(8, w.UINT(max(1, int(left * 1000))), ctypes.byref(frame), ctypes.byref(resource))
             if code & 0xFFFFFFFF == TIMEOUT:
-                return None
+                return False
             if code < 0:
-                raise _Failed("next picture", code)
+                raise Failed("next picture", code)
             changed = frame.presented != 0  # otherwise only the cursor has moved
-            resource = _Com(resource)
+            resource = Com(resource)
             try:
                 if changed:
                     texture = resource.cast(TEXTURE)
@@ -148,19 +114,25 @@ class _Duplication:
                 resource.free()
                 self.source.call(14)
             if changed:
-                return self._read(width)
-        return None
+                return True
+        return False
 
-    def _read(self, width):
+    def read(self, use):
+        """What use(address, bytes in a line) makes of the picture."""
         mapped = _Mapped()
         code = self.context.call(14, self.copy.pointer, w.UINT(0), w.UINT(1), w.UINT(0), ctypes.byref(mapped))
         if code < 0:
-            raise _Failed("reading", code)
+            raise Failed("reading", code)
         try:
-            data = (ctypes.c_ubyte * (mapped.pitch * self.size[1])).from_address(mapped.data)
-            return shrink(Image.frombuffer("RGBX", self.size, data, "raw", "RGBX", mapped.pitch, 1), width)
+            return use(mapped.data, mapped.pitch)
         finally:
             self.context.call(15, self.copy.pointer, w.UINT(0), returns=None)
+
+    def picture(self, width):
+        def shrunk(address, pitch):
+            data = (ctypes.c_ubyte * (pitch * self.size[1])).from_address(address)
+            return shrink(Image.frombuffer("RGBX", self.size, data, "raw", "RGBX", pitch, 1), width)
+        return self.read(shrunk)
 
     def close(self):
         while self._held:
@@ -168,8 +140,11 @@ class _Duplication:
 
 
 class Camera:
-    def __init__(self, width, near):
+    def __init__(self, width, near, video=()):
         self.width, self.area = width, _monitor(near or (0, 0))
+        self._encoder, self._due, self._again = None, 0.0, 0
+        self._ways = [way for way in WAYS if way[0] in video and way not in _useless]
+        self.key = False  # whether the next picture has to stand by itself
         self._last, self._fast, self._tried = None, None, 0.0
         self._slow = False
         self._start()
@@ -178,7 +153,7 @@ class Camera:
         self._tried = time.monotonic()
         try:
             self._fast = _Duplication(self.area)
-        except _Failed as e:
+        except Failed as e:
             # Not allowed for a moment while Windows shows the lock screen or asks for an administrator.
             self._slow = e.code != 0x80070005
             print(f"Screen: the slower way is used ({e})")
@@ -187,15 +162,18 @@ class Camera:
             print(f"Screen: the slower way is used ({e})")
 
     def take(self, timeout):
-        """The newest picture as JPEG, or None when nothing changes in this time."""
+        """The newest picture, or None when nothing changes in this time: JPEG, or packets of video if that was asked for."""
         if not self._fast and not self._slow and time.monotonic() - self._tried > 1:
             self._start()
         if self._fast:
             try:
-                return self._fast.take(timeout, self.width)
-            except _Failed as e:
+                if self._ways:
+                    return self._film(timeout)
+                return self._fast.picture(self.width) if self._fast.grab(timeout) else None
+            except Failed as e:
                 if e.code != LOST:
                     print(f"Screen: {e}")
+                self._end_film()
                 self._fast.close()
                 self._fast = None
                 self._tried = 0.0
@@ -214,7 +192,45 @@ class Camera:
         self._last = data
         return data
 
+    def _film(self, timeout):
+        now = time.monotonic()
+        self._due = max(self._due + 1 / RATE, now - 1 / RATE)
+        time.sleep(max(0, self._due - now))
+        new = self._fast.grab(min(timeout, .05) if self._again or self.key else timeout)
+        begun = time.perf_counter()
+        if not new and not (self._encoder and (self._again or self.key)):
+            return None
+        try:
+            if not self._encoder:
+                from .winvideo import Encoder
+                self._encoder = Encoder(self._fast.size, self.width, *self._ways[0])
+                print(f"Screen: video of {self._encoder.size[0]} x {self._encoder.size[1]} by {self._encoder.how}")
+            key, self.key = self.key, False
+            if new:
+                self._again = REPEATS
+                packets = self._fast.read(lambda address, pitch: self._encoder.add(address, pitch, key))
+            else:
+                self._again -= self._again > 0
+                packets = self._encoder.again(key)
+        except OSError as e:
+            print(f"Screen: no video with {' '.join(map(str, self._ways[0]))} ({e})")
+            _useless.append(self._ways.pop(0))
+            self._end_film()
+            self._fast.close()  # and open again, for a first picture
+            self._fast = None
+            self._start()
+            return None
+        for packet in packets:
+            packet.took = time.perf_counter() - begun
+        return packets or None
+
+    def _end_film(self):
+        if self._encoder:
+            self._encoder.close()
+            self._encoder = None
+
     def close(self):
+        self._end_film()
         if self._fast:
             self._fast.close()
             self._fast = None

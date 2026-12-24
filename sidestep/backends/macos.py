@@ -217,7 +217,7 @@ class MacBackend:
         found = re.search(r"(\d+)%", text)
         return {"percent": int(found[1]), "charging": "AC Power" in text} if found else None
 
-    def camera(self, width, near):
+    def camera(self, width, near, video=()):
         from .macscreen import Camera  # only when wanted: it takes memory
         return Camera(width, near)
 

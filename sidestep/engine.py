@@ -944,13 +944,13 @@ class Host:
         finally:
             del self.offers[transfer.id]
 
-    async def reach_screen(self, id_, width, what):
+    async def reach_screen(self, id_, width, what, video=()):
         """A connection on which another computer shows its screen or camera."""
         link = self.links.get(id_)
         if not link:
             raise ScreenError("It is not connected.")
         try:
-            return await self.engine.screens.summon(link, width, what)
+            return await self.engine.screens.summon(link, width, what, video)
         except TimeoutError:
             raise ScreenError(f"{link.options['name']} did not answer. It may need the newest Rybbon.") from None
 
@@ -1546,7 +1546,7 @@ class Guest:
             raise
         return connection
 
-    async def reach_screen(self, id_, width, what):
+    async def reach_screen(self, id_, width, what, video=()):
         """A connection on which another computer shows its screen or camera, by way of the host if it is another guest."""
         host = self._main()
         if host not in self.sessions:
@@ -1554,7 +1554,7 @@ class Guest:
         if not _newer(self.versions.get(host), (0, 11)):
             raise ScreenError(f"{self.config['hosts'][host]['name']} needs the newest Rybbon first.")
         connection = await self.open_channel(host, "screen")
-        connection.send("watch", of=id_, width=width, what=what)
+        connection.send("watch", of=id_, width=width, what=what, video=video)
         return connection
 
     async def _show_screen(self, id_, m):
@@ -1563,7 +1563,7 @@ class Guest:
         try:
             connection = await self.open_channel(id_, "screen")
             connection.send("showing", id=m["id"])
-            await self.engine.screens.show(connection, m["width"], self.config["hosts"][id_]["name"], m.get("what"))
+            await self.engine.screens.show(connection, m["width"], self.config["hosts"][id_]["name"], m.get("what"), m.get("video"))
         except (*NETWORK_ERRORS, ProtocolError):
             pass  # nobody looks any more, or the other side tries again
         finally:

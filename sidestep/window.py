@@ -6,6 +6,8 @@ other programs and web pages cannot reach it.
 
 import json
 import secrets
+import socket
+import struct
 import sys
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -146,10 +148,31 @@ def serve(engine, on_show, on_hide, on_quit, choose_folder=None, choose_files=No
             except (KeyError, ValueError, TimeoutError):
                 self._reply(400, b"{}")
 
+        def _film(self, query):
+            """All there is to see of another computer's screen, as it comes, for as long as the window reads it.
+
+            Each part is the length of a description, that, the length of a picture, and the picture.
+            """
+            args = dict(urllib.parse.parse_qsl(query, keep_blank_values=True))
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+
+            def send(about, data):
+                text = json.dumps(about).encode()
+                self.wfile.write(struct.pack(">I", len(text)) + text + struct.pack(">I", len(data)) + data)
+
+            engine.screens.film(args["of"], int(args["width"]), args.get("video", "").split(","), send)
+
         def do_GET(self):
             name = self.path.removeprefix(prefix) if self.path.startswith(prefix) else None
             if name and name.startswith("look?"):
                 self._look(name.partition("?")[2])
+                return
+            if name and name.startswith("film?"):
+                self._film(name.partition("?")[2])
                 return
             if name and name.startswith("peek?"):
                 name = "peek"
