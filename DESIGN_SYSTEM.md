@@ -91,8 +91,6 @@ Selected: `--raised`, or a ring in `--ink`.
 - What appears comes in from the right, one after the other, out of a soft blur, with `reveal()`. It does not bounce.
 - What changes place glides: `--glide`.
 - Nothing moves with reduced motion, or in low power mode.
-- On the website a fine glowing line follows the mouse over the background (`Glow` in `docs/site.js`), in the colours of the
-  `green` gradient. It stays thin, lies behind everything, and is absent on touch screens and with reduced motion.
 
 ## Words
 
