@@ -39,8 +39,8 @@ They arrive in Downloads. Copied text and images can be pasted on any connected 
 The clipboard button next to **Settings** lists **what you copied lately** on any of them. The list is kept in
 memory only and is empty again when Sidestep closes. It leaves out what password managers mark as private.
 
-**Scenes** set sound, microphone, cursor and more in one press, from their own page or the quick panel. Point at one to
-edit it, or add a new one, which starts with everything as it is set now. Turning a scene off brings back what was there before.
+**Scenes** set where sound and the microphone go in one press, from their own page or the quick panel. Point at one to
+edit it, or add a new one, which starts with the sound as it is set now. Turning a scene off brings back what was there before.
 
 **A light runs around the edge** of the screen when the cursor arrives, in that computer's colours. It stays off
 over full screen games and videos, and can be turned off under **Settings**.

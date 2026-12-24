@@ -141,9 +141,10 @@ try:
 
     # A scene, turned on by the computer that is controlled.
     call(guest, "do/use_scene", id="movie")
-    assert call(host, "state")["scene"] == "movie" and call(host, "state")["keep_awake"]
+    now = call(host, "state")
+    assert now["scene"] == "movie" and now["sound"]["sound"]["on"] and now["sound"]["sound"]["to"] == now["id"]
     call(guest, "do/use_scene", id=None)
-    assert not call(host, "state")["keep_awake"]
+    assert not call(host, "state")["sound"]["sound"]["on"]
 
     panel(1)
     time.sleep(1)

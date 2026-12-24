@@ -1,16 +1,13 @@
-"""Scenes: everything a person changes for one kind of work, set in one press.
+"""Scenes: where sound and the microphone go for one kind of work, set in one press.
 
 A scene names only what it sets; the rest stays as it is. What was there before is kept
 while a scene is on, and comes back when it is turned off.
 """
 
-import copy
-
 from .config import LOOKS, pick_look
 
-ROUTES = ("sound", "mic")
-SETTINGS = ("keep_awake", "lock_together", "stay_full_screen")
-PARTS = (*ROUTES, *SETTINGS, "cursor")  # the cursor last, once all is ready for it
+PARTS = ("sound", "mic")
+KEPT = ("on", "from", "to", "device")  # what a scene changes; how loud it is stays as the person has it
 MOST = 12
 
 
@@ -36,13 +33,11 @@ class Scenes:
         here, other = self.config["id"], next(iter(self.config["devices"]))
         return [
             {"id": "call", "name": "Call", "look": "ember", "sets": {
-                "sound": {"on": False}, "mic": {"on": True, "from": other, "to": here},
-                "cursor": {"at": here, "locked": True}, "keep_awake": True}},
+                "sound": {"on": True, "from": here, "to": other}, "mic": {"on": True, "from": other, "to": here}}},
             {"id": "work", "name": "Work", "look": "green", "sets": {
-                "sound": {"on": True, "from": here, "to": other}, "mic": {"on": False},
-                "cursor": {"at": here, "locked": False}, "stay_full_screen": False}},
+                "sound": {"on": True, "from": here, "to": other}, "mic": {"on": False}}},
             {"id": "movie", "name": "Movie night", "look": "pink", "sets": {
-                "sound": {"on": False}, "mic": {"on": False}, "keep_awake": True, "stay_full_screen": True}},
+                "sound": {"on": True, "from": other, "to": here}, "mic": {"on": False}}},
         ]
 
     def _find(self, id_):
@@ -54,7 +49,7 @@ class Scenes:
     # Changing the list
 
     def add(self, id_):
-        """A new scene that keeps everything as it is set now."""
+        """A new scene that keeps the sound as it is set now."""
         scenes = self.list()
         if not isinstance(id_, str) or not 0 < len(id_) <= 40 or any(s["id"] == id_ for s in scenes):
             raise SceneError("That scene could not be added. Try again.")
@@ -70,7 +65,7 @@ class Scenes:
         scene = self._find(id_)
         if not isinstance(changes, dict):
             raise SceneError("That is not possible right now.")
-        fresh = copy.deepcopy(scene)
+        fresh = {**scene, "sets": dict(scene["sets"])}
         for key, value in changes.items():
             if key == "name":
                 fresh["name"] = str(value).strip()[:40] or scene["name"]
@@ -79,20 +74,16 @@ class Scenes:
             elif key in PARTS:
                 fresh["sets"].pop(key, None)
                 if value is not None:
-                    fresh["sets"][key] = self._clean(key, value)
+                    fresh["sets"][key] = self._clean(value)
             else:
                 raise SceneError("Unknown setting.")
         self._put(fresh)
 
-    def capture(self, id_):
-        """Have a scene set what is set now."""
-        self._put({**self._find(id_), "sets": self._now()})
-
     def _put(self, scene):
         was = self._find(scene["id"])["sets"]
         self.config["scenes"] = [scene if s["id"] == scene["id"] else s for s in self.list()]
-        if self.config["scene"] and self.config["scene"]["id"] == scene["id"]:
-            self._apply(scene, was)
+        if scene["sets"] != was and self.config["scene"] and self.config["scene"]["id"] == scene["id"]:
+            self._apply(scene)
 
     def remove(self, id_):
         self._find(id_)
@@ -107,77 +98,35 @@ class Scenes:
     # What a scene sets
 
     def _computers(self):
-        return {self.config["id"], *self.config["devices"]}
+        return [self.config["id"], *self.config["devices"]]
 
-    def _clean(self, part, value):
+    def _clean(self, value):
         """A part as it is kept, after checking what came from a window."""
-        if part in SETTINGS:
-            return bool(value)
         if not isinstance(value, dict):
             raise SceneError("Unknown setting.")
-        if part == "cursor":
-            if value.get("at") not in self._computers():
-                raise SceneError("That computer is no longer there.")
-            return {"at": value["at"], "locked": bool(value.get("locked"))}
         if not value.get("on"):
             return {"on": False}
         ends = value.get("from"), value.get("to")
-        if not set(ends) <= self._computers() or ends[0] == ends[1]:
+        if any(end not in self._computers() for end in ends) or ends[0] == ends[1]:
             raise SceneError("That computer is no longer there.")
-        kept = {"on": True, "from": ends[0], "to": ends[1]}
-        if isinstance(value.get("volume"), (int, float)):
-            kept["volume"] = min(1.0, max(0.0, float(value["volume"])))
-        if part == "sound" and "keep" in value:
-            kept["keep"] = bool(value["keep"])
-        if part == "mic" and isinstance(value.get("device"), str):
-            kept["device"] = value["device"][:200]
-        return kept
+        return {"on": True, "from": ends[0], "to": ends[1]}
 
     def _now(self):
-        """Everything as it is set now. Only a locked cursor counts as a choice of place."""
-        host, sets = self.host, {}
-        for name in ROUTES:
-            sets[name] = self._clean(name, host.sound.route(name))
-        for key in SETTINGS:
-            sets[key] = self.config[key]
-        if host.locked:
-            sets["cursor"] = {"at": host.active.id if host.active else self.config["id"], "locked": True}
-        return sets
+        return {part: self._clean(self.host.sound.route(part)) for part in PARTS}
 
-    def _apply(self, scene, was=None):
-        """was: what this scene set before it was edited. Only what is different is set again."""
-        now = self.config["scene"]
+    def _apply(self, scene):
+        """Turn on a scene, or none, giving back what the one before it changed."""
+        now, sound = self.config["scene"], self.host.sound
         kept, before = now["before"] if now else {}, {}
-        sets = {part: scene["sets"][part] for part in PARTS if part in scene["sets"]} if scene else {}
         for part in PARTS:
-            if part in sets:
-                before[part] = kept[part] if part in kept else self._read(part)
+            if scene and part in scene["sets"]:
+                before[part] = kept[part] if part in kept else {key: sound.route(part)[key] for key in KEPT}
             elif part in kept:
-                self._restore(part, kept[part])
+                self.config[part] = {**self.config[part], **kept[part]}
+                sound.update()
         self.config["scene"] = {"id": scene["id"], "before": before} if scene else None
-        for part, value in sets.items():
-            if was is None or part not in was or was[part] != value:
-                self._set(part, value)
+        for part in before:
+            value = scene["sets"][part]
+            if not value["on"] or value["from"] in self._computers() and value["to"] in self._computers():
+                sound.set_route(part, value)
         self.host.settings_changed()
-
-    def _read(self, part):
-        return self.host.locked if part == "cursor" else copy.deepcopy(self.config[part])
-
-    def _restore(self, part, value):
-        if part == "cursor":
-            self.host.locked = value
-        else:
-            self.config[part] = value
-            if part in ROUTES:
-                self.host.sound.update()
-
-    def _set(self, part, value):
-        if part in SETTINGS:
-            self.config[part] = value
-        elif part == "cursor":
-            if value["at"] in self._computers():
-                self.host.locked = False
-                self.host.send_cursor(value["at"])
-                self.host.locked = value["locked"]
-        elif not value["on"] or {value["from"], value["to"]} <= self._computers():
-            self.host.sound.set_route(part, value)

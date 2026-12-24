@@ -40,7 +40,7 @@ DESK_SETTINGS = (*SWITCHES[1:], "edge_delay_ms")  # decided by the host for all 
 # What a computer may ask its host to do, so that both windows can do the same.
 SHARED = ("move_device", "set_device", "set_look", "switch", "set_locked", "forget_device",
           "start_pairing", "cancel_pairing", "set_setting",
-          "use_scene", "add_scene", "change_scene", "capture_scene", "remove_scene")
+          "use_scene", "add_scene", "change_scene", "remove_scene")
 DEVICE_OPTIONS = {
     "speed": lambda v: min(3.0, max(0.25, float(v))),
     "swap_ctrl_meta": bool,
@@ -612,13 +612,6 @@ class Host:
         if not self._go_to(link, link.width / 2, link.height / 2):
             raise UserError("Another program is holding the mouse or keyboard. Close any open menu and try again.")
 
-    def send_cursor(self, id_):
-        """Move the cursor to a computer, or leave it where it is when that one is not connected."""
-        if id_ == self.config["id"]:
-            self._go_local()
-        elif link := self.links.get(id_):
-            self._go_to(link, link.width / 2, link.height / 2)
-
     def do_set_locked(self, locked):
         self.locked = bool(locked)
 
@@ -636,9 +629,6 @@ class Host:
 
     def do_change_scene(self, id, changes):
         self._scenes(self.scenes.change, id, changes)
-
-    def do_capture_scene(self, id):
-        self._scenes(self.scenes.capture, id)
 
     def do_remove_scene(self, id):
         self._scenes(self.scenes.remove, id)

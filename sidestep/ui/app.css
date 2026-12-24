@@ -538,10 +538,6 @@ kbd { min-width: 24px; padding: 0 7px; border-radius: 8px; background: var(--gro
 #scene h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #scene .card { padding-inline: 16px; }
 #scene .rows label { min-height: 52px; gap: 10px; }
-#scene .rows .volume { padding-bottom: 14px; }
-#scene .rows .volume label { min-height: 0; padding: 0; border: 0; }
-#scene .rows .volume input { width: 100%; }
-#scene .rows label + .volume + label { border-top: 1px solid var(--line); }
 #scene .select { flex: none; width: 194px; }
 #scene select { min-height: 38px; padding-left: 14px; text-overflow: ellipsis; }
 #scene .naming { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
