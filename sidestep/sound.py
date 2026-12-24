@@ -7,6 +7,7 @@ is one computer's microphone, used on another. Every stream has its own connecti
 import asyncio
 import json
 import struct
+import time
 import uuid
 
 from . import audio
@@ -17,6 +18,8 @@ ROUTES = {"sound": "system", "mic": "mic"}
 MOST_QUEUED = 60 * audio.MS  # what is late is dropped rather than delaying the rest
 RETRY = 3
 LOOK, LOW_LOOK = 4, 20  # seconds between looks for devices, the second while saving energy
+GLANCE, LOW_GLANCE = 1, 5  # the same for earphones alone, while the sound follows them
+ENDS = ("on", "from", "to")  # what following them changes
 
 
 def write(connection, data):
@@ -32,15 +35,49 @@ async def read(connection):
     return await connection.reader.readexactly(size)
 
 
-async def watch_devices(tell, power):
-    """Call tell(microphones, outputs) at first and whenever a device comes, goes or changes."""
-    known = None
+async def watch_devices(tell, power, follows):
+    """Call tell(microphones, outputs) at first and whenever a device comes, goes or changes.
+    While follows() says so, earphones are noticed sooner."""
+    known = worn = None
     while True:
         found = await asyncio.to_thread(audio.devices)
         if found != known:
             known = found
             tell(*found)
-        await asyncio.sleep(LOW_LOOK if power.low else LOOK)
+        again = time.monotonic() + (LOW_LOOK if power.low else LOOK)
+        while (left := again - time.monotonic()) > 0:
+            if not follows():
+                await asyncio.sleep(left)
+                break
+            await asyncio.sleep(min(left, LOW_GLANCE if power.low else GLANCE))
+            before, worn = worn, await asyncio.to_thread(audio.earphones)
+            if before is not None and worn != before:
+                break
+
+
+# While the sound follows the earphones, a route remembers under "without" how it was before each
+# of them went in, the oldest first. Taking them out, in any order, brings that back.
+
+def put_in(route, which, source):
+    """The route once earphones are in: which is [computer, name], and source plays."""
+    without = [*(kept for kept in route.get("without", []) if kept["in"] != which),
+               {"in": which, **{key: route[key] for key in ENDS}}]
+    return {**route, "on": True, "from": source, "to": which[0], "without": without}
+
+
+def take_out(route, which):
+    """The route without these earphones. What was chosen since then for other ears stays."""
+    without = route.get("without", [])
+    at = next((i for i, kept in enumerate(without) if kept["in"] == which), None)
+    if at is None:
+        return route
+    was, later = without[at], without[at + 1:]
+    after = later[0] if later else route
+    if after["on"] and after["to"] == which[0]:
+        after = {**after, **{key: was[key] for key in ENDS}}
+    if later:
+        return {**route, "without": [*without[:at], after, *later[1:]]}
+    return {**after, "without": without[:at]}
 
 
 def _scopes():
@@ -119,7 +156,8 @@ class HostSound:
         here = self.config["id"]
         self._tasks = [
             asyncio.create_task(self._publish()),
-            asyncio.create_task(watch_devices(lambda *found: self.heard_of(here, *found), self.host.engine.power))]
+            asyncio.create_task(watch_devices(
+                lambda *found: self.heard_of(here, *found), self.host.engine.power, lambda: self.route("sound")["follow"]))]
         self.update()
 
     async def stop(self):
@@ -134,14 +172,73 @@ class HostSound:
         if isinstance(names, list):
             self.microphones[id_] = [str(name)[:200] for name in names[:50]]
         if isinstance(outputs, dict) and isinstance(outputs.get("others"), list):
-            before, leaks = self.outputs.get(id_), bool(outputs.get("leaks"))
-            self.outputs[id_] = {"leaks": leaks, "others": [str(name)[:200] for name in outputs["others"][:50]]}
+            before, leaks, worn = self.outputs.get(id_), bool(outputs.get("leaks")), outputs.get("earphones")
+            if isinstance(worn, list):  # not from before version 0.16
+                worn = [str(name)[:200] for name in worn[:20]]
+                self._follow(id_, worn)
+            self.outputs[id_] = {"leaks": leaks, "others": [str(name)[:200] for name in outputs["others"][:50]], "earphones": worn}
             run = self.runs.get("sound")
             if before and before["leaks"] != leaks and run and id_ in (run.route["from"], run.route["to"]):
                 # Which device to play through or mute there has changed, so start again.
                 del self.runs["sound"]
                 run.task.cancel()
                 self.update()
+
+    # Following the earphones
+
+    def _source(self, route, id_):
+        """Whose sound is heard on a computer that got earphones: the other one, or the best of several."""
+        others = [other for other in (route["from"], route["to"], self.config["id"], *self.config["devices"]) if other and other != id_]
+        return next((other for other in others if other == self.config["id"] or other in self.host.links), others[0] if others else None)
+
+    def _follow(self, id_, worn):
+        """These earphones are in this computer now. What it had is remembered, so that it also
+        counts when they were moved while Rybbon was closed."""
+        before = self.config["earphones"].get(id_)
+        if worn == before:
+            return
+        known = {self.config["id"], *self.config["devices"]}
+        self.config["earphones"] = {**{key: value for key, value in self.config["earphones"].items() if key in known}, id_: worn}
+        if before is None or not self.route("sound")["follow"]:
+            return
+
+        def moved(route):
+            for name in before:
+                if name not in worn:
+                    route = take_out(route, [id_, name])
+            for name in worn:
+                if name not in before and (source := self._source(route, id_)):
+                    route = put_in(route, [id_, name], source)
+            return route
+        self._set_everywhere(moved)
+
+    def _set_everywhere(self, change):
+        """Change the route, and the one that comes back when the scene that is on is turned off."""
+        scene = self.config["scene"]
+        if scene and "sound" in scene["before"]:
+            self.config["scene"] = {**scene, "before": {**scene["before"], "sound": change(scene["before"]["sound"])}}
+        self.config["sound"] = change(self.route("sound"))
+        self.update()
+
+    def _start_following(self, on):
+        """Begin with the earphones that are in already, if it is clear which ones are meant."""
+        def change(route):
+            route = {**route, "without": []}
+            worn = {id_: names for id_, names in self.config["earphones"].items()
+                    if names and (id_ == self.config["id"] or id_ in self.host.links)}
+            if not on or not worn:
+                return route
+            if route["on"] and route["to"] in worn:  # it is heard there because of them
+                there, source, route = route["to"], route["from"], {**route, "on": False}
+            elif len(worn) == 1:
+                there = next(iter(worn))
+                source = self._source(route, there)
+            else:
+                return route
+            for name in worn[there] if source else ():
+                route = put_in(route, [there, name], source)
+            return route
+        self._set_everywhere(change)
 
     async def set_output(self, id_, name):
         """Choose what a computer plays through."""
@@ -159,25 +256,25 @@ class HostSound:
     def route(self, name):
         """The saved route, with ends that exist."""
         here, others = self.config["id"], list(self.config["devices"])
-        route = {"on": False, "volume": 1.0, "keep": False, "device": "", **self.config[name]}
+        route = {"on": False, "volume": 1.0, "keep": False, "device": "", "follow": False, "without": [], **self.config[name]}
         first, second = route.get("from"), route.get("to")
         known = {here, *others}
         if not {first, second} <= known or first == second:
             other = others[0] if others else None
             first, second = (here, other) if name == "sound" else (other, here)
-            route["on"], route["device"] = False, ""
+            route["on"], route["device"], route["without"] = False, "", []
         return {**route, "from": first, "to": second}
 
     def set_route(self, name, changes):
         if name not in ROUTES or not isinstance(changes, dict):
             raise ProtocolError("malformed message")
         route = self.route(name)
-        before = route["from"], route["to"]
+        before, followed = (route["from"], route["to"]), route["follow"]
         known = {self.config["id"], *self.config["devices"]}
         for key, value in changes.items():
             if key in ("from", "to") and value in known:
                 route[key] = value
-            elif key in ("on", "keep"):
+            elif key in ("on", "keep") or key == "follow" and name == "sound":
                 route[key] = bool(value)
             elif key == "device" and name == "mic" and isinstance(value, str):
                 route[key] = value[:200]
@@ -190,6 +287,8 @@ class HostSound:
         if route["from"] != before[0]:  # the choice was among the other computer's
             route["device"] = changes.get("device", "")
         self.config[name] = route
+        if route["follow"] != followed:
+            self._start_following(route["follow"])
         self.update()
 
     def view(self):
@@ -360,7 +459,8 @@ class GuestSound:
     def opened(self, id_, connection):
         """A host has been reached."""
         task = asyncio.create_task(
-            watch_devices(lambda names, outputs: connection.send("microphones", names=names, outputs=outputs), self.guest.engine.power))
+            watch_devices(lambda names, outputs: connection.send("microphones", names=names, outputs=outputs), self.guest.engine.power,
+                          lambda: any(view["sound"].get("follow") for view in self.views.values())))
         self._tasks.setdefault(id_, set()).add(task)
 
     def handle(self, id_, connection, m):

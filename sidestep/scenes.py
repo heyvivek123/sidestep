@@ -7,7 +7,7 @@ while a scene is on, and comes back when it is turned off.
 from .config import LOOKS, pick_look
 
 PARTS = ("sound", "mic")
-KEPT = ("on", "from", "to", "device")  # what a scene changes; how loud it is stays as the person has it
+KEPT = ("on", "from", "to", "device", "without")  # what a scene changes; how loud it is stays as the person has it
 MOST = 12
 
 

@@ -377,6 +377,7 @@ button.screen.lifted { z-index: 3; scale: 1.08; cursor: grabbing; transition: sc
 .route .rows { padding: 0; }
 .route .select { width: 250px; }
 .route .rows label:first-child { min-height: 44px; }
+.route .rows label > span > .soft { display: block; line-height: 1.35; }
 .volume { display: grid; gap: var(--s1); }
 .volume .dots { height: 16px; }
 .trouble { display: grid; gap: var(--s3); justify-items: start; padding: var(--s3) var(--s4); border-radius: var(--round-inner); background: var(--raised); }

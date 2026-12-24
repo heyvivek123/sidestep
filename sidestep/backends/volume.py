@@ -5,6 +5,7 @@ import uuid
 from ctypes import wintypes as w
 
 from ..config import config_dir
+from .com import check, Com, library, P
 
 ole32 = ctypes.OleDLL("ole32")
 
@@ -18,6 +19,14 @@ IENUMERATOR = _guid("A95664D2-9614-4F35-A746-DE8DB63617E6")
 POLICY = _guid("870AF99C-171D-4F9E-AF0D-E63DF40C2BC9")
 IPOLICY = _guid("F8679F50-850A-41CF-9C72-430F290290C8")
 IVOLUME = _guid("5CDF2C82-841E-4546-9722-0CF74078229A")
+
+
+class _Value(ctypes.Structure):
+    """A setting of a device; only numbers are read."""
+    _fields_ = [("kind", ctypes.c_ushort), ("_", ctypes.c_ushort * 3), ("number", ctypes.c_uint32), ("more", ctypes.c_uint32 * 3)]
+
+
+FORM = ctypes.create_string_buffer(uuid.UUID("1DA5D803-D492-4EDD-8C23-E0C0FFEE7F0E").bytes_le + bytes(4), 20)
 
 
 def _method(this, index, *kinds):
@@ -92,6 +101,39 @@ def make_main(id_):
         _release(policy)
         if ready:
             ctypes.windll.ole32.CoUninitialize()
+
+
+def earphones():
+    """Identifiers of the headphones and headsets that are plugged in. Asked often."""
+    ole = library("ole32")
+    ready = ole.CoInitializeEx(None, 0) >= 0
+    held = []
+
+    def hold(thing):
+        held.append(thing)
+        return thing
+    try:
+        found = P()
+        check("sound devices", ole.CoCreateInstance(ENUMERATOR, None, 23, IENUMERATOR, ctypes.byref(found)))
+        devices = hold(hold(Com(found)).get(3, ctypes.c_int(0), w.DWORD(1)))  # what plays, and is plugged in
+        count, worn = w.UINT(), set()
+        check("count", devices.call(3, ctypes.byref(count)))
+        for i in range(count.value):
+            device = hold(devices.get(4, w.UINT(i)))
+            form = _Value()
+            if hold(device.get(4, w.DWORD(0))).call(5, FORM, ctypes.byref(form)) < 0:
+                continue
+            if form.kind == 19 and form.number in (3, 5):  # headphones, a headset
+                name = P()
+                check("name", device.call(5, ctypes.byref(name)))
+                worn.add(ctypes.wstring_at(name.value))
+                ole.CoTaskMemFree(name)
+        return worn
+    finally:
+        for thing in reversed(held):
+            thing.free()
+        if ready:
+            ole.CoUninitialize()
 
 
 def _note():

@@ -212,3 +212,54 @@ def test_callers_do_not_hear_what_the_computer_plays(tmp_path):
     print("in the microphone before", leaked, "and after", now, "still heard by Listen", still)
     assert leaked > 1000 and now < 5 and still > 1000
     assert not audio.outputs()["leaks"]
+
+
+def test_earphones_are_told_apart():
+    """There are none here, so on Windows a device says that it is some for a while."""
+    start = time.perf_counter()
+    for _ in range(50):
+        found = audio.earphones()
+    print(f"earphones {found}, {(time.perf_counter() - start) * 20:.2f} ms a look")
+    assert found == set() and audio.outputs()["earphones"] == []
+    if sys.platform == "darwin":
+        from sidestep.backends import mactap
+        for device in mactap._read(mactap.SYSTEM, b"dev#", b"glob", 128):
+            streams = mactap._read(device, b"stm#", b"outp", 16)
+            words = lambda numbers: [n.to_bytes(4, "big") for n in numbers]
+            print(device, "plays", [words(mactap._read(s, b"term", b"glob", 1)) for s in streams],
+                  "over", words(mactap._read(device, b"tran", b"glob", 1)), "from", words(mactap._read(device, b"ssrc", b"outp", 1)))
+        assert mactap._read(mactap.SYSTEM, b"dev#", b"glob", 128)
+        return
+    import ctypes
+    from ctypes import wintypes as w
+    from sidestep.backends import volume
+    from sidestep.backends.com import Com, P, check, library
+    plays = [(name, audio._identifier(id_)) for name, id_, _ in audio._outputs(audio._library())]
+    name, id_ = next(((n, i) for n, i in plays if audio.CABLE[1] not in n), plays[0])
+    print("pretending with", name)
+    check("ready", library("ole32").CoInitializeEx(None, 0))
+    make = lambda kind, what: (found := P(), check("make", library("ole32").CoCreateInstance(kind, None, 23, what, ctypes.byref(found))), Com(found))[2]
+    policy = make(volume.POLICY, volume.IPOLICY)
+    store = make(volume.ENUMERATOR, volume.IENUMERATOR).get(5, w.LPCWSTR(id_)).get(4, w.DWORD(2))  # to write
+
+    def form(number):
+        value = volume._Value(kind=19, number=number)
+        check("form", store.call(6, volume.FORM, ctypes.byref(value)))
+        check("commit", store.call(7))
+        time.sleep(0.5)
+
+    def plugged(in_):
+        check("plug", policy.call(14, w.LPCWSTR(id_), w.BOOL(in_)))
+        time.sleep(1)
+    try:
+        for number, worn in ((3, True), (5, True), (1, False), (3, True)):
+            form(number)
+            assert (id_ in audio.earphones()) == worn
+        assert audio.outputs()["earphones"] == ([] if audio.CABLE[1] in name else [name])
+        plugged(False)
+        assert audio.earphones() == set() and name not in audio.outputs()["others"]
+        plugged(True)
+        assert audio.earphones() == {id_}
+    finally:
+        plugged(True)
+        form(1)

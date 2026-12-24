@@ -274,6 +274,25 @@ def _listed(ma):
              for d in (found[0][i] for i in range(count[0]))] for found, count in kinds]
 
 
+def _identifier(id_):
+    """What the system itself calls a device."""
+    return id_.decode("utf-16-le").split("\0")[0] if sys.platform == "win32" else id_.split(b"\0")[0].decode()
+
+
+def earphones():
+    """Identifiers of the headphones that are plugged in or connected, as the system tells them apart."""
+    try:
+        if sys.platform == "win32":
+            from .backends import volume as system
+        elif sys.platform == "darwin":
+            from .backends import mactap as system
+        else:
+            return set()
+        return system.earphones()
+    except (OSError, UnicodeError):
+        return set()
+
+
 def _outputs(ma):
     return _listed(ma)[0]
 
@@ -295,9 +314,11 @@ def devices():
         play = record = []
     cable = lambda name: bool(CABLE) and CABLE[1] in name
     virtual = [cable[1] for cable in CABLES.values()] + ["Rybbon sound"]
+    worn = earphones()
     return (sorted({name for name, _, _ in record if not any(v in name for v in virtual)}),
             {"leaks": any(main and cable(name) for name, _, main in play),
-             "others": sorted({name for name, _, _ in play if not cable(name)})})
+             "others": sorted({name for name, _, _ in play if not cable(name)}),
+             "earphones": sorted({name for name, id_, _ in play if worn and _identifier(id_) in worn and not cable(name)})})
 
 
 def microphones():
@@ -331,10 +352,10 @@ def play_through(name):
     try:
         if sys.platform == "win32":
             from .backends.volume import make_main
-            make_main(id_.decode("utf-16-le").split("\0")[0])
+            make_main(_identifier(id_))
         elif sys.platform == "darwin":
             from .backends.mactap import make_main
-            make_main(id_.split(b"\0")[0].decode())
+            make_main(_identifier(id_))
     except OSError as e:
         raise SoundError(f"{name} could not be chosen. Choose it in this computer's sound settings.") from e
 

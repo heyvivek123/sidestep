@@ -6,7 +6,7 @@ window.demo = (() => {
   const PC = "pc", MAC = "mac", start = Date.now() / 1000;
   const ends = (from, to) => ({ on: true, from, to });
   const route = (from, to) => ({ on: false, volume: 1, keep: false, device: "", from, to, status: "off", detail: null });
-  const computer = (id, name, look, os, microphones) => ({ id, name, look, os, online: true, microphones, outputs: { leaks: false, others: [] } });
+  const computer = (id, name, look, os, microphones) => ({ id, name, look, os, online: true, microphones, outputs: { leaks: false, others: [], earphones: id === MAC ? ["Earphones"] : [] } });
   const mac = {
     id: MAC, name: "MacBook", os: "macos", x: 1, y: 0, look: "sunset", online: true, version: VERSION, battery: { percent: 82, charging: false },
     delays: [1.2, 1.1, 1.3, 1.2, 1.4, 1.2, 1.1, 1.2, 1.3, 1.2], speed: 1, swap_ctrl_meta: false, invert_scroll: false,
@@ -24,7 +24,7 @@ window.demo = (() => {
     hosts: [{ id: PC, name: "Windows PC", look: "teal", online: true, version: VERSION, status: null }],
     sound: {
       computers: [computer(PC, "Windows PC", "teal", "windows", ["Desk Microphone"]), computer(MAC, "MacBook", "sunset", "macos", ["MacBook Microphone", "Earphones"])],
-      sound: route(PC, MAC), mic: route(MAC, PC),
+      sound: { ...route(PC, MAC), follow: false }, mic: route(MAC, PC),
     },
     desk: {
       id: PC, name: "Windows PC", look: "teal", os: "windows", address: "192.0.2.4", code: null, battery: null, online: true,
@@ -71,7 +71,7 @@ window.demo = (() => {
       const was = s.power.low;
       Object.assign(s.power, changes, { refused: changes.on === false && was });
     },
-    set_sound: ({ name, changes }) => turn(name, changes),
+    set_sound: ({ name, changes }) => turn(name, changes.follow ? { ...changes, ...ends(PC, MAC) } : changes), // the earphones are in the MacBook
     set_camera: ({ changes }) => { Object.assign(desk.camera, changes); desk.camera.status = desk.camera.on ? "ready" : "off"; },
     use_scene: ({ id }) => {
       const scene = desk.scenes.find((one) => one.id === id);

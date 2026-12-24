@@ -1,6 +1,7 @@
 """Sound between two engines, with made-up devices in place of real ones."""
 
 import array
+import asyncio
 import base64
 import math
 import random
@@ -230,6 +231,199 @@ def test_a_cable_as_main_output_is_noticed_and_changed(three, devices, monkeypat
     through.clear()
     host.do("set_output", {"id": ident(one), "name": "Speakers"})  # a guest's
     wait(lambda: through == ["Speakers"])
+
+
+@pytest.fixture
+def ears(three):
+    """ears(engine, names) puts earphones in a computer and takes out what it had."""
+    host, *_ = three
+
+    def move(e, *names):
+        outputs = {"leaks": False, "others": ["Speakers", *names], "earphones": sorted(names)}
+        if e is host:
+            tell = lambda: host.role.sound.heard_of(ident(host), ["Built-in"], outputs)
+        else:
+            tell = lambda: e.role.sessions[ident(host)].send("microphones", names=["Built-in"], outputs=outputs)
+        e.loop.call_soon_threadsafe(tell)
+        wait(lambda: host.config["earphones"].get(ident(e)) == sorted(names))
+    for e in three:
+        move(e)
+    return move
+
+
+def goes(host):
+    """Where the sound goes, by the names of the computers: None while each plays its own."""
+    now = route(host)
+    names = {c["id"]: c["name"] for c in host.do("state", {})["sound"]["computers"]}
+    return (names[now["from"]], names[now["to"]]) if now["on"] else None
+
+
+def set_sound(e, **changes):
+    e.do("set_sound", {"name": "sound", "changes": changes})
+
+
+def test_sound_follows_the_earphones(three, devices, ears):
+    host, one, two = three
+    ears(one, "Wired")
+    ears(one)
+    assert goes(host) is None  # only when asked to
+    set_sound(host, follow=True)
+    assert goes(host) is None
+    ears(one, "Wired")
+    assert goes(host) == ("Host", "One")
+    check_flow(devices, "system")
+    ears(one)
+    assert goes(host) is None
+    ears(host, "Headset")
+    assert goes(host) == ("One", "Host")
+    ears(two, "Buds")  # a third computer: heard there is the one that was heard last
+    assert goes(host) == ("One", "Two")
+    ears(host)  # not the ones in use
+    assert goes(host) == ("One", "Two")
+    ears(two)
+    assert goes(host) is None and not route(host)["without"]
+    # What was on before comes back as it was.
+    set_sound(host, on=True, **{"from": ident(two), "to": ident(host)}, volume=0.5, keep=True)
+    ears(one, "Wired")
+    assert goes(host) == ("Two", "One")
+    ears(one)
+    assert goes(host) == ("Two", "Host") and route(host)["volume"] == 0.5 and route(host)["keep"]
+    ears(host, "Headset")
+    ears(host)
+    assert goes(host) == ("Two", "Host")
+    # The microphone goes its own way.
+    assert not route(host, "mic")["on"]
+
+
+def test_a_choice_by_hand_stays_until_earphones_move(three, ears):
+    host, one, two = three
+    wait(lambda: one.do("state", {})["sound"])
+    set_sound(one, follow=True)  # from another computer
+    wait(lambda: route(host)["follow"] and route(one)["follow"])
+    ears(one, "Wired")
+    set_sound(host, on=False)
+    ears(one, "Wired")  # nothing has moved
+    assert goes(host) is None
+    ears(one)
+    assert goes(host) is None
+    ears(one, "Wired")
+    set_sound(host, to=ident(two))
+    ears(one)
+    assert goes(host) == ("Host", "Two")  # chosen by hand, and not for these earphones
+    for _ in range(5):  # nothing piles up
+        ears(one, "Wired")
+        set_sound(host, on=False)
+        ears(one)
+    assert not route(host)["without"]
+    # Turned off, it stays as it is.
+    ears(one, "Wired")
+    set_sound(host, follow=False)
+    ears(one)
+    assert goes(host) == ("Host", "One")
+
+
+def test_following_begins_with_earphones_already_in(three, ears):
+    host, one, two = three
+    ears(one, "Wired", "Buds")
+    set_sound(host, follow=True)
+    assert goes(host) == ("Host", "One")
+    ears(one, "Buds")
+    assert goes(host) == ("Host", "One")  # one pair is still there
+    ears(one)
+    assert goes(host) is None
+    set_sound(host, on=True, follow=False)
+    ears(one, "Wired")
+    set_sound(host, follow=True)
+    ears(one)
+    assert goes(host) is None  # it was heard there because of the earphones
+    ears(one, "Wired")
+    ears(host, "Headset")
+    set_sound(host, follow=False, on=False)
+    set_sound(host, follow=True)
+    assert goes(host) is None  # which ones are meant is not clear
+    ears(host)
+    ears(host, "Headset")
+    assert goes(host) == ("One", "Host")
+
+
+def test_scenes_and_earphones_together(three, ears):
+    host, one, _ = three
+    use = lambda id: host.do("use_scene", {"id": id})
+    set_sound(host, follow=True)
+    # Earphones first: the scene wins until they move.
+    ears(one, "Wired")
+    use("movie")  # what the first other computer plays, here
+    assert goes(host) == ("One", "Host")
+    use(None)
+    assert goes(host) == ("Host", "One")
+    ears(one)
+    assert goes(host) is None
+    # Taken out, or put in, while a scene is on.
+    ears(one, "Wired")
+    use("movie")
+    ears(one)
+    use(None)
+    assert goes(host) is None
+    use("movie")
+    ears(one, "Wired")
+    assert goes(host) == ("Host", "One")
+    use(None)
+    assert goes(host) == ("Host", "One")
+    ears(one)
+    assert goes(host) is None
+    use("movie")
+    ears(one, "Wired")
+    ears(one)
+    assert goes(host) == ("One", "Host")
+
+
+def test_earphones_moved_while_rybbon_was_closed(three, ears):
+    host, one, _ = three
+    set_sound(host, follow=True)
+    ears(one, "Wired")
+    kept = Config(host.config.dir)
+    assert kept["earphones"][ident(one)] == ["Wired"] and kept["sound"]["to"] == ident(one)
+    one.do("set_role", {"role": "host"})  # goes away
+    wait(lambda: route(host)["status"] == "waiting")
+    assert goes(host) == ("Host", "One")  # and plays here for now
+    one.do("set_role", {"role": "guest"})
+    wait(lambda: ident(one) in host.role.links)
+    ears(one)
+    assert goes(host) is None
+
+
+def test_earphones_in_a_computer_that_has_been_forgotten(three, ears):
+    host, one, two = three
+    set_sound(host, follow=True)
+    ears(one, "Wired")
+    host.do("forget_device", {"id": ident(one)})
+    assert goes(host) is None and not route(host)["without"]
+    ears(two, "Buds")
+    assert goes(host) == ("Host", "Two") and ident(one) not in host.config["earphones"]
+
+
+def test_earphones_are_noticed_soon(monkeypatch):
+    """Without looking through all devices, and only while something waits for it."""
+    worn, looks, told = set(), [], []
+    monkeypatch.setattr(audio, "devices", lambda: looks.append(1) or ([], {"earphones": sorted(worn)}))
+    monkeypatch.setattr(audio, "earphones", lambda: set(worn))
+    monkeypatch.setattr(sound, "GLANCE", 0.02)
+    power, following = type("Power", (), {"low": False}), []
+
+    async def go():
+        task = asyncio.create_task(sound.watch_devices(lambda _, outputs: told.append(outputs["earphones"]), power, lambda: following))
+        await asyncio.sleep(0.2)
+        assert told == [[]] and len(looks) == 1
+        task.cancel()
+        following.append(True)
+        task = asyncio.create_task(sound.watch_devices(lambda _, outputs: told.append(outputs["earphones"]), power, lambda: following))
+        await asyncio.sleep(0.2)
+        assert len(looks) == 2
+        worn.add("Wired")
+        await asyncio.sleep(0.2)
+        assert told[-1] == ["Wired"] and len(looks) == 3
+        task.cancel()
+    asyncio.run(go())
 
 
 def test_controlled_from_the_guest(three, devices):

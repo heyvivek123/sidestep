@@ -13,6 +13,8 @@ NAME = "Rybbon sound"
 SYSTEM = 1  # kAudioObjectSystemObject
 core = ctypes.CDLL("/System/Library/Frameworks/CoreAudio.framework/CoreAudio")
 foundation = ctypes.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
+HEADPHONES = int.from_bytes(b"hdpn", "big")  # what the socket of a Mac says is in it
+BLUETOOTH = [int.from_bytes(b"blue", "big")], [int.from_bytes(b"blea", "big")]
 
 
 class _Address(ctypes.Structure):
@@ -34,6 +36,44 @@ def make_main(uid):
             SYSTEM, ctypes.byref(address), 0, None, 4, ctypes.byref(device))
     if status or not device.value:
         raise OSError(f"no such device ({status})")
+
+
+def _read(object_, selector, scope, amount):
+    """The first few numbers of a property, or none."""
+    address = _Address(int.from_bytes(selector, "big"), int.from_bytes(scope, "big"), 0)
+    found, size = (ctypes.c_uint32 * amount)(), ctypes.c_uint32(4 * amount)
+    if core.AudioObjectGetPropertyData(object_, ctypes.byref(address), 0, None, ctypes.byref(size), found):
+        return []
+    return found[:size.value // 4]
+
+
+def _worn(device):
+    """Whether a playback device is headphones. The system says so, in any language."""
+    kinds = [_read(stream, b"term", b"glob", 1) for stream in _read(device, b"stm#", b"outp", 16)]
+    if not kinds:
+        return False  # it only records
+    kinds = {kind[0] for kind in kinds if kind}
+    # Codes of Core Audio, and those of the USB standard: headphones, a handset, a headset.
+    if kinds & {int.from_bytes(b"hdph", "big"), 0x0302, 0x0401, 0x0402} or _read(device, b"ssrc", b"outp", 1) == [HEADPHONES]:
+        return True
+    speaker = kinds & {int.from_bytes(b"spkr", "big"), int.from_bytes(b"lfes", "big"), 0x0301, *range(0x0304, 0x0308)}
+    return not speaker and _read(device, b"tran", b"glob", 1) in BLUETOOTH  # few of these say what they are
+
+
+def earphones():
+    """Identifiers of the headphones that are connected."""
+    found = set()
+    for device in _read(SYSTEM, b"dev#", b"glob", 128):
+        if _worn(device):
+            address = _Address(*(int.from_bytes(code, "big") for code in (b"uid ", b"glob")), 0)
+            text, size, data = ctypes.c_void_p(), ctypes.c_uint32(8), ctypes.create_string_buffer(1024)
+            if core.AudioObjectGetPropertyData(
+                    device, ctypes.byref(address), 0, None, ctypes.byref(size), ctypes.byref(text)) or not text:
+                continue
+            if foundation.CFStringGetCString(text, data, ctypes.c_long(1024), 0x08000100):  # UTF-8
+                found.add(data.value.decode())
+            foundation.CFRelease(text)
+    return found
 
 
 def _own_process():
