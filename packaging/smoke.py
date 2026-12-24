@@ -192,6 +192,10 @@ try:
     show("full", [screen()])
     call(host, "watch", body=b"")
     time.sleep(2)
+    if sys.platform == "win32":  # the window itself asked for video
+        logs = "".join((home / "sidestep.log").read_text("utf-8") for home, _, _ in copies)
+        print([line for line in logs.splitlines() if line.startswith("Screen:")])
+        assert "Screen: video of" in logs, "the window got no video"
     call(host, "watch?close", body=b"")
 
     panel(1)
