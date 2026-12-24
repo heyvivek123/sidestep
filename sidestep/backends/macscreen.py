@@ -32,7 +32,12 @@ class SidestepScreenOutput(objc.lookUpClass("NSObject"),
 def _wait(start, name):
     """Call something that answers through a block, and wait for that."""
     done, answer = threading.Event(), []
-    start(lambda *found: (answer.extend(found), done.set()))
+
+    def answered(*found):  # must return nothing: macOS ends the app over it
+        answer.extend(found)
+        done.set()
+
+    start(answered)
     if not done.wait(8):
         raise ScreenError(f"The Mac did not answer ({name}).")
     if answer[-1] is not None:
