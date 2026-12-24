@@ -126,6 +126,8 @@ for codec in films:
     print("how old each was:", ages)
     assert codec in found[2] and found[4], f"{codec} does not play"
     assert best == len(sent) - 1 and off < 9, "it shows something else"
-    settled = sorted(ages[-15:])  # a new window is busy with itself at first
-    assert settled[len(settled) // 2] < 40, "pictures are held back"
+    # One that holds pictures back shows each of them a turn late, so never sooner than PACE. These Macs stop now and
+    # then for up to a second, so what counts is the best stretch: most of ten in a row.
+    stretch = min(sorted(ages[i:i + 10])[5] for i in range(len(ages) - 9))
+    assert stretch < PACE * 1000 / 2, f"pictures are held back: {stretch} ms"
 print("Video test passed")
