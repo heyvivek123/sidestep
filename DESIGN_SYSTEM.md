@@ -106,6 +106,9 @@ over while it installs an update. Its header and the quick panel keep the plain 
 the seven pages, each an icon with its name. A badge below them tells when the cursor is locked or on another computer, or when
 somebody can see this screen. In a window under 760 px the pages stand above the content, as on Desk, without the computers.
 
+**The panel on the right** of Desk and Scenes starts and ends level with what stands beside it, under the title of the page. It has
+one line for each thing it sets, with no box around it. **Colour** and **Mouse and keys** open when pressed, one at a time.
+
 **Contrast themes of Windows.** The colour tokens become the colours of the theme (`forced-colors` in `shared.css`). Every shape gets
 a border, what is on or chosen gets the highlight colour, and gradients stay only on the small ones to choose from and on the drawn
 computers. Check a new control there too.

@@ -607,23 +607,41 @@ let panel; // the parts of the panel that change, for the computer it was built 
 
 const LOOKS = ["green", "ember", "pink", "amber", "sunset", "teal", "coral", "meadow", "lagoon", "dusk", "graphite", "violet", "garnet", "aurora", "citrus", "pine"];
 
-/** The gradients to choose from for one computer. */
-function lookPicker(id) {
-  const node = el("div", { className: "looks", role: "group", ariaLabel: "Gradient" });
-  node.append(...LOOKS.map((look) => el("button", {
-    type: "button", id: `look-${look}-${id || "own"}`, className: "swatch " + look, onclick: () => run("set_look", { id, look }),
-  })));
+/** The gradients to choose from. key tells them from those of other computers and scenes. */
+function lookPicker(key, pick) {
+  const node = el("div", { className: "looks", role: "group", ariaLabel: "Colour" });
+  node.append(...LOOKS.map((look) => el("button", { type: "button", id: `look-${look}-${key}`, className: "swatch " + look, onclick: () => pick(look) })));
   return node;
 }
 
-/** Show which gradient is chosen, and who else uses the others. */
-function showLooks(node, chosen) {
+/** Show which one is chosen, and who else uses the others: no two computers have the same. */
+function showLooks(node, chosen, users = computers()) {
   LOOKS.forEach((look, i) => {
-    const button = node.children[i], owner = computers().find((c) => c.look === look);
+    const button = node.children[i], owner = users.find((c) => c.look === look);
     button.setAttribute("aria-pressed", look === chosen);
     button.title = look[0].toUpperCase() + look.slice(1) + (owner && look !== chosen ? `: trades with ${owner.name}` : "");
     button.ariaLabel = button.title;
   });
+}
+
+/** One line of a panel that opens what is under it, and closes the one that was open. */
+function foldLine(id, name, under, now) {
+  under.hidden = true;
+  const line = el("button", { type: "button", id, className: "plain fold", ariaExpanded: "false", onclick: () => {
+    for (const other of line.parentNode.querySelectorAll(".fold")) {
+      const open = other === line && under.hidden;
+      other.ariaExpanded = String(open);
+      other.nextElementSibling.hidden = !open;
+    }
+    reveal([under], 10);
+  } }, name, el("span", {}, now, icon("down")));
+  return [line, under];
+}
+
+/** The line with the chosen gradient. The others are under it. */
+function colourLine(key, pick, users) {
+  const looks = lookPicker(key, pick), dot = el("i");
+  return { nodes: foldLine("colour-" + key, "Colour", looks, dot), show: (look) => { dot.className = "swatch " + look; showLooks(looks, look, users); } };
 }
 
 function renderPanel(d) {
@@ -638,7 +656,7 @@ function renderPanel(d) {
     panel = null;
     return;
   }
-  if (panel?.id !== d.id || panel.main !== d.main || panel.here !== d.here) {
+  if (panel?.id !== d.id || panel.main !== d.main || panel.here !== d.here || panel.os !== d.os) {
     buildPanel(d);
     if (entered) reveal($("panel").children);
   }
@@ -657,7 +675,7 @@ function renderPanel(d) {
   panel.send.hidden = !reaches(d.id);
   panel.see.hidden = d.here || !d.online || !desk.online;
   panel.actions.hidden = panel.send.hidden && panel.see.hidden;
-  showLooks(panel.looks, d.look);
+  panel.colour.show(d.look);
   if (d.main) return;
   if (document.activeElement !== panel.speed) panel.showSpeed(panel.speed.value = d.speed);
   for (const [key, box] of Object.entries(panel.options)) box.checked = d[key];
@@ -684,8 +702,8 @@ function buildPanel(d) {
   const set = (key, value) => run("set_device", { id: d.id, key, value });
   const option = (key) => el("input", { type: "checkbox", className: "switch", id: key, onchange: (e) => set(key, e.target.checked) });
   if (d.main) return buildMainPanel(d);
-  const number = el("span", { className: "dots" });
-  const showSpeed = () => { drawDots(number, Math.round(speed.value * 100) + "%"); fill(speed); };
+  const number = el("span", { className: "soft", ariaHidden: "true" });
+  const showSpeed = () => { number.textContent = Math.round(speed.value * 100) + "%"; fill(speed); };
   const speed = el("input", {
     type: "range", id: "speed", min: 0.25, max: 3, step: 0.05, value: d.speed,
     oninput: showSpeed, onchange: () => set("speed", Number(speed.value)),
@@ -696,12 +714,11 @@ function buildPanel(d) {
     options: { swap_ctrl_meta: option("swap_ctrl_meta"), invert_scroll: option("invert_scroll") },
   };
   $("panel").replaceChildren(panel.hero, panel.jump, panel.actions,
-    el("div", { className: "card slider-card" },
-      el("div", { className: "row" }, el("label", { htmlFor: "speed", textContent: "Cursor speed" }), number), speed),
-    el("div", { className: "card slider-card" }, el("span", { textContent: "Gradient" }), panel.looks),
-    el("div", { className: "card rows" },
-      el("label", {}, "Swap Ctrl with Cmd or Windows key", panel.options.swap_ctrl_meta),
-      el("label", {}, "Reverse scroll direction", panel.options.invert_scroll)),
+    el("div", { className: "rows lines" }, ...panel.colour.nodes,
+      ...foldLine("mouse-keys", "Mouse and keys", el("div", { className: "under" },
+        el("label", {}, "Cursor speed", speed, number),
+        el("label", {}, `Swap Ctrl and ${{ macos: "Cmd", windows: "Windows key" }[d.os] || "Cmd or Windows key"}`, panel.options.swap_ctrl_meta),
+        el("label", {}, "Reverse scrolling", panel.options.invert_scroll)))),
     d.here ? "" : el("button", {
       id: "forget", className: "plain danger", textContent: "Remove computer",
       onclick: () => confirmAction(`Remove ${panel.name.textContent}?`,
@@ -713,7 +730,7 @@ function buildPanel(d) {
 /** What the panel of every computer has. */
 function panelTop(d) {
   const top = {
-    id: d.id, main: d.main, here: d.here, looks: lookPicker(d.id),
+    id: d.id, main: d.main, here: d.here, os: d.os, colour: colourLine(d.id || "own", (look) => run("set_look", { id: d.id, look })),
     hero: el("div"), tag: badge("In control", true), name: el("b"), about: el("span"), jumpText: el("span"),
     jump: el("button", { id: "switch", className: "dark" }),
     send: el("button", { id: "send", className: "white", onclick: () => chooseFiles(d.id) }, icon("file"), "Send files"),
@@ -730,7 +747,7 @@ function panelTop(d) {
 function buildMainPanel(d) {
   panel = panelTop(d);
   $("panel").replaceChildren(panel.hero, panel.jump, panel.actions,
-    el("div", { className: "card slider-card" }, el("span", { textContent: "Gradient" }), panel.looks),
+    el("div", { className: "rows lines" }, ...panel.colour.nodes),
     d.here ? "" : el("button", { id: "forget", className: "plain danger", textContent: "Remove computer", onclick: () => forgetHost(d) }));
 }
 
@@ -1331,8 +1348,7 @@ function renderScene(s) {
   const on = s.id === desk.scene, { sets } = s;
   if (document.activeElement !== parts.name) parts.name.value = s.name;
   parts.on.checked = on;
-  parts.dot.className = "swatch " + s.look;
-  LOOKS.forEach((look, i) => parts.looks.children[i].setAttribute("aria-pressed", look === s.look));
+  parts.colour.show(s.look);
   for (const [part, [, choices]] of Object.entries(CHOICES)) {
     const options = [["", "Leave as it is"], ...choices().map(([value, text]) => [said(value), text])], chosen = choice(sets[part]);
     if (!options.some(([value]) => value === chosen)) options.push([chosen, "A removed computer"]);
@@ -1343,25 +1359,16 @@ function renderScene(s) {
 
 function buildScene({ id }) {
   const change = (changes) => run("change_scene", { id, changes }), now = () => desk.scenes.find((s) => s.id === id);
-  const looks = el("div", { className: "looks", role: "group", ariaLabel: "Colour", hidden: true });
-  looks.append(...LOOKS.map((look) => el("button", { type: "button", id: "scene-" + look, className: "swatch " + look,
-    title: look[0].toUpperCase() + look.slice(1), ariaLabel: look[0].toUpperCase() + look.slice(1), onclick: () => change({ look }) })));
   const pick = (part) => el("select", { id: "scene-" + part, onchange: (e) => change({ [part]: JSON.parse(e.target.value || "null") }) });
   parts = {
-    id, looks, dot: el("i"), on: el("input", { type: "checkbox", className: "switch", id: "scene-on", ariaLabel: "Use this scene", onchange: (e) => useScene(e.target.checked ? id : null) }),
+    id, colour: colourLine(id, (look) => change({ look }), []), on: el("input", { type: "checkbox", className: "switch", id: "scene-on", ariaLabel: "Use this scene", onchange: (e) => useScene(e.target.checked ? id : null) }),
     name: el("input", { id: "scene-name", maxLength: 40, ariaLabel: "Name", title: "Rename", onkeydown: (e) => { if (e.key === "Enter") e.target.blur(); }, onchange: (e) => change({ name: e.target.value }) }),
     picks: Object.fromEntries(Object.keys(CHOICES).map((part) => [part, pick(part)])),
   };
   const row = (part) => el("label", {}, CHOICES[part][0], el("span", { className: "select" }, parts.picks[part], icon("down")));
   $("scene").replaceChildren(
     el("div", { className: "row" }, parts.name, parts.on),
-    el("div", { className: "rows" },
-      el("button", { type: "button", id: "scene-colour", className: "plain", ariaExpanded: "false", onclick: (e) => {
-        looks.hidden = !looks.hidden;
-        e.currentTarget.ariaExpanded = String(!looks.hidden);
-        reveal([looks], 10);
-      } }, "Colour", el("span", {}, parts.dot, icon("down"))),
-      looks, ...Object.keys(CHOICES).map(row)),
+    el("div", { className: "rows lines" }, ...parts.colour.nodes, ...Object.keys(CHOICES).map(row)),
     el("button", { id: "scene-remove", className: "plain danger", textContent: "Remove scene",
       onclick: () => confirmAction(`Remove ${now().name}?`, "This cannot be undone.", `Remove ${now().name}`,
         () => run("remove_scene", { id })) }));
@@ -1492,7 +1499,7 @@ function renderSettings() {
   renderPower();
   if (document.activeElement !== $("name")) $("name").value = state.name;
   $("appearance").value = state.appearance;
-  if (!$("own-look").firstChild) $("own-look").append(lookPicker(null));
+  if (!$("own-look").firstChild) $("own-look").append(lookPicker("mine", (look) => run("set_look", { id: null, look })));
   const guest = state.role === "guest", main = guest ? desk?.name : "this one";
   for (const node of document.querySelectorAll(".for-desk")) node.hidden = !desk;
   $("main-row").hidden = !guest || !state.hosts.length;

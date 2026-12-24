@@ -41,7 +41,8 @@ window.demo = (() => {
   let before = {};
 
   function look(id, value) {
-    for (const c of [...s.sound.computers, ...s.hosts, ...desk.devices, desk, s]) if (c.id === id) c.look = value;
+    const all = [...s.sound.computers, ...s.hosts, ...desk.devices, desk, s], was = all.find((c) => c.id === id && c.look).look;
+    for (const c of all) c.look = c.id === id ? value : c.look === value ? was : c.look; // who had it takes the old one
   }
   function turn(name, changes) {
     const r = Object.assign(s.sound[name], changes);

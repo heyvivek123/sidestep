@@ -254,8 +254,8 @@ button.pill:hover { background: var(--card); }
 .notice button { flex: none; }
 
 /* Desk */
-.page > .desk-page { flex: 1; grid-template-columns: minmax(0, 1fr) 304px; align-content: stretch; gap: var(--s6); }
-.desk-page.alone { grid-template-columns: minmax(0, 1fr); }
+.page > .desk-page { flex: 1; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 304px; align-content: stretch; gap: var(--s4); }
+.page > .desk-page.alone { grid-template-columns: minmax(0, 1fr); }
 .desk-main { display: flex; flex-direction: column; gap: var(--s4); min-height: 0; }
 .desk { flex: 1; min-height: 280px; position: relative; overflow: hidden; }
 .desk { cursor: grab; }
@@ -311,13 +311,25 @@ button.screen.lifted { z-index: 3; scale: 1.08; cursor: grabbing; transition: sc
 .panel { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; padding: var(--s5); border-radius: var(--round-card); background: var(--card); }
 .panel .card { border-radius: var(--round-inner); background: var(--raised); }
 .panel .danger { margin-top: auto; }
+/* One line for each thing a panel sets, with no box around them. The colours open under theirs */
+.panel .lines { padding: 0; margin-bottom: var(--s2); }
+.lines > * + * { border-top: 1px solid var(--line); }
+.lines > .looks { padding: var(--s1) 4px var(--s5); border: 0; }
+.fold { display: flex; justify-content: space-between; width: 100%; min-height: 56px; padding: 0; border-radius: 0; color: inherit; font: inherit; }
+.fold:focus-visible { border-radius: var(--round-inner); }
+.fold span { display: flex; align-items: center; gap: var(--s2); }
+.fold svg { width: 16px; height: 16px; transition: rotate .25s; }
+.fold[aria-expanded="true"] svg { rotate: 180deg; }
+.lines > .under { padding-bottom: var(--s4); border: 0; }
+.rows .under label { min-height: 44px; border: 0; color: var(--soft); }
+.rows .under input[type="range"] { flex: 1; width: auto; min-width: 0; }
+.under label > span { min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
+.slider-line .dots { height: 16px; }
 .panel .hero { min-height: 180px; padding: var(--s4); display: grid; place-items: center; position: relative; }
 .panel .hero .badge { position: absolute; top: 16px; right: 16px; }
 .panel > button { width: 100%; flex: none; }
 .panel .two { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--s2); }
 .panel .two button { padding: 0 var(--s2); }
-.slider-card { display: grid; gap: var(--s2); padding: var(--s4) var(--s5); }
-.slider-card .dots { height: 16px; }
 .unit { display: flex; align-items: flex-end; gap: var(--s2); line-height: 1; }
 .card.soft, .empty { padding: var(--s6); max-width: none; }
 .empty { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s4); }
@@ -482,7 +494,7 @@ button.screen.lifted { z-index: 3; scale: 1.08; cursor: grabbing; transition: sc
 
 /* Scenes: the tiles, and what the chosen one sets */
 .page > .scenes-page { flex: 1; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 352px; align-content: stretch; gap: var(--s4); }
-.scenes-page > header { grid-column: 1 / -1; }
+.desk-page > header, .scenes-page > header { grid-column: 1 / -1; }
 .scenes-main { display: flex; flex-direction: column; gap: var(--s4); min-width: 0; }
 #scenes { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); grid-auto-rows: 332px; }
 #scenes .tile { position: relative; align-items: center; gap: 0; border-radius: var(--round-card); background: var(--card); text-align: center; }
@@ -506,14 +518,6 @@ button.screen.lifted { z-index: 3; scale: 1.08; cursor: grabbing; transition: sc
 #scene-name { flex: 1; min-width: 0; height: 40px; margin-left: calc(-1 * var(--s3) - 1px); padding: 0 var(--s3); border-color: transparent; background: none; font-size: var(--text-heading); text-overflow: ellipsis; }
 #scene-name:hover:not(:disabled) { background: var(--raised); }
 #scene-name:focus { border-color: var(--ink); background: none; }
-#scene .rows { padding: 0; margin-bottom: var(--s2); }
-#scene :is(.rows label, #scene-colour) { min-height: 56px; }
-#scene .rows label { border-top: 1px solid var(--line); }
-#scene-colour { display: flex; justify-content: space-between; width: 100%; padding: 0; border-radius: var(--round-inner); color: inherit; font: inherit; }
-#scene-colour span { display: flex; align-items: center; gap: var(--s2); }
-#scene-colour svg { width: 16px; height: 16px; transition: rotate .25s; }
-#scene-colour[aria-expanded="true"] svg { rotate: 180deg; }
-#scene .looks { padding: var(--s1) 4px var(--s5); }
 #scene .select { flex: 1; width: auto; min-width: 0; }
 #scene .select select { padding: 0 24px 0 0; border-color: transparent; background: none; text-align: right; text-align-last: right; }
 #scene .select svg { right: 0; }
@@ -563,7 +567,7 @@ dialog ol { padding-left: var(--s5); display: grid; gap: var(--s1); }
 #toast { position: fixed; left: 16px; right: 16px; bottom: 24px; width: fit-content; margin: 0 auto; padding: var(--s3) var(--s5); border-radius: var(--round-tile); background: var(--strong); color: var(--on-strong); z-index: 10; }
 
 @media (max-width: 1080px) {
-  .page > .desk-page { grid-template-columns: minmax(0, 1fr); }
+  .page > .desk-page { grid-template: none / minmax(0, 1fr); }
   .desk { flex: none; height: 340px; }
   .panel { display: grid; grid-template-columns: 1fr 1fr; align-items: start; }
   .panel .hero { grid-row: span 3; }
