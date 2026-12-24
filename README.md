@@ -51,7 +51,7 @@ over full screen games and videos, and can be turned off with **Edge light** und
 the camera preview. It also looks for changes less often, and sends fewer pictures of its screen and camera. The **Low power** tab turns it
 on by itself on low battery or on a schedule. Turning it off by hand holds until the reason has passed.
 
-**Hear one computer on another** from the **Sound** page: choose where it plays and where you hear it.
+**Listen to one computer on another** from the **Sound** page: choose where it plays and where you hear it.
 The first computer goes quiet meanwhile, unless you keep it playing there too. Sharing a Mac's sound needs
 macOS 14.2 or newer and asks for permission once.
 

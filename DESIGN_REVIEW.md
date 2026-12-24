@@ -20,14 +20,14 @@ colours away.
 
 | ID | Where | Finding | Severity | Recommendation |
 | --- | --- | --- | --- | --- |
-| R-01 | App, all pages | With a contrast theme of Windows every switch disappears, and so do sliders' tracks, gradients, the chosen tab, the chosen computer and the outline of all buttons. Settings cannot be read or used (1.4.11, 4.1.2) | Critical | A `forced-colors` block in `shared.css` and `app.css`: borders on buttons, cards and switches, `Highlight` for what is chosen or on, and gradients kept with `forced-color-adjust: none` |
-| R-02 | App, top icons | Scenes, Copied or Settings chosen: white on almost white, 1.08 : 1 against the others (1.23 in dark). One cannot see where one is | Moderate | The rule of the tabs: grey icon, and `--ink` when chosen |
-| R-03 | App, Scenes, Sound | Lists, fields, switches and sliders that are disabled look exactly like working ones. Only buttons have a disabled look | Moderate | One rule for all controls, 55 % as on buttons |
+| R-01, fixed | App, all pages | With a contrast theme of Windows every switch disappears, and so do sliders' tracks, gradients, the chosen tab, the chosen computer and the outline of all buttons. Settings cannot be read or used (1.4.11, 4.1.2) | Critical | A `forced-colors` block in `shared.css` and `app.css`: borders on buttons, cards and switches, `Highlight` for what is chosen or on, and gradients kept with `forced-color-adjust: none` |
+| R-02, fixed | App, top icons | Scenes, Copied or Settings chosen: white on almost white, 1.08 : 1 against the others (1.23 in dark). One cannot see where one is | Moderate | The rule of the tabs: grey icon, and `--ink` when chosen |
+| R-03, fixed | App, Scenes, Sound | Lists, fields, switches and sliders that are disabled look exactly like working ones. Only buttons have a disabled look | Moderate | One rule for all controls, 55 % as on buttons |
 | R-04 | App, controls | A switch that is off is 1.24 : 1 against its card and its outline 1.33; fields 1.33. 3 : 1 is needed (1.4.11). The knob helps, the shape does not | Moderate | A token `--edge` at 3 : 1 for the outline of switches and fields only |
 | R-05 | App, Scenes and Copied | Two of the seven pages are only small icons without words. Scenes is one of the best features and the hardest to find | Moderate | Show the name beside the icon of the chosen page, or make Scenes a fifth tab |
-| R-06 | App, Sound | While off, each card shows a large white box with an empty graph, taller than all of its controls | Moderate | Show the graph when it is live |
-| R-07 | App, Sound | The two cards are out of line by one line of text at 1440 px, because one explanation is longer | Minor | Shorter text, see the words below |
-| R-08 | App, Settings in a narrow window | "Quit Sidestep" stands in the middle of the page, between two groups | Moderate | Last on the page |
+| R-06, fixed | App, Sound | While off, each card shows a large white box with an empty graph, taller than all of its controls | Moderate | Show the graph when it is live |
+| R-07, fixed | App, Sound | The two cards are out of line by one line of text at 1440 px, because one explanation is longer | Minor | Shorter text, see the words below |
+| R-08, fixed | App, Settings in a narrow window | "Quit Sidestep" stands in the middle of the page, between two groups | Moderate | Last on the page |
 | R-09 | App, Camera | Off is said three times: badge, picture and switch | Minor | Drop the badge while off |
 | R-10 | App, page heads | First card 16 px below the head on Desk and Scenes, 20 on the others | Minor | 20 everywhere |
 | R-11 | App, pairing | The code expires after 5 minutes without a sign that it is about to (2.2.1) | Minor | Show the time left in the last minute, or a new code by itself |

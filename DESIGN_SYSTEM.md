@@ -82,8 +82,15 @@ The website is larger because it is read on phones and from further away. Number
 | Sidestep has stopped | The notice at the top of the page, and everything else rests |
 | Confirmation | Only for what cannot be undone at once. The button says what happens, such as "Remove MacBook" |
 
-**States.** Hover: a light line or one step brighter. Pressed: springs to 94 %. Focus: a 2 px line in `--ink`, 2 px away. Disabled: 55 %.
-Selected: `--raised`, or a ring in `--ink`.
+**States.** Hover: a light line or one step brighter. Pressed: springs to 94 %. Focus: a 2 px line in `--ink`, 2 px away. Disabled: 55 %,
+on every control, and nothing moves when pressed. Selected: `--raised`, or a ring in `--ink`. The icon of the open page is `--ink`
+on `--raised`, the others `--faint`.
+
+**Contrast themes of Windows.** The colour tokens become the colours of the theme (`forced-colors` in `shared.css`). Every shape gets
+a border, what is on or chosen gets the highlight colour, and gradients stay only on the small ones to choose from and on the drawn
+computers. Check a new control there too.
+
+**Graphs of sound** show only while there is sound to draw.
 
 ## Motion
 

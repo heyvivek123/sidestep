@@ -6,8 +6,8 @@
 <meta name="robots" content="noindex">
 <title>Sidestep</title>
 <link rel="icon" href="../icon.png">
-<link rel="stylesheet" href="shared.css?v=25ef2bb9">
-<link rel="stylesheet" href="app.css?v=49727e8a">
+<link rel="stylesheet" href="shared.css?v=76292a7c">
+<link rel="stylesheet" href="app.css?v=fa79c0f4">
 </head>
 <body>
 <svg hidden>
@@ -172,7 +172,7 @@
     <section id="page-sound">
       <header>
         <h1>Sound</h1>
-        <p class="soft">Hear one computer on another, or use its microphone there.</p>
+        <p class="soft">Listen to one computer on another, or use its microphone there.</p>
       </header>
       <div id="sound-none" class="card empty"></div>
       <div id="routes" class="routes"></div>
@@ -242,9 +242,6 @@
             <input type="checkbox" class="switch" id="keep_awake"></label>
           <label class="for-desk"><span id="lock-label"></span> <input type="checkbox" class="switch" id="lock_together"></label>
         </div>
-        <div class="row start">
-          <button id="quit" class="white">Quit Sidestep</button>
-        </div>
         <div class="card rows for-desk">
           <h2>Crossing the edge</h2>
           <label><span>Edge light<span id="light-note" class="soft"></span></span>
@@ -270,6 +267,9 @@
           <label id="auto-row"><span>Update automatically<span class="soft">Once nothing has been in use for 5 minutes</span></span>
             <input type="checkbox" class="switch" id="auto_update"></label>
           <progress id="update-progress" max="1" aria-label="Download" hidden></progress>
+        </div>
+        <div class="row start">
+          <button id="quit" class="white">Quit Sidestep</button>
         </div>
       </div>
       <div class="set" id="set-power" role="tabpanel" aria-labelledby="tab-power">
@@ -330,6 +330,6 @@
 <script src="common.js?v=7589a850"></script>
 <script src="graphs.js?v=4aed708e"></script>
 <script src="devices.js?v=9aabad62"></script>
-<script src="app.js?v=370a6723"></script>
+<script src="app.js?v=419ef265"></script>
 </body>
 </html>

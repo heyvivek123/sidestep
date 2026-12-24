@@ -101,7 +101,7 @@ button, .button {
 }
 .button { white-space: nowrap; }
 :is(button, .button):active:not(:disabled) { scale: .94; }
-button:disabled { opacity: .55; cursor: default; }
+:is(button, input, select):disabled, .select:has(:disabled) svg { opacity: .55; cursor: default; }
 .dark { background: var(--strong); color: var(--on-strong); }
 .dark:hover:not(:disabled) { background: var(--strong-hover); }
 .white { background: var(--raised); }
@@ -132,6 +132,21 @@ kbd { display: inline-block; min-width: 24px; padding: 0 var(--s2); border-radiu
 .meadow { background: linear-gradient(0deg, #6b8f70 0%, #adc97a 36%, #7a9e73 66%, #ebedf0 82%, #f5f7f7 100%); }
 .coral, .meadow { outline: 1px solid var(--line); outline-offset: -1px; }
 :is(.coral, .meadow):focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* A contrast theme of Windows. It takes away backgrounds and shadows, so shapes get a border and what is chosen or on gets
+   the colour of the theme. Gradients go too, which leaves their words easy to read; only the small ones to choose from stay. */
+@media (forced-colors: active) {
+  :root, :root[data-theme] {
+    --ground: Canvas; --card: Canvas; --raised: Canvas; --pill: Canvas; --sunk: Canvas;
+    --ink: CanvasText; --soft: CanvasText; --faint: CanvasText; --deep: CanvasText; --danger: CanvasText;
+    --strong: ButtonText; --strong-hover: ButtonText; --on-strong: ButtonFace;
+    --line: CanvasText; --rim: CanvasText; --glow: CanvasText; --white: CanvasText;
+    --lime: Highlight; --on-lime: HighlightText;
+  }
+  :is(button, .button, .badge, kbd, .aura) { border: 1px solid; }
+  :is(button, input, select):disabled { opacity: 1; color: GrayText; border-color: GrayText; }
+  :is(.dark, .badge.on) { forced-color-adjust: none; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after, ::backdrop { transition: none !important; animation: none !important; }

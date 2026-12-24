@@ -914,9 +914,9 @@ function renderFiles() {
 
 const ROUTES = {
   sound: { title: "Listen", from: "Playing on", to: "Heard on",
-    hint: "Everything the first computer plays, through whatever the second one uses: earphones or speakers." },
+    hint: "Plays through whatever the second one uses: earphones or speakers." },
   mic: { title: "Microphone", from: "Microphone on", to: "Used on",
-    hint: "Speak into the first computer and use it in calls and recordings on the second." },
+    hint: "For calls and recordings on the second one." },
 };
 const cards = {};
 
@@ -928,7 +928,7 @@ let drawing = false;
 function drawSound(time = performance.now()) {
   for (const [name, sound] of Object.entries(heard)) {
     const card = cards[name];
-    if (!card) continue;
+    if (!card || !sound.playing) continue;
     sound.ease();
     (name === "mic" ? drawPulse : drawBars)(card.graph, sound, time, WAVES_EVERY);
   }
@@ -975,6 +975,7 @@ function routeCard(name) {
     onclick: () => { card.turns = (card.turns || 0) + 1; card.swap.firstChild.style.rotate = card.turns * 180 + "deg"; change({ from: card.route.to }); } },
     icon("swap"));
   card.graph = el("canvas", { ariaHidden: "true" });
+  card.graphBox = el("div", { className: "graph", hidden: true }, card.graph);
   card.note = el("p", { className: "soft" });
   card.help = el("button", { className: "dark", id: name + "-help" });
   card.output = el("select", { id: name + "-output", ariaLabel: "Play its sound through" });
@@ -986,7 +987,7 @@ function routeCard(name) {
     el("div", { className: "row" }, el("h2", { textContent: text.title }), card.status),
     el("p", { className: "soft", textContent: text.hint }),
     el("div", { className: "ends" }, card.from.tile, card.swap, card.to.tile),
-    el("div", { className: "graph" }, card.graph),
+    card.graphBox,
     card.trouble,
     el("div", { className: "rows" },
       el("label", {}, name === "mic" ? "Share the microphone" : "Share the sound", card.on),
@@ -1001,7 +1002,7 @@ function routeCard(name) {
 function renderSound() {
   const view = state.sound, ready = Boolean(view && view.computers.length > 1);
   $("sound-none").hidden = ready;
-  renderEmpty($("sound-none"), "Connect a computer to hear its sound here, or to use its microphone.");
+  renderEmpty($("sound-none"), "Connect a computer to listen to it here, or to use its microphone.");
   $("routes").hidden = !ready;
   if (!ready) return;
   for (const name of Object.keys(ROUTES)) {
@@ -1032,6 +1033,9 @@ function renderSound() {
     if (document.activeElement !== card.volume) card.volume.value = route.volume;
     card.showVolume();
     renderTrouble(card, name, route, from, to);
+    const appears = live && card.graphBox.hidden;
+    card.graphBox.hidden = !live;
+    if (appears) reveal([card.graphBox]);
     if (heard[name].playing !== live) {
       heard[name] = new Sound();
       heard[name].playing = live;
@@ -1039,7 +1043,6 @@ function renderSound() {
   }
   if (lowPower()) return;
   if (Object.values(heard).some((sound) => sound.playing)) followSound();
-  else drawSound();
 }
 
 /* Camera */

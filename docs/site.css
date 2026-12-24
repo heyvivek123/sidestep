@@ -162,6 +162,9 @@ iframe { display: block; border: 0; transform-origin: 0 0; }
 /* Download */
 .page-head { padding: clamp(24px, 5vw, 72px) 0 var(--gap); display: grid; gap: var(--s5); }
 main > .page-head + * { margin-top: 0; }
+.more dl > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: var(--s2) var(--s8); padding: var(--s5) 0; border-top: 1px solid var(--line); }
+.more dl > div:last-child { border-bottom: 1px solid var(--line); }
+.more dt { font-size: var(--text-lead); letter-spacing: -.012em; line-height: 1.3; }
 .page-head h1 { max-width: 15ch; }
 .page-head .lead { max-width: 56ch; }
 #elsewhere { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s4); padding: var(--inside); border-radius: var(--round-card); background: var(--card); }
@@ -231,10 +234,17 @@ main > .page-head + * { margin-top: 0; }
   .cards > .card { grid-column: 1 / -1; min-height: 0; }
   .peek-card img { height: auto; }
 
-  .keys div { grid-template-columns: 1fr; }
+  .more dl > div, .keys div { grid-template-columns: 1fr; }
   .system .button, #elsewhere .button { width: 100%; }
   .nav nav { gap: var(--s4); }
   .nav .button:not(.theme) { padding: 0 var(--s4); }
 }
 @media (max-width: 420px) { .nav nav a[href*="github"] { display: none; } }
 @media (max-width: 350px) { .nav nav { display: none; } .nav .theme { margin-left: auto; } }
+
+/* A contrast theme of Windows, see shared.css. */
+@media (forced-colors: active) {
+  .face { border: 0; forced-color-adjust: none; }
+  .card, .private, .tile, .window, .quick, #elsewhere, .name { border: 1px solid; }
+  #chapters .now button { outline: 3px solid Highlight; outline-offset: -3px; }
+}

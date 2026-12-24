@@ -50,7 +50,7 @@ function render() {
   const routes = state.sound?.computers.length > 1;
   $("quick-routes").hidden = !routes;
   if (routes) {
-    renderRoute("sound", (name) => `Hear ${name}`);
+    renderRoute("sound", (name) => `Listen to ${name}`);
     renderRoute("mic", (name) => `${name} microphone`);
   }
   // With several computers the window is the place to choose one.
