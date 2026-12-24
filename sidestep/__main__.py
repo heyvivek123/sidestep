@@ -128,13 +128,15 @@ class App:
         else:
             self.panel.set_height(what)
 
-    def on_watch(self, id_):
-        """Open the small window that shows another computer's screen, or switch it to the whole screen and back."""
+    def on_watch(self, id_, close=False):
+        """Open the small window that shows another computer's screen, switch it to the whole screen and back, or close it."""
         if not self.window:
             return False
         with self.page:
             if not id_:
-                if self.peek:
+                if self.peek and close:
+                    threading.Timer(0.05, self.peek.destroy).start()  # once its page has its answer
+                elif self.peek:
                     tray.fill_screen(self.peek)
                 return True
             if self.panel:
