@@ -135,7 +135,7 @@ class App:
         with self.page:
             if not id_:
                 if self.peek:
-                    self.peek.toggle_fullscreen()
+                    tray.fill_screen(self.peek)
                 return True
             if self.panel:
                 self.panel.close()
@@ -181,7 +181,8 @@ class App:
         with self.page:
             if self.quitting or self.page_freed or not self.hidden:
                 return
-            if self.engine.transfers.busy():  # the page may be the one reading the file
+            # The page may be the one reading the file, and on Windows both windows share a browser.
+            if self.engine.transfers.busy() or self.peek:
                 self._free_soon()
                 return
             try:

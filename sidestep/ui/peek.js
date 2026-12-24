@@ -5,7 +5,8 @@ const of = new URLSearchParams(location.search).get("id");
 const brush = $("picture").getContext("2d");
 const now = { number: 0, status: "", cursor: "", detail: "" };
 
-const isFull = () => innerWidth >= screen.width && innerHeight >= screen.height - 1;
+// A Mac keeps the strip beside its camera to itself.
+const isFull = () => innerWidth >= screen.width && innerHeight >= screen.height - (state?.os === "macos" ? 45 : 1);
 
 /** As many pixels as fit here, in steps, so that resizing does not keep starting over. */
 function wanted() {

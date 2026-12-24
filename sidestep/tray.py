@@ -127,6 +127,26 @@ def screen_scale():
     return ctypes.windll.user32.GetDpiForSystem() / 96
 
 
+def fill_screen(window):
+    """Have a window that stays in front of others fill the screen, or stop that."""
+    if sys.platform != "darwin":
+        window.toggle_fullscreen()
+        return
+    import AppKit
+    from PyObjCTools import AppHelper
+
+    def toggle():
+        own = window.native
+        filled = own.styleMask() & AppKit.NSWindowStyleMaskFullScreen
+        # macOS lets only windows of the normal level fill the screen.
+        own.setLevel_(AppKit.NSStatusWindowLevel if filled else AppKit.NSNormalWindowLevel)
+        own.setCollectionBehavior_(AppKit.NSWindowCollectionBehaviorFullScreenPrimary)
+        AppKit.NSApp.activateIgnoringOtherApps_(True)
+        own.toggleFullScreen_(None)
+
+    AppHelper.callAfter(toggle)
+
+
 def to_front():
     """Let a dialog that is about to open come in front of other apps."""
     if sys.platform == "darwin":
