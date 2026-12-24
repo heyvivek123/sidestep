@@ -9,7 +9,6 @@ import sys
 import threading
 import time
 
-from PIL import Image, ImageChops
 
 DEPTH = 190  # how far the light reaches into the screen, in points
 SECONDS = 1.7
@@ -83,6 +82,8 @@ def pieces(width, height, edge, at):
 
 def strip(look, tail, head, depth, scale=1.0):
     """The light travelling right along the top edge, its colours multiplied by its alpha."""
+    from PIL import Image, ImageChops  # here, to take no memory until it is needed
+
     size = max(2, round(tail + head)), max(2, round(depth))
     along = Image.new("L", (256, 1))
     middle = tail / (tail + head)
@@ -106,6 +107,8 @@ def strip(look, tail, head, depth, scale=1.0):
 
 def turned(image, edge, forward):
     """The strip as it lies along a side, going right or down when forward."""
+    from PIL import Image
+
     if not forward:
         image = image.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
     if edge in ("left", "right"):
