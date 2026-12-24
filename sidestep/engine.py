@@ -22,6 +22,7 @@ from . import __version__, audio, autostart, light, network, protocol, security
 from .config import LOOKS, pick_look
 from .copied import Copied
 from .keymap import SWAP_CTRL_META
+from .power import Power
 from .protocol import Connection, ProtocolError
 from .scenes import SceneError, Scenes
 from .screens import ScreenError, Screens
@@ -37,7 +38,7 @@ DIRECTIONS = {"left": (-1, 0), "right": (1, 0), "up": (0, -1), "down": (0, 1)}
 GRID = 3  # computers sit on a grid from -3 to 3 around this one
 MODIFIER_KEYS = {side + end for side in ("Control", "Shift", "Alt", "Meta") for end in ("Left", "Right")}
 CORNER = 48  # pixels
-OWN = ("clipboard", "share_screen")  # up to each computer
+OWN = ("clipboard", "share_screen", "auto_update")  # up to each computer
 SWITCHES = (*OWN, "keep_awake", "lock_together", "stay_full_screen", "ignore_corners", "edge_light")
 DESK_SETTINGS = (*SWITCHES[len(OWN):], "edge_delay_ms")  # decided by the host for all of them
 # What a computer may ask its host to do, so that both windows can do the same.
@@ -88,7 +89,9 @@ class Engine:
         self.screens = Screens(self)
         self.webcam = Webcam(self)
         self._awake = False
+        self._commanded = 0.0  # when someone last did something in a window
         self.battery = None  # {"percent", "charging"} where there is one
+        self.power = Power(self)
         self._last_clip = None  # ("text", str) or ("image", png bytes)
         self._clip_token = object()
         self._clip_lock = None
@@ -117,6 +120,8 @@ class Engine:
         return asyncio.run_coroutine_threadsafe(self.obey(command, args), self.loop).result(30)
 
     async def obey(self, command, args):
+        if command != "state":
+            self._commanded = time.monotonic()
         handler = getattr(self, "do_" + command, None) or getattr(self.role, "do_" + command, None)
         if not handler:
             if command not in SHARED or not isinstance(self.role, Guest):
@@ -140,6 +145,8 @@ class Engine:
 
     def light(self, edge, point, look, arriving, tell=False):
         """Light up the edge of this screen where the cursor crosses."""
+        if self.power.low:
+            return
         left, top, width, height = self.backend.screen()
         if edge in DIRECTIONS and look in LOOKS and min(width, height) > 0:
             light.show(self.backend, edge, point or (left + width / 2, top + height / 2), look, arriving, tell)
@@ -188,6 +195,7 @@ class Engine:
             "problem": self.backend.problem(),
             "fixable": hasattr(self.backend, "fix_problem"),
             "battery": self.battery,
+            "power": self.power.view(),
             "address": lan_address(),
             "port": self.config["port"],
             **{key: self.config[key] for key in SWITCHES},
@@ -266,6 +274,13 @@ class Engine:
         else:
             raise UserError("Unknown setting.")
 
+    def do_set_power(self, changes):
+        """When this computer saves energy. Each has its own choice."""
+        try:
+            self.power.change(changes)
+        except (TypeError, ValueError) as e:
+            raise UserError(str(e)) from None
+
     # Updates
 
     async def do_check_updates(self):
@@ -277,11 +292,27 @@ class Engine:
                     raise UserError("Sidestep could not look for updates. Try again.") from e
 
     def do_update(self):
+        self.update_all()
+
+    def update_all(self, by_itself=False):
         """Update every connected computer along with this one, as they have to match."""
         if self.role:
             for connection in self.role.connections().values():
-                connection.send("update")
+                connection.send("update", by_itself=by_itself)
         self.updating()
+
+    def asked_to_update(self, m):
+        """By another computer. One that does so by itself must not interrupt anything here."""
+        if m.get("by_itself") and (not self.config["auto_update"] or self.updates.failed or self.in_use()):
+            return
+        self.updating()
+
+    def in_use(self):
+        """Whether a restart would be noticed. Not for anything that only waits, such as an open connection."""
+        role = self.role
+        if time.monotonic() - self._commanded < 60 or self.transfers.busy() or self.screens.in_use():
+            return True
+        return bool(role and (role.in_use() or any(any(scope.recent()) for scope in role.sound.scopes.values())))
 
     def updating(self):
         """Begin, here or because another computer did."""
@@ -374,7 +405,7 @@ class Engine:
                             self.copied.add(clip, self.config["id"])
                             self.share_clip(clip)
                 first = False
-            await asyncio.sleep(0.6)
+            await asyncio.sleep(1.5 if self.power.low else 0.6)
 
     def share_clip(self, clip, skip=None):
         """Send the clipboard to every connected computer except skip."""
@@ -858,7 +889,7 @@ class Host:
                 elif message["t"] == "output":
                     self.engine.spawn(self._set_output(message.get("id"), message.get("name")))
                 elif message["t"] == "update":
-                    self.engine.updating()
+                    self.engine.asked_to_update(message)
                 elif message["t"] == "stream_failed":
                     self.sound.failed(link, message)
         finally:
@@ -875,7 +906,7 @@ class Host:
     async def _time(self, link):
         """Measure how quickly the other computer answers."""
         while True:
-            await asyncio.sleep(1)
+            await asyncio.sleep(5 if self.engine.power.low else 1)
             link.connection.send("echo", at=time.monotonic())
 
     async def _drop(self, link):
@@ -888,6 +919,9 @@ class Host:
         await link.connection.close()
 
     # Files and clipboard
+
+    def in_use(self):
+        return bool(self.active or self._pairing_open())
 
     def connections(self):
         return {id_: link.connection for id_, link in self.links.items()}
@@ -993,9 +1027,10 @@ class Host:
         now = time.monotonic()
         if self._cursor != self._cursor_was:
             self._cursor_was, self._moved = self._cursor, now
+        low = self.engine.power.low
         if now - self._moved > 1:
-            return 0.03
-        return 0.008 if self._room < 200 else 0.016
+            return 0.1 if low else 0.03
+        return 0.008 if self._room < 200 and not low else 0.016
 
     def _check_capture(self):
         """Take the input back when the system has stopped giving it to us."""
@@ -1463,9 +1498,11 @@ class Guest:
         """Wi-Fi dozes between messages to save power, which delays the next movement by up
         to 100 ms. Saying something often keeps it awake while this computer is in use."""
         while True:
-            if self.controlled_by is connection and time.monotonic() - self._last_input < 30:
+            enough = 5 if self.engine.power.low else 30  # seconds after the last movement
+            used = self.controlled_by is connection and time.monotonic() - self._last_input < enough
+            if used:
                 connection.send("ping")
-            await asyncio.sleep(0.05 if self.controlled_by is connection else 0.25)
+            await asyncio.sleep(0.05 if used else 0.25)
 
     async def _report_screen(self, connection):
         last = battery = None
@@ -1480,6 +1517,9 @@ class Guest:
             await asyncio.sleep(2)
 
     # Files and clipboard
+
+    def in_use(self):
+        return self.controlled_by is not None
 
     def connections(self):
         return self.sessions
@@ -1593,7 +1633,7 @@ class Guest:
             elif kind == "lock":
                 self.backend.lock()
             elif kind == "update":
-                self.engine.updating()
+                self.engine.asked_to_update(m)
             elif kind == "echo":
                 connection.send("echo", at=m["at"])
             elif kind == "error":

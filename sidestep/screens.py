@@ -17,6 +17,7 @@ from .protocol import ProtocolError
 
 EVERY = 1 / 20  # seconds between pictures, at least
 CURSOR_EVERY = 1 / 30
+LOW_EVERY = {"screen": 1 / 6, "camera": 1 / 15}  # between pictures while either computer saves energy
 GONE_AFTER = 4  # seconds without a window that asks before we stop looking
 RETRY = 3
 WIDTHS = (640, 3840)
@@ -142,7 +143,10 @@ class Screens:
                     async with asyncio.timeout(protocol.DEAD_AFTER * 2):
                         picture = await connection.reader.readexactly(size)
                     self._got(watch, picture)
-                    connection.send("seen")
+                    if self.engine.power.low:  # the next one comes only after this
+                        self.engine.loop.call_later(LOW_EVERY[watch.what], lambda: watch.connection is connection and connection.send("seen"))
+                    else:
+                        connection.send("seen")
                 elif m["t"] == "cursor":
                     at = m.get("at")
                     good = isinstance(at, list) and len(at) == 2 and all(isinstance(v, (int, float)) for v in at)
@@ -159,6 +163,9 @@ class Screens:
     def _got(self, watch, picture):
         self._next += 1
         watch.tell(number=self._next, picture=picture, status="live", detail="")
+
+    def in_use(self):
+        return bool(self.watches or self._showing)
 
     def hide(self):
         """Stop showing this screen to anyone."""
@@ -267,7 +274,7 @@ class Screens:
         backend, width, taken = self.engine.backend, None, 0.0
         while True:
             await ready.wait()
-            await asyncio.sleep(max(0, taken + EVERY - time.monotonic()))
+            await asyncio.sleep(max(0, taken + (LOW_EVERY["screen"] if self.engine.power.low else EVERY) - time.monotonic()))
             camera, at = view["camera"], self._cursor()
             if not camera or width != view["width"] or at and not _within(at, camera.area) and _within(at, backend.screen()):
                 # First, at another size, or on the monitor that the cursor has gone to.
@@ -300,6 +307,8 @@ class Screens:
                     camera, name = await _open(self.engine.backend.webcam, chosen), chosen
                 if picture := await _take(camera):
                     send(picture)
+                    if self.engine.power.low:
+                        await asyncio.sleep(LOW_EVERY["camera"])
         finally:
             if camera:
                 await asyncio.shield(asyncio.to_thread(camera.close))

@@ -106,5 +106,5 @@ addEventListener("keydown", (e) => e.key === "Escape" && post("panel?close").cat
 addEventListener("contextmenu", (e) => e.preventDefault());
 document.fonts.ready.then(() => state && measure(true));
 refresh();
-setInterval(refresh, 500);
+keepRefreshing();
 document.addEventListener("visibilitychange", refresh);

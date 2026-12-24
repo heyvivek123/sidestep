@@ -30,7 +30,9 @@ const badge = (text, on) => el("span", { className: "badge" + (on ? " on" : ""),
    Screens on the desk glide. */
 
 const GLIDE = "cubic-bezier(.22, 1, .36, 1)"; // slows to a stop without a bounce
-const still = matchMedia("(prefers-reduced-motion: reduce)");
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+const lowPower = () => Boolean(state?.power?.low);
+const still = { get matches() { return calm.matches || lowPower(); } };
 
 /** Reveal nodes one after another, each coming in from the right by this many pixels. */
 function reveal(nodes, distance = 24, delay = 0) {
@@ -161,4 +163,13 @@ function applyTheme() {
   const dark = state.appearance === "system"
     ? matchMedia("(prefers-color-scheme: dark)").matches : state.appearance === "dark";
   document.documentElement.dataset.theme = dark ? "dark" : "light";
+  document.documentElement.classList.toggle("low", lowPower());
+}
+
+/** Look for news as often as is worth it, for ever. */
+async function keepRefreshing() {
+  while (true) {
+    await new Promise((done) => setTimeout(done, lowPower() ? 2000 : 500));
+    await refresh();
+  }
 }

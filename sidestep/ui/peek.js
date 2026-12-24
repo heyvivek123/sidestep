@@ -83,6 +83,6 @@ addEventListener("pointermove", () => {
 });
 
 refresh();
-setInterval(refresh, 500);
+keepRefreshing();
 document.addEventListener("visibilitychange", refresh);
 followPictures($("picture"), () => ({ of, width: wanted() }), (news) => { now = news; draw(); });

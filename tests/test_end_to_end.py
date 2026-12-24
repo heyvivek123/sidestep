@@ -668,6 +668,51 @@ def test_both_screens_light_up_where_the_cursor_crosses(pair, monkeypatch):
     assert not lit
 
 
+def test_low_power_mode_is_up_to_each_computer(pair, monkeypatch):
+    from sidestep import light
+    host, guest = pair
+    lit = []
+    monkeypatch.setattr(light, "show", lambda backend, *_: lit.append("host" if backend is host.backend else "guest"))
+    guest.do("set_power", {"changes": {"on": True}})
+    assert guest.do("state", {})["power"]["low"] and not host.do("state", {})["power"]["low"]
+    cross(host)
+    wait(lambda: lit)
+    push(60, 40, 2)  # the cursor still moves there
+    host.do("switch", {"id": None})
+    time.sleep(.3)
+    assert set(lit) == {"host"}
+    with pytest.raises(UserError, match="two different times"):
+        guest.do("set_power", {"changes": {"from": "07:00"}})
+    guest.do("set_power", {"changes": {"on": False, "battery": True, "below": 50}})
+    guest.battery = {"percent": 50, "charging": False}
+    assert guest.do("state", {})["power"]["why"] == "battery"
+
+
+def test_an_update_by_itself_waits_for_both_computers(pair, monkeypatch):
+    host, guest = pair
+    began = []
+    for engine in pair:
+        monkeypatch.setattr(engine, "updating", lambda e=engine: began.append(e))
+        engine._commanded = -1000
+    wait(lambda: not host.in_use() and not guest.in_use())
+    cross(host)
+    assert host.in_use() and guest.in_use()
+    host.loop.call_soon_threadsafe(host.update_all, True)
+    wait(lambda: host in began)
+    time.sleep(.2)
+    assert guest not in began
+    guest.do("set_setting", {"key": "auto_update", "value": False})
+    host.do("switch", {"id": None})
+    for engine in pair:
+        engine._commanded = -1000
+    wait(lambda: not guest.in_use())
+    host.loop.call_soon_threadsafe(host.update_all, True)
+    time.sleep(.3)
+    assert guest not in began
+    host.do("update", {})  # someone asked for it
+    wait(lambda: guest in began)
+
+
 def routes(host):
     sound = host.do("state", {})["sound"]
     return [(sound[name]["from"], sound[name]["to"]) if sound[name]["on"] else None for name in ("sound", "mic")]

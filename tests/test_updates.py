@@ -46,8 +46,14 @@ def site(monkeypatch, tmp_path):
     server.shutdown()
 
 
+class Settings(dict):
+    def __init__(self, folder):
+        super().__init__(auto_update=True)
+        self.dir = folder
+
+
 def make(site):
-    found = Updates(SimpleNamespace(config=SimpleNamespace(dir=site.home)))
+    found = Updates(SimpleNamespace(config=Settings(site.home), in_use=lambda: False))
     found.app = site.home
     found.started = []
     found._start_windows = found._start_mac = lambda file: found.started.append(file.read_bytes())
@@ -85,6 +91,35 @@ def test_looking_by_itself_keeps_what_the_last_update_said(site, monkeypatch):
     site.publish("v99.0.0")
     asyncio.run(look())
     assert it.state()["latest"] == "99.0.0" and it.error == "It could not be installed."
+
+
+def test_installs_by_itself_only_while_nothing_is_in_use(site, monkeypatch):
+    monkeypatch.setattr(updates, "FIRST", 0)
+    monkeypatch.setattr(updates, "QUIET", .2)
+    monkeypatch.setattr(updates, "GLANCE", .02)
+    site.publish("v99.0.0")
+
+    def watch(it, busy=lambda: False, seconds=.6):
+        asked = []
+        it.engine.in_use, it.engine.update_all = busy, lambda by_itself: asked.append(by_itself)
+
+        async def look():
+            with pytest.raises(asyncio.TimeoutError):
+                await asyncio.wait_for(it.watch(), seconds)
+        asyncio.run(look())
+        return asked
+
+    assert watch(make(site)) == [True]  # once, not over and over
+    assert not watch(make(site), busy=lambda: True)
+    turns = iter(range(10**6))
+    assert not watch(make(site), busy=lambda: next(turns) % 5 == 0)  # never quiet for long enough
+    off = make(site)
+    off.engine.config["auto_update"] = False
+    assert not watch(off) and off.state()["latest"] == "99.0.0"
+    site.home.joinpath("update").mkdir()
+    site.home.joinpath("update/version").write_text("99.0.0")
+    failed = make(site)
+    assert "could not be installed" in failed.error and not watch(failed)
 
 
 def test_ignores_the_same_or_an_older_version(site):

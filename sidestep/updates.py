@@ -26,6 +26,8 @@ SOURCE = "https://api.github.com/repos/heyvivek123/sidestep/releases/latest"
 FILES = {"win32": "Sidestep-Setup.exe", "darwin": "Sidestep-Mac.dmg"}
 FIRST = 20  # seconds after the start
 EVERY = 24 * 3600
+QUIET = 300  # seconds without use before a version is installed by itself
+GLANCE = 15  # seconds between looks at whether it is in use
 MAX_SIZE = 500 * 1024 * 1024
 
 # Waits for the old copy to end, puts the new one in its place and opens it.
@@ -83,6 +85,7 @@ class Updates:
         self.status = "idle"  # or "checking", "downloading", "installing"
         self.checked = False
         self.error = None
+        self.failed = None  # a version that did not install, so that it is not tried over and over
         self.moved = 0
         self.quit = lambda: None  # set by the app
         self.hidden = lambda: True
@@ -93,6 +96,7 @@ class Updates:
         try:
             wanted = (self.folder / "version").read_text("utf-8")
             if number(wanted) > number(__version__):
+                self.failed = wanted
                 self.error = f"Version {wanted} could not be installed. Try again, or install it by hand."
         except OSError:
             pass
@@ -106,15 +110,29 @@ class Updates:
         }
 
     async def watch(self):
-        """Look for a new version now and then."""
+        """Look for a new version now and then, and install it once nothing is in use."""
         await asyncio.sleep(FIRST)
+        looked, used = None, time.monotonic()
         while True:
-            if self.status == "idle":
-                error = self.error
+            now = time.monotonic()
+            if self.status == "idle" and (looked is None or now - looked >= EVERY):
+                if looked is not None:
+                    self.failed = None  # another day, another try
+                looked, error = now, self.error
                 with contextlib.suppress(UpdateError):
                     await self.check()
                 self.error = error  # nobody asked, so say nothing new, and keep what an update said
-            await asyncio.sleep(EVERY)
+            if not self.wanted() or self.engine.in_use():
+                used = now
+            elif now - used >= QUIET:
+                self.failed = self.found["version"]  # unless this copy is replaced
+                self.engine.update_all(by_itself=True)
+            await asyncio.sleep(GLANCE if self.wanted() else min(60, EVERY))
+
+    def wanted(self):
+        """Whether there is a version to install without being asked."""
+        return bool(self.engine.config["auto_update"] and self.app and self.status == "idle"
+                    and self.found and self.found["version"] != self.failed)
 
     async def check(self):
         self.status, self.error = "checking", None

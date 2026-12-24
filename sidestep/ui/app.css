@@ -398,12 +398,20 @@ button.screen.lifted { z-index: 3; scale: 1.08; cursor: grabbing; transition: sc
 .graph { width: 100%; padding: 16px 18px; border-radius: 18px; background: var(--raised); }
 .graph canvas { display: block; width: 100%; height: 96px; }
 .end .label { display: flex; flex-direction: column; gap: 3px; max-width: 100%; }
-.end .label b { font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.end .label b { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .end > svg { width: 16px; height: 16px; margin-top: -12px; }
 .end select { position: absolute; inset: 0; height: 100%; opacity: 0; cursor: pointer; }
 .end:has(select:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
 .swap { position: absolute; z-index: 1; left: 50%; top: 46px; translate: -50% -50%; width: 44px; min-height: 44px; padding: 0; background: var(--raised); box-shadow: 0 0 0 5px var(--card); }
 .swap svg { transition: rotate var(--spring); }
+.heads { display: flex; gap: 20px; }
+.heads button { min-height: 0; padding: 0; border-radius: 6px; color: var(--faint); font: inherit; letter-spacing: inherit; }
+.heads button:hover, .heads [aria-selected="true"] { color: var(--ink); }
+.saver { display: grid; gap: 14px; }
+.saver .aura { display: grid; align-content: center; min-height: 190px; padding: 20px; border-radius: 25px; }
+.saver .aura b { font-size: 24px; }
+.set .card.saver { padding: 16px; }
+.set input[type="time"] { width: 132px; }
 .set { columns: 2 380px; column-gap: 16px; margin-bottom: -16px; }
 .set .card { break-inside: avoid; margin-bottom: 16px; padding: 18px 22px 8px; }
 .set .start { break-inside: avoid; margin-bottom: 16px; }
@@ -620,6 +628,9 @@ dialog ol { padding-left: 20px; display: grid; gap: 4px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after, ::backdrop { transition: none !important; animation: none !important; }
 }
+/* Low power mode: nothing moves, and what is drawn over and over is gone. */
+.low, .low *, .low *::before, .low *::after, .low ::backdrop { transition: none !important; animation: none !important; }
+.low :is(.graph, .pace, .burst canvas, .speed canvas) { display: none; }
 
 /* The panel that opens from the menu bar or the taskbar */
 .quick { overflow: hidden; user-select: none; -webkit-user-select: none; }

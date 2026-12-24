@@ -260,7 +260,9 @@ class App:
         try:
             if sys.platform != "linux" and not args.browser and not args.no_window:
                 try:
-                    self.run_window(args.hidden)
+                    # macOS may want to be asked again after an update. That has to be seen.
+                    blocked = self.config["role"] and self.engine.backend.problem()
+                    self.run_window(args.hidden and not blocked)
                     return
                 except Exception as e:  # no webview runtime: the browser works just as well
                     self.window = None

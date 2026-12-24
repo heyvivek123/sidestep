@@ -20,6 +20,8 @@ DEFAULTS = {
     "stay_full_screen": False,
     "ignore_corners": False,
     "edge_light": True,  # the light when the cursor crosses
+    "auto_update": True,  # install new versions once nothing is in use
+    "power": {},  # when this computer saves energy; see power.py
     "scenes": None,  # host side: see scenes.py. None until there is a computer to make examples for
     "scene": None,  # the one that is on, and what was set before
     "appearance": "light",  # or "dark" or "system"

@@ -203,8 +203,14 @@
     </section>
 
     <section id="page-settings">
-      <header><h1>Settings</h1></header>
-      <div class="set">
+      <header>
+        <h1 class="heads" role="tablist" aria-label="Settings">
+          <button role="tab" id="tab-general" aria-controls="set-general">Settings</button>
+          <button role="tab" id="tab-power" aria-controls="set-power">Low power</button>
+        </h1>
+        <p id="power-hint" class="soft">Turns off animations, the edge light, live graphs and the camera preview.</p>
+      </header>
+      <div class="set" id="set-general" role="tabpanel" aria-labelledby="tab-general">
         <div class="card rows">
           <h2>This computer</h2>
           <label>Name <input id="name" maxlength="40"></label>
@@ -218,6 +224,8 @@
           <div class="line-row" id="look-row"><span>Gradient</span><div id="own-look"></div></div>
           <div class="line-row" id="main-row"><span>Main computer<span id="main-name" class="soft"></span></span>
             <button id="another" class="white">Connect another</button></div>
+          <label><span>Low power mode<span id="power-note" class="soft"></span></span>
+            <input type="checkbox" class="switch" id="power-on"></label>
           <label>Start when I log in <input type="checkbox" class="switch" id="autostart"></label>
         </div>
         <div class="card rows">
@@ -234,7 +242,7 @@
         </div>
         <div class="card rows for-desk">
           <h2>Crossing the edge</h2>
-          <label><span>Edge light<span class="soft">Glows on the side where the cursor crosses</span></span>
+          <label><span>Edge light<span id="light-note" class="soft"></span></span>
             <input type="checkbox" class="switch" id="edge_light"></label>
           <div class="volume">
             <div class="row"><label for="delay">Time at the edge before switching</label><span class="unit"><span id="delay-value" class="dots"></span><span class="soft">ms</span></span></div>
@@ -254,7 +262,30 @@
             <span><span id="update-title"></span><span id="update-more" class="soft" role="status"></span></span>
             <button id="update-go"></button>
           </div>
+          <label id="auto-row"><span>Update automatically<span class="soft">Once nothing has been in use for 5 minutes</span></span>
+            <input type="checkbox" class="switch" id="auto_update"></label>
           <progress id="update-progress" max="1" aria-label="Download" hidden></progress>
+        </div>
+      </div>
+      <div class="set" id="set-power" role="tabpanel" aria-labelledby="tab-power">
+        <div class="card saver">
+          <div id="power-tile"><div class="label"><b id="power-title"></b><span id="power-why"></span></div></div>
+          <button id="power-go"></button>
+        </div>
+        <div class="card rows" id="power-battery-card">
+          <h2>On low battery</h2>
+          <label><span>Turn on by itself<span class="soft">Until it is charging again</span></span>
+            <input type="checkbox" class="switch" id="power-battery"></label>
+          <div class="volume">
+            <div class="row"><label for="power-below">When the battery is down to</label><span id="power-below-value" class="dots"></span></div>
+            <input type="range" id="power-below" min="5" max="95" step="5">
+          </div>
+        </div>
+        <div class="card rows">
+          <h2>On a schedule</h2>
+          <label>Turn on every day <input type="checkbox" class="switch" id="power-schedule"></label>
+          <label>From <input type="time" id="power-from" required></label>
+          <label>Until <input type="time" id="power-to" required></label>
         </div>
       </div>
     </section>

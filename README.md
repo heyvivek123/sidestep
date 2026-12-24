@@ -19,8 +19,9 @@ The apps are not signed with a paid developer certificate, so each system asks o
   If the switch is on but macOS still blocks Sidestep, remove its entry from the list and add it again.
 - **Windows:** choose **More info**, **Run anyway**. Allow private networks when the firewall asks.
 
-Every computer needs the same version of Sidestep. The installed app looks for a new one on GitHub once a day.
-**Update now** under **Settings** installs it on all connected computers and restarts Sidestep.
+Every computer needs the same version of Sidestep. The installed app looks for a new one on GitHub once a day
+and installs it on all connected computers once none of them has been in use for five minutes. Turn off **Update automatically** under
+**Settings** to press **Update now** yourself instead. A Mac may ask for its permission again after an update.
 
 ## Use
 
@@ -45,6 +46,10 @@ edit it, or add a new one, which starts with the sound as it is set now. Turning
 
 **A light runs along the side** of the screen where the cursor crosses, in the colours of the computer it goes to. It stays off
 over full screen games and videos, and can be turned off with **Edge light** under **Settings**.
+
+**Low power mode** under **Settings** stops everything that moves on that computer: animations, the edge light, live graphs and
+the camera preview. It also looks for changes less often, and sends fewer pictures of its screen and camera. The **Low power** tab turns it
+on by itself on low battery or on a schedule. Turning it off by hand holds until the reason has passed.
 
 **Hear one computer on another** from the **Sound** page: choose where it plays and where you hear it.
 The first computer goes quiet meanwhile, unless you keep it playing there too. Sharing a Mac's sound needs

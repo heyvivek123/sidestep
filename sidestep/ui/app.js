@@ -191,14 +191,14 @@ function renderSide() {
   action.hidden = !desk?.online || (!online && !desk.locked);
   if (desk?.online) {
     const { active, locked } = desk, at = all.find(hasCursor);
-    say(live, active ? "Live" : locked ? "Locked" : online ? "Ready" : "Waiting");
+    say(live, active ? "Live" : locked ? "Locked" : lowPower() ? "Low power" : online ? "Ready" : "Waiting");
     say($("summary"), `The cursor ${locked ? "stays" : "is"} ${at.here ? "here" : "on " + at.name}`);
     say($("summary-more"), watchers || (active ? "Press Ctrl+Alt+Esc to bring it back."
       : online ? `${online} ${online === 1 ? "computer" : "computers"} connected` : "No other computers connected"));
     say(action, active ? (at.here ? "Send cursor back" : "Bring cursor back") : locked ? "Unlock cursor" : at.here ? "Lock cursor here" : "Lock cursor there");
     action.onclick = () => (active ? run("switch", { id: null }) : run("set_locked", { locked: !locked }));
   } else {
-    say(live, online ? "Ready" : "Waiting");
+    say(live, lowPower() ? "Low power" : online ? "Ready" : "Waiting");
     say($("summary"), online ? "Connected" : "Not connected");
     say($("summary-more"), watchers || (online ? "Move the cursor here from your main computer."
       : state.hosts.length ? "Open Sidestep on your main computer." : "Connect to your main computer to begin."));
@@ -916,7 +916,7 @@ async function followSound() {
     asking = false;
   };
   const frame = (time) => {
-    drawing = page === "sound" && Object.values(heard).some((sound) => sound.playing);
+    drawing = !lowPower() && page === "sound" && Object.values(heard).some((sound) => sound.playing);
     if (!asking && drawing && time - asked >= WAVES_EVERY) { asked = time; listen(); }
     drawSound(time);
     if (drawing) requestAnimationFrame(frame);
@@ -1005,6 +1005,7 @@ function renderSound() {
       heard[name].playing = live;
     }
   }
+  if (lowPower()) return;
   if (Object.values(heard).some((sound) => sound.playing)) followSound();
   else drawSound();
 }
@@ -1031,7 +1032,7 @@ function cameraCard() {
       el("label", {}, "Share the camera", cam.on),
       el("label", {}, "Device", el("span", { className: "select" }, cam.device, icon("down")))),
     cam.help);
-  followPictures($("camera-picture"), () => (page === "camera" && desk?.online && desk.camera?.on && desk.camera.status !== "waiting"
+  followPictures($("camera-picture"), () => (page === "camera" && !lowPower() && desk?.online && desk.camera?.on && desk.camera.status !== "waiting"
     ? { of: desk.camera.from, what: "camera", width: 1280 } : null), (now) => { seeing = { ...now }; renderCamera(); });
 }
 
@@ -1051,7 +1052,7 @@ function renderCamera() {
     end.pick.disabled = choices.length < 2;
     keepOptions(end.pick, choices, computer.id);
   }
-  if (!view.on) seeing = { number: 0, status: "" };
+  if (!view.on || lowPower()) seeing = { number: 0, status: "" };
   const names = view.names, chosen = view.device;
   const devices = [{ id: "", name: "Automatic" }, ...names.map((n) => ({ id: n, name: n }))];
   if (chosen && !names.includes(chosen)) devices.push({ id: chosen, name: chosen + (names.length ? " (not connected)" : "") });
@@ -1063,10 +1064,10 @@ function renderCamera() {
   say(cam.status, trouble ? "Needs attention" : { off: "Off", waiting: "Offline", starting: "Connecting", ready: "Ready", live: `Live on ${to.name}` }[view.status]);
   cam.status.classList.toggle("on", !trouble && view.status === "live");
   say(cam.help, trouble || (view.status === "live" ? `A program on ${to.name} is using it.`
-    : `Choose Sidestep Camera in a call on ${to.name}. It is only on while used there, or while this page is open.`));
+    : `Choose Sidestep Camera in a call on ${to.name}. It is only on while used there${lowPower() ? "" : ", or while this page is open"}.`));
   cam.help.classList.toggle("error", Boolean(trouble));
   $("camera-view").className = `view aura ${from.lit ? from.look : "offline"}`;
-  say($("camera-why"), !view.on ? "The camera is off" : view.status === "waiting" ? "Not connected" : trouble ? "No picture" : "Connecting to its camera");
+  say($("camera-why"), !view.on ? "The camera is off" : view.status === "waiting" ? "Not connected" : lowPower() ? "No preview in low power mode" : trouble ? "No picture" : "Connecting to its camera");
   const was = $("camera-picture").hidden;
   $("camera-picture").hidden = !live;
   $("camera-picture").ariaLabel = `What the camera of ${from.name} sees`;
@@ -1284,7 +1285,7 @@ async function copyAgain(id) {
 
 /* Settings */
 
-const OWN = ["clipboard", "share_screen"]; // up to each computer
+const OWN = ["clipboard", "share_screen", "auto_update"]; // up to each computer
 const SWITCHES = [...OWN, "keep_awake", "lock_together", "stay_full_screen", "ignore_corners", "edge_light"];
 
 function renderShortcuts() {
@@ -1315,11 +1316,46 @@ function renderUpdate() {
   $("update-go").disabled = u.status === "checking";
   $("update-go").hidden = u.status === "downloading" || u.status === "installing";
   $("update-go").onclick = () => run(ready ? "update" : "check_updates");
+  $("auto-row").hidden = !u.able;
   $("update-progress").hidden = u.status !== "downloading";
   $("update-progress").value = u.progress;
 }
 
+let tab = "general"; // of the settings
+
+/** Low power mode, in both tabs. */
+function renderPower() {
+  const p = state.power, clock = (time) => new Date("2000-01-01T" + time).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  for (const name of ["general", "power"]) {
+    $("set-" + name).hidden = tab !== name;
+    $("tab-" + name).setAttribute("aria-selected", tab === name);
+    $("tab-" + name).tabIndex = tab === name ? 0 : -1;
+  }
+  $("power-hint").hidden = tab !== "power";
+  const has = Boolean(state.battery), comes = [p.battery && has && `at ${p.below}% battery`, p.schedule && `at ${clock(p.from)}`].filter(Boolean);
+  const why = p.why === "hand" ? "Until you turn it off" : p.why === "battery" ? "Until this computer is charging" : p.why === "schedule" ? `Until ${clock(p.to)}`
+    : p.refused ? "You turned it off for now" : comes.length ? "Turns on " + comes.join(" or ") : "";
+  say($("power-note"), why || "No animations or live graphs");
+  $("power-on").checked = p.low;
+  $("power-tile").className = `aura ${state.look}`;
+  say($("power-title"), p.low ? "Low power is on" : "Low power is off");
+  say($("power-why"), why || (has ? `Battery at ${state.battery.percent}%` : "Turn it on whenever you like"));
+  $("power-go").textContent = p.low ? "Turn off" : "Turn on now";
+  $("power-go").className = p.low ? "white" : "dark";
+  $("power-battery-card").hidden = !has;
+  for (const key of ["battery", "schedule"]) $("power-" + key).checked = p[key];
+  for (const key of ["below", "from", "to"]) if (document.activeElement !== $("power-" + key)) $("power-" + key).value = p[key];
+  say($("light-note"), p.low ? "Off here in low power mode" : "Glows on the side where the cursor crosses");
+  drawBelow();
+}
+
+function drawBelow() {
+  fill($("power-below"));
+  drawDots($("power-below-value"), $("power-below").value + "%");
+}
+
 function renderSettings() {
+  renderPower();
   if (document.activeElement !== $("name")) $("name").value = state.name;
   $("appearance").value = state.appearance;
   if (!$("own-look").firstChild) $("own-look").append(lookPicker(null));
@@ -1348,6 +1384,33 @@ function drawDelay() {
   drawDots($("delay-value"), $("delay").value, $("delay").value + " milliseconds");
 }
 
+const power = (key, value) => run("set_power", { changes: { [key]: value } });
+$("power-on").onchange = (e) => power("on", e.target.checked);
+$("power-go").onclick = () => power("on", !state.power.low);
+for (const key of ["battery", "schedule"]) $("power-" + key).onchange = (e) => power(key, e.target.checked);
+$("power-below").oninput = drawBelow;
+$("power-below").onchange = (e) => power("below", Number(e.target.value));
+for (const key of ["from", "to"]) {
+  const field = $("power-" + key);
+  let typing;
+  const save = async () => {
+    clearTimeout(typing);
+    if (field.value && field.value !== state.power[key]) await power(key, field.value);
+  };
+  // Typing a time passes through others, so wait until it is done.
+  field.oninput = () => { clearTimeout(typing); typing = setTimeout(save, 1200); };
+  field.onblur = async () => { await save(); field.value = state.power[key]; };
+  field.onkeydown = (e) => e.key === "Enter" && field.blur();
+}
+for (const name of ["general", "power"]) {
+  $("tab-" + name).onclick = () => { if (tab !== name) { tab = name; renderPower(); reveal($("set-" + name).children); } };
+  $("tab-" + name).onkeydown = (e) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    const other = $("tab-" + (name === "power" ? "general" : "power"));
+    other.focus();
+    other.click();
+  };
+}
 const setting = (key, value) => run("set_setting", { key, value });
 $("name").onchange = (e) => run("set_name", { name: e.target.value });
 $("appearance").onchange = (e) => setting("appearance", e.target.value);
@@ -1402,5 +1465,5 @@ new ResizeObserver(() => state?.role && desk && !$("page-desk").hidden && !dragg
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => state && render());
 
 refresh();
-setInterval(refresh, 500);
+keepRefreshing();
 document.addEventListener("visibilitychange", refresh);
