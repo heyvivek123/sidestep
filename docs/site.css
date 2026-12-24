@@ -121,6 +121,7 @@ iframe { display: block; border: 0; transform-origin: 0 0; }
 /* The colour is strongest behind the words. */
 .lock-card { align-content: center; justify-items: center; background-size: 130% 175%; background-position: 50% 64%; }
 .lock-card h3 + p, .tile span { color: inherit; font-weight: 500; }
+.spots { display: none; }
 .rings { position: relative; width: 170px; height: 170px; }
 .rings > * { position: absolute; left: 50%; top: 50%; translate: -50% -50%; border-radius: 50%; }
 .rings i { border: 2px solid var(--glow); width: 62px; height: 62px; }
@@ -214,7 +215,23 @@ main > .page-head + * { margin-top: 0; }
   .stage { --size: 40vw; height: calc(var(--size) * 1.45); }
   .tour h2 .wide { display: none; }
   .tour h2 .narrow { display: inline; }
-  /* One below the other, with pictures: there is no room to use the app here. */
+}
+/* On a phone or tablet the app stays in place too, below its pages. It is there to be watched: a finger on it scrolls the page. */
+@media (max-width: 1020px) and (min-height: 500px) {
+  .tour { height: calc(100svh + 5 * 72svh); }
+  .tour-pin { height: 100svh; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: var(--s4); padding: var(--s5) 0 var(--s4); }
+  .tour-side { gap: var(--s4); }
+  #chapters { position: relative; display: flex; gap: var(--s2); padding-bottom: 5.6em; font-size: 16px; }
+  #chapters li { flex: 1 1 auto; }
+  #chapters button, #chapters .now button { width: 100%; padding: 0 var(--s2); font-size: 16px; text-align: center; }
+  #chapters .now button { background: var(--strong); color: var(--on-strong); }
+  #chapters div, #chapters .now div { position: absolute; left: 0; right: 0; bottom: 0; display: block; height: 5em; transition: opacity .25s, visibility 0s .25s; opacity: 0; }
+  #chapters .now div { opacity: 1; transition-delay: .1s, 0s; }
+  #chapters p, #chapters .now p { padding: 0; line-height: 1.32; }
+  #app { height: 100%; pointer-events: none; }
+}
+/* On its side there is no room for it: one page below the other, with pictures. */
+@media (max-width: 1020px) and (max-height: 499px) {
   .tour, .tour-pin { height: auto; }
   .tour-pin { position: static; display: block; }
   #app { display: none; }
@@ -228,8 +245,17 @@ main > .page-head + * { margin-top: 0; }
 @media (max-width: 800px) {
   .nav { height: 72px; gap: var(--s3); }
   .nav nav a:not([href="guide.html"], [href*="github"]) { display: none; }
-  .hero { grid-template-columns: 1fr; min-height: 0; gap: var(--s6); padding-bottom: 0; align-content: start; }
-  .stage { --size: 52vw; }
+  /* All of it on the first screen, the computers as large as they can be. */
+  .hero { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--s4); min-height: calc(100svh - 72px); padding: var(--s2) 0 var(--s6); align-content: stretch; }
+  .hero-side { order: 1; padding: 0; }
+  .stage { --size: clamp(180px, 100svh - 440px, 62vw); height: auto; min-height: calc(var(--size) * 1.02); padding: 0; }
+  .hint span { display: none; }
+  .hint { bottom: -6px; }
+  .name { grid-template-columns: 26px auto; gap: 0 var(--s2); padding: var(--s1) var(--s4) var(--s1) var(--s1); bottom: -22px; }
+  .name i { grid-row: auto; width: 26px; height: 26px; }
+  .name b { align-self: center; }
+  .name svg { width: 16px; }
+  .name span { display: none; }
   .systems, .guide { grid-template-columns: 1fr; }
   .contents { position: static; grid-auto-flow: row; grid-template-columns: 1fr 1fr; gap: 0 var(--s6); width: 100%; }
   .contents a { padding: var(--s3) 0; }
@@ -237,16 +263,49 @@ main > .page-head + * { margin-top: 0; }
 }
 @media (max-width: 560px) {
   .buttons { display: grid; width: 100%; }
-  .cards > .card { grid-column: 1 / -1; min-height: 0; }
-  .peek-card img { height: auto; }
+  .hero .buttons { grid-template-columns: 1.15fr 1fr; gap: var(--s2); }
+  .hero .button { padding: 0 var(--s2); }
+  .nav nav { display: none; } /* the guide is a button below, and in the footer */
+  .nav .theme { margin-left: auto; }
+  /* The cards are a row to swipe, the next one in sight. */
+  .cards { display: flex; gap: var(--s3); margin-inline: calc(50% - 50vw); padding-inline: 20px; overflow: auto hidden; scroll-snap-type: x mandatory; scroll-padding-inline: 20px; scrollbar-width: none; }
+  .cards::-webkit-scrollbar { display: none; }
+  .cards > .card { flex: 0 0 min(83vw, 360px); min-height: 0; scroll-snap-align: start; }
+  .copy-card { grid-template-rows: auto 1fr; }
+  .papers { align-self: center; scale: 1.08; }
+  .rings { margin-block: var(--s8); scale: 1.2; }
+  .power-card { column-gap: var(--s5); }
+  .gauge { width: 92px; }
+  .spots { display: flex; justify-content: center; gap: var(--s2); }
+  .more > .spots { margin-top: calc(var(--s5) - var(--gap)); }
+  .spots i { width: 8px; height: 8px; border-radius: var(--round); background: var(--line); transition: width var(--spring), background-color .3s; }
+  .spots .now { width: 26px; background: var(--strong); }
 
   .more dl > div, .keys div { grid-template-columns: 1fr; }
   .system .button, #elsewhere .button { width: 100%; }
-  .nav nav { gap: var(--s4); }
   .nav .button:not(.theme) { padding: 0 var(--s4); }
 }
-@media (max-width: 420px) { .nav nav a[href*="github"] { display: none; } }
-@media (max-width: 350px) { .nav nav { display: none; } .nav .theme { margin-left: auto; } }
+/* Small phones */
+@media (max-width: 385px) and (min-height: 500px) {
+  .tour h2 { font-size: 26px; }
+  #chapters { gap: var(--s1); padding-bottom: 7em; font-size: 15px; }
+  #chapters div, #chapters .now div { height: 6.6em; }
+  #chapters button, #chapters .now button { padding: 0; font-size: 14px; }
+}
+@media (max-width: 800px) and (max-height: 610px) {
+  .hero { gap: var(--s3); padding-bottom: var(--s4); }
+  .hero h1 { font-size: 36px; }
+  .hero .lead { font-size: 16px; line-height: 1.35; }
+  .hero-side { gap: var(--s4); }
+  .stage { --size: 168px; }
+}
+/* The coloured card grows into place while it is scrolled in. */
+@media (max-width: 800px) and (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .private { animation: grow linear both; animation-timeline: view(); animation-range: entry 0% entry 90%; }
+  }
+}
+@keyframes grow { from { scale: .84; } }
 
 /* A contrast theme of Windows, see shared.css. */
 @media (forced-colors: active) {

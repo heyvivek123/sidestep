@@ -86,6 +86,10 @@ The website is larger because it is read on phones and from further away. Number
 on every control, and nothing moves when pressed. Selected: `--raised`, or a ring in `--ink`. The icon of the open page is `--ink`
 on `--raised`, the others `--faint`.
 
+**The website on a phone.** The first screen holds the computers and both buttons, and scrolling turns the computers. The app stays in place and
+scrolling goes through its pages and down each of them; a finger on it scrolls the page, so it cannot trap anyone. The cards are a row to
+swipe. On its side a phone has no room for the app and shows pictures instead (`max-height: 499px`).
+
 **The arrow of the website.** Ink with a white edge on the light page, white with an ink edge on the dark one (`docs/img/cursor*`). A thin
 ribbon follows it in one of seven colours, another one after every reload (`RIBBONS` in `docs/site.js`). It is gone a quarter of a second
 after the mouse stops, and never there with reduced motion or on a touch screen.

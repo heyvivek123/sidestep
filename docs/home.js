@@ -80,7 +80,9 @@ class Light {
 
 const stage = $("stage"), OTHER = { pc: "mac", mac: "pc" }, OPPOSITE = { left: "right", right: "left", top: "bottom", bottom: "top" };
 const close = innerWidth > 1020; // on a wide page they stand near its middle
-const START = { pc: { x: close ? .365 : .27, y: .42, yaw: .3 }, mac: { x: close ? .64 : .74, y: .46, yaw: -.42 } };
+const small = matchMedia("(max-width: 800px)");
+const START = small.matches ? { pc: { x: .33, y: .33, yaw: .34 }, mac: { x: .69, y: .64, yaw: -.46 } }
+  : { pc: { x: close ? .365 : .27, y: .42, yaw: .3 }, mac: { x: close ? .64 : .74, y: .46, yaw: -.42 } };
 const computers = {};
 let on = null, own = false, round = 0, front = 1;
 
@@ -246,6 +248,16 @@ if (openable()) {
   demonstrate();
 }
 
+/* There is no mouse to lean towards on a phone, so scrolling turns them. */
+addEventListener("scroll", () => {
+  if (!small.matches || still.matches || scrollY > innerHeight * 1.2) return;
+  const gone = within(scrollY / innerHeight, 0, 1);
+  for (const { device, id } of Object.values(computers)) {
+    device.goal = gone < .01 ? null : { yaw: device.rest.yaw + (id === "pc" ? 1.5 : -1.5) * gone, pitch: device.rest.pitch + .35 * gone };
+    device.move();
+  }
+}, { passive: true });
+
 addEventListener("look", () => Object.values(computers).forEach((c) => c.device.draw()));
 
 /** Whether this browser can draw them; without it, there are the two displays alone. */
@@ -256,14 +268,14 @@ function openable() {
 
 /* What comes into view arrives as in the app: one by one, from the right */
 
-const arriving = [...document.querySelectorAll(".more h2, .card, .private h2, .private p, .get > *")];
+const arriving = [...document.querySelectorAll(`${innerWidth > 1020 ? "" : ".tour h2, #app, "}.more h2, .card, .private h2, .private p, .get > *`)];
 if (!still.matches) {
   for (const node of arriving) node.classList.add("later");
   const watch = new IntersectionObserver((seen) => {
     const now = seen.filter((s) => s.isIntersecting).map((s) => s.target);
     for (const node of now) { node.classList.remove("later"); watch.unobserve(node); }
     reveal(now, 40);
-  }, { rootMargin: "0px 0px -6% 0px" });
+  }, { rootMargin: innerWidth > 1020 ? "0px 0px -6% 0px" : "0px 0px -14% 0px" }); // on a phone only what can be watched arriving
   for (const node of arriving) watch.observe(node);
 }
 
@@ -277,8 +289,8 @@ function frame(node, wide, ready = () => {}) {
   let near = false; // whether any of it can be seen
   const fit = () => {
     if (!wide) return;
-    const scale = node.clientWidth / wide;
-    Object.assign(inside.style, { width: wide + "px", height: node.clientHeight / scale + "px", scale: String(scale) });
+    const across = wide(node.clientWidth), scale = node.clientWidth / across;
+    Object.assign(inside.style, { width: across + "px", height: node.clientHeight / scale + "px", scale: String(scale) });
   };
   addEventListener("look", () => inFrame(inside)?.look(document.documentElement.dataset.theme));
   const seen = () => inFrame(inside)?.seen(near);
@@ -296,14 +308,28 @@ frame(document.querySelector(".quick"));
 
 const tour = document.querySelector(".tour"), chapters = [...document.querySelectorAll("#chapters li")], tabs = [...document.querySelectorAll("#chapters button")];
 let chapter = 0;
-const app = frame($("app"), 1280, () => inFrame(app).go(tabs[chapter].dataset.page));
-const pinned = () => getComputedStyle(document.querySelector(".tour-pin")).position === "sticky";
-const step = () => (tour.offsetHeight - innerHeight) / chapters.length;
+/** The app in its narrow window on a phone, and as wide as on a computer elsewhere. */
+const app = frame($("app"), (room) => (innerWidth > 1020 ? 1280 : Math.max(390, room)), () => {
+  inFrame(app).go(tabs[chapter].dataset.page);
+  new ResizeObserver(through).observe(app.contentDocument.querySelector(".page")); // a page has its height only once it is drawn
+});
+const pin = document.querySelector(".tour-pin");
+const pinned = () => getComputedStyle(pin).position === "sticky";
+const step = () => (tour.offsetHeight - pin.offsetHeight) / chapters.length;
+
+/** On a phone, scrolling also moves down the page of the app. What it says above that stays out of sight, as this page says it too. */
+function through() {
+  const head = innerWidth <= 1020 && pinned() && inFrame(app) && [...app.contentDocument.querySelectorAll(".page header")].find((one) => one.offsetHeight);
+  if (!head) return;
+  const room = app.contentDocument.documentElement.scrollHeight - app.contentWindow.innerHeight;
+  const from = Math.min(room, head.getBoundingClientRect().bottom + 4 + app.contentWindow.scrollY), part = within((scrollY - tour.offsetTop) / step() - chapter, 0, 1);
+  app.contentWindow.scrollTo(0, from + Math.min(room - from, 320) * within((part - .3) / .55, 0, 1));
+}
 
 function follow() {
   if (!pinned()) return;
   const now = within(Math.floor((scrollY - tour.offsetTop) / step()), 0, chapters.length - 1);
-  if (now === chapter) return;
+  if (now === chapter) return through();
   chapter = now;
   chapters.forEach((li, i) => {
     li.classList.toggle("now", i === now);
@@ -311,17 +337,33 @@ function follow() {
   });
   reveal([chapters[now].querySelector("p")], 24, 120);
   inFrame(app)?.go(tabs[now].dataset.page);
+  through();
 }
 addEventListener("scroll", follow, { passive: true });
 follow();
 /** Where all the pages are shown below each other, their names are headings and there is nothing to press. */
-const wide = matchMedia("(min-width: 1021px)");
+const wide = matchMedia("(min-width: 1021px), (min-height: 500px)");
 const head = () => tabs.forEach((tab, i) => chapters[i].firstElementChild.replaceChildren(wide.matches ? tab : tab.textContent));
 wide.addEventListener("change", head);
 head();
 tabs.forEach((tab, i) => {
-  tab.onclick = () => scrollTo({ top: tour.offsetTop + step() * (i + .3), behavior: still.matches ? "auto" : "smooth" });
+  tab.onclick = () => scrollTo({ top: tour.offsetTop + step() * (i + (innerWidth > 1020 ? .3 : .15)), behavior: still.matches ? "auto" : "smooth" });
 });
+
+/* On a phone the cards are a row to swipe, and these dots say which one it is. */
+{
+  const row = document.querySelector(".cards"), spots = document.createElement("div");
+  spots.className = "spots";
+  spots.ariaHidden = "true";
+  spots.append(...[...row.children].map(() => document.createElement("i")));
+  row.after(spots);
+  const mark = () => {
+    const at = row.scrollWidth > row.clientWidth ? row.scrollLeft / (row.scrollWidth - row.clientWidth) : 0;
+    [...spots.children].forEach((spot, i, all) => spot.classList.toggle("now", i === Math.round(at * (all.length - 1))));
+  };
+  row.addEventListener("scroll", mark, { passive: true });
+  mark();
+}
 
 /* The cards that show what they are about, once when they come into view and again under the mouse */
 
