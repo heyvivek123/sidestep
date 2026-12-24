@@ -82,3 +82,81 @@ if (topics.length) {
   addEventListener("scroll", mark, { passive: true });
   mark();
 }
+
+/* How the light where the cursor crosses comes and goes, as in sidestep/light.py. */
+const SECONDS = 1.4;
+const strength = (t) => (t < .12 ? t / .12 * (2 - t / .12) : t < .4 ? 1 : (1 - (t - .4) / .6) ** 1.5);
+
+/* On the background of every page a fine streak of light follows the mouse, in the colours of the green gradient. It lies behind
+   everything, narrows as it fades, and once the mouse rests nothing is drawn. */
+const FINELY = { colorType: "float16" }; // fine steps between shades, in browsers that have them
+class Glow {
+  static STEP = 5; // between two spots of light
+  static REACH = 34;
+  static SECONDS = 1;
+  static COLOURS = ["#e5b882", "#70c254", "#30a63b", "#59ad70"]; // .green in shared.css
+
+  spots = [];
+  running = false;
+
+  constructor() {
+    const canvas = this.canvas = document.createElement("canvas");
+    canvas.className = "glow";
+    canvas.setAttribute("aria-hidden", "true");
+    document.body.prepend(canvas);
+    this.g = canvas.getContext("2d", FINELY);
+    this.images = this.paint(Glow.COLOURS);
+    this.size();
+    addEventListener("resize", () => this.size());
+    addEventListener("pointermove", (e) => {
+      if (e.pointerType !== "mouse" || still.matches) return;
+      this.mouse = [e.clientX, e.clientY];
+      this.at ||= [...this.mouse];
+      if (!this.running) { this.running = true; this.last = performance.now(); requestAnimationFrame((time) => this.frame(time)); }
+    }, { passive: true });
+    document.documentElement.addEventListener("pointerleave", () => (this.mouse = this.at = null));
+  }
+
+  size() { this.canvas.width = innerWidth; this.canvas.height = innerHeight; }
+
+  /** One spot in every shade it goes through as it fades. */
+  paint(colours) {
+    const parts = colours.map((c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16))), size = Glow.REACH * 2;
+    return Array.from({ length: 24 }, (_, n) => {
+      const place = n / 23 * 3, i = Math.min(2, Math.floor(place)), colour = parts[i].map((v, k) => Math.round(v + (parts[i + 1][k] - v) * (place - i)));
+      const image = document.createElement("canvas");
+      image.width = image.height = size;
+      const g = image.getContext("2d", FINELY), light = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+      for (let r = 0; r <= 12; r++) light.addColorStop(r / 12, `rgb(${colour.join(" ")} / ${(1 - (r / 12) ** 2) ** 3})`);
+      g.fillStyle = light; g.fillRect(0, 0, size, size);
+      return image;
+    });
+  }
+
+  /** The light glides after the mouse, so that its way is a curve. */
+  follow(time, past) {
+    const before = this.at, glide = 1 - Math.exp(-past / 55), now = before.map((v, i) => v + (this.mouse[i] - v) * glide);
+    const far = Math.hypot(now[0] - before[0], now[1] - before[1]), count = Math.floor(far / Glow.STEP);
+    for (let i = 1; i <= count; i++) {
+      const part = i * Glow.STEP / far, [x, y] = before.map((v, k) => v + (now[k] - v) * part);
+      this.spots.push({ x, y: y + scrollY, born: time - past * (1 - part) });
+      if (i === count) this.at = [x, y];
+    }
+    return count > 0;
+  }
+
+  frame(time) {
+    const { g, canvas } = this, moved = this.mouse && this.follow(time, Math.min(50, Math.max(1, time - this.last)));
+    this.last = time;
+    g.globalAlpha = 1;
+    g.clearRect(0, 0, canvas.width, canvas.height);
+    this.spots = still.matches ? [] : this.spots.filter((s) => time - s.born < Glow.SECONDS * 1000);
+    for (const spot of this.spots) {
+      const t = Math.max(0, (time - spot.born) / 1000 / Glow.SECONDS), reach = Glow.REACH * (1 - .75 * t);
+      g.globalAlpha = .13 * strength(t);
+      g.drawImage(this.images[Math.min(23, Math.floor(t * 24))], spot.x - reach, spot.y - scrollY - reach, reach * 2, reach * 2);
+    }
+    if (moved || this.spots.length) requestAnimationFrame((next) => this.frame(next)); else this.running = false;
+  }
+}
+if (matchMedia("(hover: hover) and (pointer: fine)").matches) new Glow();

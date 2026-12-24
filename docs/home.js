@@ -9,11 +9,10 @@ function svg(tag, attributes) {
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 const within = (v, least, most) => Math.min(most, Math.max(least, v));
 
-/* The light where the cursor crosses. It has the shape, colours and timing of sidestep/light.py. */
+/* The light where the cursor crosses. It has the shape and colours of sidestep/light.py; its timing is in site.js. */
 
 const COLOURS = { mac: ["#ffc79f", "#f07a48", "#c98a86", "#5d8fb8"], pc: ["#c4e8ff", "#3fb0cf", "#1f8f9c", "#7fa9d8"] };
-const DEPTH = 190, SECONDS = 1.4, CURVE = [.25, .1, .25, 1];
-const strength = (t) => (t < .12 ? t / .12 * (2 - t / .12) : t < .4 ? 1 : (1 - (t - .4) / .6) ** 1.5);
+const DEPTH = 190, CURVE = [.25, .1, .25, 1];
 const ease = (t) => {
   const at = (a, b, u) => 3 * (1 - u) ** 2 * u * a + 3 * (1 - u) * u * u * b + u ** 3;
   let low = 0, high = 1;
