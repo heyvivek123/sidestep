@@ -273,7 +273,7 @@ class Transfers:
                     shutil.rmtree(path, ignore_errors=True)
             message = str(e) if isinstance(e, ProtocolError) else "The connection dropped."
             if isinstance(e, PermissionError):
-                message = "Sidestep is not allowed to save to the Downloads folder on the other computer."
+                message = "Rybbon is not allowed to save to the Downloads folder on the other computer."
                 transfer.finish(message)
                 raise ProtocolError(message) from e
             transfer.finish(message)

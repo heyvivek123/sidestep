@@ -39,7 +39,7 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (e) => {
 });
 dress();
 
-/* The system of the visitor. A phone cannot run Sidestep, so it keeps the plain button. */
+/* The system of the visitor. A phone cannot run Rybbon, so it keeps the plain button. */
 const system = navigator.maxTouchPoints > 1 && !/Windows/.test(navigator.userAgent) || /iPhone/.test(navigator.userAgent) ? null : /Mac/.test(navigator.userAgent) ? "Mac" : /Windows/.test(navigator.userAgent) ? "Windows" : null;
 if (system) {
   for (const link of document.querySelectorAll("[data-download]")) link.textContent = `Download for ${system}`;
@@ -62,11 +62,16 @@ if (system) {
   };
 }
 
-/* Which version the download is */
-if ($("version")) {
+/* Which version the download is. Its files are called Rybbon from 0.14 on. */
+const files = document.querySelectorAll('a[href*="/latest/download/"]');
+if (files.length) {
   fetch("https://api.github.com/repos/heyvivek123/sidestep/releases/latest").then((r) => (r.ok ? r.json() : Promise.reject())).then((release) => {
     const day = new Date(release.published_at).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
-    $("version").textContent = `Version ${release.tag_name.replace("v", "")}, ${day}. `;
+    if ($("version")) $("version").textContent = `Version ${release.tag_name.replace("v", "")}, ${day}. `;
+    for (const link of files) {
+      const file = release.assets.find((a) => a.name === link.href.split("/").at(-1).replace("Sidestep", "Rybbon"));
+      if (file) link.href = file.browser_download_url;
+    }
   }).catch(() => {}); // the page reads well without it
 }
 

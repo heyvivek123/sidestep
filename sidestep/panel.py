@@ -96,7 +96,7 @@ class _Mac(Panel):
         import WebKit
 
         size = AppKit.NSMakeRect(0, 0, WIDTH, 400)
-        # Not activating: the app that is in use stays the active one, and Sidestep's own window where it is.
+        # Not activating: the app that is in use stays the active one, and Rybbon's own window where it is.
         self.panel = panel = _mac_panel_class().alloc().initWithContentRect_styleMask_backing_defer_(
             size, AppKit.NSWindowStyleMaskBorderless | AppKit.NSWindowStyleMaskNonactivatingPanel,
             AppKit.NSBackingStoreBuffered, False)
@@ -203,7 +203,7 @@ class _Windows(Panel):
 
         self.at = Forms.Cursor.Position  # on the icon that was clicked
         form = self.form = Forms.Form()
-        form.Text = "Sidestep"
+        form.Text = "Rybbon"
         form.FormBorderStyle = getattr(Forms.FormBorderStyle, "None")
         form.ShowInTaskbar = False
         form.StartPosition = Forms.FormStartPosition.Manual

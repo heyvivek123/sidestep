@@ -23,12 +23,12 @@ def _install_windows(show, open_panel, go_local, quit_app):
     import pystray
     from PIL import Image
 
-    icon = pystray.Icon("Sidestep", Image.open(ICON), "Sidestep", pystray.Menu(
+    icon = pystray.Icon("Rybbon", Image.open(ICON), "Rybbon", pystray.Menu(
         pystray.MenuItem("Quick panel", lambda: open_panel(), default=True, visible=False),  # a click on the icon
-        pystray.MenuItem("Open Sidestep", lambda: show()),
+        pystray.MenuItem("Open Rybbon", lambda: show()),
         pystray.MenuItem("Bring the cursor back", lambda: go_local()),
         pystray.Menu.SEPARATOR,
-        pystray.MenuItem("Quit Sidestep", lambda: quit_app()),
+        pystray.MenuItem("Quit Rybbon", lambda: quit_app()),
     ))
     icon.run_detached()
     return icon.stop
@@ -90,15 +90,15 @@ def _install_macos(show, open_panel, go_local, quit_app, may_end):
         item = _mac["item"] = AppKit.NSStatusBar.systemStatusBar().statusItemWithLength_(
             AppKit.NSSquareStatusItemLength)
         image = AppKit.NSImage.imageWithSystemSymbolName_accessibilityDescription_(
-            "cursorarrow.motionlines", "Sidestep")
+            "cursorarrow.motionlines", "Rybbon")
         button = item.button()
         button.setImage_(image)
         button.setTarget_(target)
         button.setAction_("clicked:")
         button.sendActionOn_(AppKit.NSEventMaskLeftMouseUp | AppKit.NSEventMaskRightMouseUp)
         menu = _mac["menu"] = AppKit.NSMenu.alloc().init()
-        for title, action in (("Open Sidestep", "openWindow:"), ("Bring the cursor back", "goLocal:"),
-                              (None, None), ("Quit Sidestep", "quitApp:")):
+        for title, action in (("Open Rybbon", "openWindow:"), ("Bring the cursor back", "goLocal:"),
+                              (None, None), ("Quit Rybbon", "quitApp:")):
             if title is None:
                 menu.addItem_(AppKit.NSMenuItem.separatorItem())
                 continue

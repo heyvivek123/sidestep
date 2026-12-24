@@ -79,7 +79,7 @@ The website is larger because it is read on phones and from further away. Number
 | Card | `--card`, 33 px corners, 20 to 32 px inside. A box in it is `--raised` |
 | Empty state | `.empty`, drawn by `renderEmpty()`: one sentence that says what the page is for, and the button that gets there. A known computer that is off is named |
 | Error | One sentence that says what happened and what to do, next to its field. The field gets `aria-invalid` and the focus |
-| Sidestep has stopped | The notice at the top of the page, and everything else rests |
+| Rybbon has stopped | The notice at the top of the page, and everything else rests |
 | Confirmation | Only for what cannot be undone at once. The button says what happens, such as "Remove MacBook" |
 
 **States.** Hover: a light line or one step brighter. Pressed: springs to 94 %. Focus: a 2 px line in `--ink`, 2 px away. Disabled: 55 %,

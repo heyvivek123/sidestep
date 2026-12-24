@@ -27,7 +27,7 @@ function renderRoute(name, title) {
   const [from, to] = [find(route.from), find(route.to)];
   $(name + "-name").textContent = title(from.name);
   $(name + "-note").textContent = { off: `On ${to.name}`, starting: "Connecting", live: `Live on ${to.name}`, waiting: "Starts once both are connected" }[route.status]
-    || "Open Sidestep to finish setting this up";
+    || "Open Rybbon to finish setting this up";
   $(name + "-on").checked = route.on;
 }
 
@@ -39,7 +39,7 @@ function render() {
     $("quick-computers").replaceChildren(...nodes);
   }
   $("quick-none").hidden = all.length > 1;
-  $("quick-none").textContent = "Open Sidestep to connect your first computer.";
+  $("quick-none").textContent = "Open Rybbon to connect your first computer.";
   const scenes = desk?.scenes || [];
   $("quick-scenes").hidden = all.length < 2 || !scenes.length;
   $("quick-scenes").replaceChildren(...scenes.map((s) => {

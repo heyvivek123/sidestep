@@ -1,11 +1,13 @@
 ; Per-user installer: no administrator rights needed.
+; The folder and the program keep the name from before 0.14. The firewall of Windows and the list of programs
+; that start with it know the app by that path.
 Unicode true
 !include MUI2.nsh
 !include FileFunc.nsh
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Sidestep"
 
-Name "Sidestep"
-OutFile "..\dist\Sidestep-Setup.exe"
+Name "Rybbon"
+OutFile "..\dist\Rybbon-Setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\Sidestep"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
@@ -41,9 +43,13 @@ Section
   SetOutPath "$INSTDIR"
   File /r "..\dist\Sidestep\*.*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
-  CreateShortcut "$SMPROGRAMS\Sidestep.lnk" "$INSTDIR\Sidestep.exe"
-  CreateShortcut "$DESKTOP\Sidestep.lnk" "$INSTDIR\Sidestep.exe"
-  WriteRegStr HKCU "${KEY}" "DisplayName" "Sidestep"
+  Delete "$SMPROGRAMS\Sidestep.lnk"
+  Delete "$DESKTOP\Sidestep.lnk"
+  CreateShortcut "$SMPROGRAMS\Rybbon.lnk" "$INSTDIR\Sidestep.exe"
+  CreateShortcut "$DESKTOP\Rybbon.lnk" "$INSTDIR\Sidestep.exe"
+  ; Icons have changed: SHCNE_ASSOCCHANGED
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+  WriteRegStr HKCU "${KEY}" "DisplayName" "Rybbon"
   WriteRegStr HKCU "${KEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\Sidestep.exe"
   WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
@@ -67,8 +73,8 @@ SectionEnd
 Section Uninstall
   ExecWait '"$INSTDIR\Sidestep.exe" --quit'
   !insertmacro DELETE_PROGRAM
-  Delete "$SMPROGRAMS\Sidestep.lnk"
-  Delete "$DESKTOP\Sidestep.lnk"
+  Delete "$SMPROGRAMS\Rybbon.lnk"
+  Delete "$DESKTOP\Rybbon.lnk"
   RMDir /r "$INSTDIR\_internal"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
@@ -76,6 +82,7 @@ Section Uninstall
   DeleteRegKey HKCU "${KEY}"
   ; The camera that other programs see.
   DeleteRegKey HKCU "Software\Classes\CLSID\{5B1D2C7E-93A4-4E0B-8C56-2F7A61D0E9B3}"
+  DeleteRegKey HKCU "Software\Classes\CLSID\{860BB310-5D01-11D0-BD3B-00A0C911CE86}\Instance\Rybbon Camera"
   DeleteRegKey HKCU "Software\Classes\CLSID\{860BB310-5D01-11D0-BD3B-00A0C911CE86}\Instance\Sidestep Camera"
   RMDir /r "$LOCALAPPDATA\Sidestep Camera"
 SectionEnd

@@ -1,5 +1,5 @@
 @echo off
-rem Starts Sidestep on Windows. The first run installs what it needs into .venv-windows.
+rem Starts Rybbon on Windows. The first run installs what it needs into .venv-windows.
 setlocal
 cd /d "%~dp0"
 set "ENV=%~dp0.venv-windows"
@@ -15,7 +15,7 @@ if not errorlevel 1 goto setup
 goto nopython
 
 :setup
-echo Setting up Sidestep. This happens only once and can take a minute.
+echo Setting up Rybbon. This happens only once and can take a minute.
 %PY% -m venv --clear "%ENV%"
 if errorlevel 1 goto failed
 "%ENV%\Scripts\python.exe" -m pip install --quiet --disable-pip-version-check -e .
@@ -29,7 +29,7 @@ start "" "%RUN%" -m sidestep %*
 exit /b 0
 
 :nopython
-echo Sidestep needs Python 3.11 or newer. Get it from https://www.python.org/downloads/ and run this again.
+echo Rybbon needs Python 3.11 or newer. Get it from https://www.python.org/downloads/ and run this again.
 pause
 exit /b 1
 

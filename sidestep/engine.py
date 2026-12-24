@@ -133,7 +133,7 @@ class Engine:
     def name_of(self, id_):
         """What a computer on the desk is called."""
         desk = self.role.desk() if isinstance(self.role, Guest) else {"devices": [{**d, "id": i} for i, d in self.config["devices"].items()]}
-        return next((d["name"] for d in [desk or {}, *(desk or {}).get("devices", [])] if d.get("id") == id_), "Sidestep")
+        return next((d["name"] for d in [desk or {}, *(desk or {}).get("devices", [])] if d.get("id") == id_), "Rybbon")
 
     def bring_back(self):
         """Return the cursor to the main computer, if it can be reached. Does not wait."""
@@ -289,7 +289,7 @@ class Engine:
                 await self.updates.check()
             except Exception as e:
                 if not self.updates.error:
-                    raise UserError("Sidestep could not look for updates. Try again.") from e
+                    raise UserError("Rybbon could not look for updates. Try again.") from e
 
     def do_update(self):
         self.update_all()
@@ -338,7 +338,7 @@ class Engine:
             if files is not None:
                 check_files(files, size)
                 if number(self.role.version(target)) < (0, 9):
-                    raise UserError(f"Update Sidestep on {peer} first. Its version cannot receive folders.")
+                    raise UserError(f"Update Rybbon on {peer} first. Its version cannot receive folders.")
             transfer = self.transfers.add("file" if files is None else "folder", name, size, peer, False, files)
             await self._deliver(transfer, target, read)
             if transfer.error:
@@ -530,7 +530,7 @@ class Host:
         except OSError:
             self.error = (
                 f"Port {self.config['port']} is in use. Close the other program using it, "
-                "then restart Sidestep.")
+                "then restart Rybbon.")
             return
         self._tasks = [asyncio.create_task(self._watch_edges()), asyncio.create_task(self._announce()),
                        asyncio.create_task(self._watch_lock()), asyncio.create_task(self._share_desk())]
@@ -783,7 +783,7 @@ class Host:
     async def _handshake(self, connection):
         hello = await connection.expect("hello")
         if hello.get("v") != protocol.VERSION:
-            raise ProtocolError("The two computers run different versions of Sidestep.")
+            raise ProtocolError("The two computers run different versions of Rybbon.")
         id_, name, os_name = (str(hello.get(k, ""))[:64] for k in ("id", "name", "os"))
         if not id_ or id_ == self.config["id"]:
             raise ProtocolError("A computer cannot connect to itself.")
@@ -952,7 +952,7 @@ class Host:
         try:
             return await self.engine.screens.summon(link, width, what)
         except TimeoutError:
-            raise ScreenError(f"{link.options['name']} did not answer. It may need the newest Sidestep.") from None
+            raise ScreenError(f"{link.options['name']} did not answer. It may need the newest Rybbon.") from None
 
     async def _serve_files(self, connection, id_):
         request = await connection.receive(10)
@@ -1049,7 +1049,7 @@ class Host:
             self._recaptures = []
             self._go_local()
             self.notice = (
-                "Windows would not let Sidestep hold the mouse, so the cursor came back. If a program "
+                "Windows would not let Rybbon hold the mouse, so the cursor came back. If a program "
                 "running as administrator is open, such as Task Manager, minimise it and try again.")
 
     def _let_go(self, link):
@@ -1229,7 +1229,7 @@ class Guest:
         self.desks = {}  # host id -> what its window shows, while connected
         self._asked = {}  # number -> Future for the answer of a host
         self._numbers = itertools.count()
-        self.versions = {}  # host id -> which Sidestep it runs
+        self.versions = {}  # host id -> which Rybbon it runs
         self.awake = set()  # hosts that ask this computer not to sleep
         self.status = {}  # host id -> message explaining why it is not connected
         self.controlled_by = None
@@ -1318,7 +1318,7 @@ class Guest:
         connection = self.sessions.get(id_)
         if not connection:
             name = self.config["hosts"][id_]["name"] if id_ else "Your main computer"
-            raise UserError(f"{name} is not connected. Open Sidestep there first.")
+            raise UserError(f"{name} is not connected. Open Rybbon there first.")
         n = next(self._numbers)
         answer = self._asked[n] = self.engine.loop.create_future()
         connection.send("do", n=n, command=command, args=args)
@@ -1349,7 +1349,7 @@ class Guest:
         except NETWORK_ERRORS:
             raise UserError(
                 f"No answer from {address}. Check that both computers are on the same network and "
-                "that the other computer's firewall allows Sidestep.") from None
+                "that the other computer's firewall allows Rybbon.") from None
         try:
             self._hello(connection, pair=True)
             offer = await connection.expect("pair")
@@ -1552,7 +1552,7 @@ class Guest:
         if host not in self.sessions:
             raise ScreenError("It is not connected.")
         if not _newer(self.versions.get(host), (0, 11)):
-            raise ScreenError(f"{self.config['hosts'][host]['name']} needs the newest Sidestep first.")
+            raise ScreenError(f"{self.config['hosts'][host]['name']} needs the newest Rybbon first.")
         connection = await self.open_channel(host, "screen")
         connection.send("watch", of=id_, width=width, what=what)
         return connection

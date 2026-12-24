@@ -6,19 +6,29 @@ from pathlib import Path
 root = Path(SPECPATH).parent
 version = re.search(r'__version__ = "(.+)"', (root / "sidestep/__init__.py").read_text()).group(1)
 mac = sys.platform == "darwin"
+if not mac:
+    from PyInstaller.utils.win32.versioninfo import (
+        FixedFileInfo, StringFileInfo, StringStruct, StringTable, VarFileInfo, VarStruct, VSVersionInfo)
+
+    # The name in the Task Manager, the notification area and the list of programs that start with Windows.
+    numbers = (*map(int, version.split(".")), 0)
+    details = VSVersionInfo(FixedFileInfo(numbers, numbers), [
+        StringFileInfo([StringTable("040904B0", [StringStruct(*pair) for pair in {
+            "FileDescription": "Rybbon", "ProductName": "Rybbon", "FileVersion": version, "ProductVersion": version}.items()])]),
+        VarFileInfo([VarStruct("Translation", [0x0409, 1200])])])
 
 a = Analysis(
     [str(root / "packaging/launch.py")],
     pathex=[str(root)],
     datas=[(str(root / "sidestep/ui"), "sidestep/ui")]
-    + ([] if mac else [(str(root / "sidestep/backends/camera"), "sidestep/backends/camera")]),
+    + ([(str(root / "packaging/en.lproj"), "en.lproj")] if mac else [(str(root / "sidestep/backends/camera"), "sidestep/backends/camera")]),
     hiddenimports=["_cffi_backend", "_miniaudio", *(
         ["sidestep.backends.macos", "sidestep.backends.mactap", "sidestep.backends.macscreen", "sidestep.backends.macwebcam"] if mac
         else ["sidestep.backends.windows", "sidestep.backends.volume", "sidestep.backends.winloop", "sidestep.backends.winscreen", "sidestep.backends.wincam", "pystray._win32"])],
     excludes=["tkinter", "test"],
 )
 exe = EXE(
-    PYZ(a.pure), a.scripts, exclude_binaries=True, name="Sidestep", console=False,
+    PYZ(a.pure), a.scripts, exclude_binaries=True, name="Sidestep", console=False, version=None if mac else details,
     icon=str(root / "packaging" / ("icon.icns" if mac else "icon.ico")),
 )
 files = COLLECT(exe, a.binaries, a.datas, name="Sidestep")
@@ -28,7 +38,13 @@ if mac:
         bundle_identifier="com.sidestep.app", version=version,
         info_plist={
             "LSMinimumSystemVersion": "11.0",
-            "NSLocalNetworkUsageDescription": "Sidestep connects to your other computers on this network.",
+            # The file keeps its name from before 0.14, which is where older copies look for an update. The Finder
+            # shows the one in en.lproj instead, as long as CFBundleDisplayName is the name of the file.
+            "LSHasLocalizedDisplayName": True,
+            "CFBundleDevelopmentRegion": "en",
+            "CFBundleDisplayName": "Sidestep",
+            "CFBundleName": "Rybbon",
+            "NSLocalNetworkUsageDescription": "Rybbon connects to your other computers on this network.",
             "NSDownloadsFolderUsageDescription": "Files sent from your other computers are saved in Downloads.",
             "NSMicrophoneUsageDescription": "Lets you use this Mac's microphone on your other computers.",
             "NSCameraUsageDescription": "Lets you use this Mac's camera on your other computers.",

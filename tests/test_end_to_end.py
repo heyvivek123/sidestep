@@ -1,4 +1,4 @@
-"""Two real Sidestep engines on two virtual X11 screens.
+"""Two real Rybbon engines on two virtual X11 screens.
 
 xdotool plays the user's hand on the host's screen; the guest's screen is
 inspected directly. Needs Xvfb, xdotool, xclip and xterm.

@@ -50,8 +50,8 @@ class Camera:
         if not Quartz.CGPreflightScreenCaptureAccess():
             Quartz.CGRequestScreenCaptureAccess()  # asks the first time only
             raise ScreenError(
-                "This Mac has to allow it first. There, turn on Sidestep under System Settings, Privacy & Security, "
-                "Screen & System Audio Recording. Then quit Sidestep and open it again.")
+                "This Mac has to allow it first. There, turn on Rybbon under System Settings, Privacy & Security, "
+                "Screen & System Audio Recording. Then quit Rybbon and open it again.")
         self._news, self._lock = threading.Event(), threading.Lock()
         self._picture = self._problem = self._stream = None
         display = Quartz.CGMainDisplayID()

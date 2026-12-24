@@ -85,7 +85,7 @@ class MacBackend:
     def problem(self):
         if AXIsProcessTrusted():
             return None
-        app = "Sidestep" if getattr(sys, "frozen", False) else "the app you started Sidestep from"
+        app = "Rybbon" if getattr(sys, "frozen", False) else "the app you started Rybbon from"
         return (
             f"macOS is blocking the mouse and keyboard. Switch on {app} under {permission_name(_version())}. "
             "If it is not there, add it with the + button."

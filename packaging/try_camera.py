@@ -136,7 +136,7 @@ chrome.write_text('@"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
 subprocess.run(["runas", "/trustlevel:0x20000", str(chrome)], check=True)
 wait(lambda: answers, 30)
 print("Chrome:", answers[0])
-assert "Sidestep Camera" in answers[0] and "1280,720" in answers[0]
+assert "Rybbon Camera" in answers[0] and "1280,720" in answers[0]
 
 host.do("set_camera", {"changes": {"on": False}})
 

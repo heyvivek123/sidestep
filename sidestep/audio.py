@@ -154,7 +154,7 @@ class Player:
         try:
             # Two periods in the device instead of three, as the buffer already evens things out.
             self._device = _device_class(ma.PlaybackDevice)(
-                ma.SampleFormat.SIGNED16, 2, RATE, PERIOD, device, 2, app_name="Sidestep")
+                ma.SampleFormat.SIGNED16, 2, RATE, PERIOD, device, 2, app_name="Rybbon")
             self._device.stop_callback = on_stop
             self.volume = volume
             self._device.start(_started(self._feed()))
@@ -201,7 +201,7 @@ class Capture:
             loopback = what == "system" and sys.platform == "win32"
             if not (loopback and self._without_us(emit, on_stop)):
                 self._device = _device_class(ma.CaptureDevice, ma.lib.ma_device_type_loopback if loopback else None)(
-                    ma.SampleFormat.SIGNED16, 2, RATE, PERIOD, device, app_name="Sidestep")
+                    ma.SampleFormat.SIGNED16, 2, RATE, PERIOD, device, app_name="Rybbon")
                 self._undo.append(self._device.close)
                 self._device.stop_callback = on_stop
                 self._device.start(_started(self._drain(emit)))
@@ -336,7 +336,7 @@ def microphones():
         names = [d["name"] for d in ma.Devices().get_captures()]
     except Exception:  # no sound system at all
         return []
-    virtual = [cable[1] for cable in CABLES.values()] + ["Sidestep sound"]
+    virtual = [cable[1] for cable in CABLES.values()] + ["Rybbon sound"]
     return sorted({n for n in names if not any(v in n for v in virtual)})
 
 
@@ -358,5 +358,5 @@ def _allow_microphone():
     ctypes.CDLL("/System/Library/Frameworks/AVFoundation.framework/AVFoundation")
     # 1 is restricted, 2 is denied. While undecided, opening the microphone asks.
     if objc.lookUpClass("AVCaptureDevice").authorizationStatusForMediaType_("soun") in (1, 2):
-        raise SoundError("macOS is blocking the microphone. Allow Sidestep under System Settings, "
+        raise SoundError("macOS is blocking the microphone. Allow Rybbon under System Settings, "
                          "Privacy & Security, Microphone.")

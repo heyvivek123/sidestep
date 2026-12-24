@@ -23,7 +23,7 @@ from pathlib import Path
 from . import __version__
 
 SOURCE = "https://api.github.com/repos/heyvivek123/sidestep/releases/latest"
-FILES = {"win32": "Sidestep-Setup.exe", "darwin": "Sidestep-Mac.dmg"}
+FILES = {"win32": "Rybbon-Setup.exe", "darwin": "Rybbon-Mac.dmg"}
 FIRST = 20  # seconds after the start
 EVERY = 24 * 3600
 QUIET = 300  # seconds without use before a version is installed by itself
@@ -58,7 +58,7 @@ def number(version):
 def _open(url):
     # The Python inside the Mac app does not know where the system keeps its certificates.
     context = ssl.create_default_context(cafile="/etc/ssl/cert.pem" if sys.platform == "darwin" else None)
-    return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Sidestep"}),
+    return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Rybbon"}),
                                   timeout=30, context=context)
 
 
@@ -163,7 +163,7 @@ class Updates:
                 raise UpdateError("No versions have been published yet.") from None
             raise UpdateError("The update server is not answering. Try again later.") from None
         except OSError:
-            raise UpdateError("Sidestep could not look for updates. Check the internet connection.") from None
+            raise UpdateError("Rybbon could not look for updates. Check the internet connection.") from None
         except (KeyError, TypeError, ValueError, StopIteration):
             raise UpdateError("The newest version is not ready for this computer yet. Try again later.") from None
 
@@ -227,7 +227,7 @@ class Updates:
             subprocess.run(["hdiutil", "detach", "-force", str(mount)], capture_output=True, timeout=60)
         run("codesign", "--verify", "--deep", "--strict", str(new))
         if plistlib.loads((new / "Contents/Info.plist").read_bytes())["CFBundleIdentifier"] != "com.sidestep.app":
-            raise UpdateError("The download is not Sidestep, so it was not installed.")
+            raise UpdateError("The download is not Rybbon, so it was not installed.")
         subprocess.Popen(
             ["/bin/sh", "-c", SWAP, "sh", str(os.getpid()), str(new), str(self.app), *(["--hidden"] if self.hidden() else [])],
             start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

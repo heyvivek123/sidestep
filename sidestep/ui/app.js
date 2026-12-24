@@ -64,7 +64,7 @@ let gone = false;
 
 const rest = (on) => { for (const part of document.querySelectorAll("#choose, .side, .app > .pills, .app > .dock, .page > section")) part.inert = on; };
 
-/** Sidestep itself has stopped: say so where it cannot be missed. Nothing in the window works until it is back. */
+/** Rybbon itself has stopped: say so where it cannot be missed. Nothing in the window works until it is back. */
 function stopped(why) {
   if (gone) return;
   gone = true;
@@ -77,7 +77,7 @@ function stopped(why) {
   say($("live"), "Stopped");
   $("live").classList.remove("on");
   say($("summary"), "Not running");
-  say($("summary-more"), "Open Sidestep again to go on.");
+  say($("summary-more"), "Open Rybbon again to go on.");
 }
 
 /* Drawing */
@@ -213,7 +213,7 @@ function renderSide() {
     say(live, lowPower() ? "Low power" : online ? "Ready" : "Waiting");
     say($("summary"), online ? "Connected" : "Not connected");
     say($("summary-more"), watchers || (online ? "Move the cursor here from your main computer."
-      : state.hosts.length ? "Open Sidestep on your main computer." : "Connect to your main computer to begin."));
+      : state.hosts.length ? "Open Rybbon on your main computer." : "Connect to your main computer to begin."));
   }
   live.classList.toggle("on", Boolean(desk?.active));
 
@@ -271,7 +271,7 @@ const tiles = new Map(); // kept between draws so that moves animate
 const isLaptop = (d) => (d.os === "macos" ? !/mini|imac|studio|mac pro/i.test(d.name) : /laptop|book/i.test(d.name));
 
 function renderDesk() {
-  $("desk-hint").textContent = !desk.online ? `${desk.name} is off or not connected. Open Sidestep on it, and the two connect by themselves.`
+  $("desk-hint").textContent = !desk.online ? `${desk.name} is off or not connected. Open Rybbon on it, and the two connect by themselves.`
     : desk.devices.length
     ? `Place each screen as it sits on your desk. ${/Mac/.test(navigator.platform) ? "Pinch" : "Ctrl and scroll"} to zoom, drag the background to move.`
     : "Add your first computer and its screen will appear next to this one.";
@@ -562,7 +562,7 @@ function renderPanel(d) {
   if (arrived) reveal([panel.tag], 10);
   say(panel.name, d.name);
   say(panel.about, d.here ? (OS[d.os] ? OS[d.os] + ", this computer" : "This computer")
-    : d.online ? (OS[d.os] ? OS[d.os] + ", connected" : "Connected") : "Offline. Open Sidestep there to reconnect.");
+    : d.online ? (OS[d.os] ? OS[d.os] + ", connected" : "Connected") : "Offline. Open Rybbon there to reconnect.");
   // The cursor can go to a computer that is connected, or back to the main one.
   panel.jump.hidden = !desk.online || (d.main ? !desk.active : !d.online);
   say(panel.jumpText, active ? (d.here ? "Send cursor back" : "Bring cursor back") : d.here ? "Bring cursor here" : "Move cursor there");
@@ -668,7 +668,7 @@ function renderGuest() {
   const online = state.hosts.some((h) => h.online);
   $("main-title").firstElementChild.textContent = state.hosts.length > 1 ? "Your main computers" : "Your main computer";
   say($("main-hint"), online ? "Move its cursor off the edge of its screen to use this one."
-    : "Open Sidestep on it, and the two connect by themselves.");
+    : "Open Rybbon on it, and the two connect by themselves.");
   keep($("hosts"), state.hosts, () => state.hosts.map((h) => {
     const looking = !h.online && (!h.status || h.status === SEARCHING);
     const tile = el("div", { className: `tile aura ${h.online || looking ? h.look : "offline"}` },
@@ -732,7 +732,7 @@ $("pair").oninput = () => {
 
 function renderEmpty(node, use) {
   const away = peers(), names = away.map((p) => p.name).join(" or ");
-  const text = away.length ? `${names} ${away.length === 1 ? "is" : "are"} not connected. Open Sidestep there, and the two connect by themselves.` : use;
+  const text = away.length ? `${names} ${away.length === 1 ? "is" : "are"} not connected. Open Rybbon there, and the two connect by themselves.` : use;
   keep(node, [text, away.length], () => [el("p", { textContent: text }),
     away.length ? null : el("button", { id: node.id + "-add", className: "dark", onclick: () => { show("desk"); if (desk) run("start_pairing"); } },
       desk ? "Add computer" : "Connect to your main computer")].filter(Boolean));
@@ -1086,7 +1086,7 @@ function renderCamera() {
   $("camera").hidden = !view;
   $("camera-none").hidden = Boolean(view);
   if (desk?.online && desk.devices.length && peers().some((p) => p.online)) {
-    keep($("camera-none"), "kinds", () => [el("p", { textContent: "This works from a Mac to a Windows PC. Connect one of each, with the newest Sidestep on both." })]);
+    keep($("camera-none"), "kinds", () => [el("p", { textContent: "This works from a Mac to a Windows PC. Connect one of each, with the newest Rybbon on both." })]);
   } else renderEmpty($("camera-none"), "Connect a computer to use the camera of a Mac on a Windows PC.");
   if (!view) return;
   if (!cam) cameraCard();
@@ -1110,7 +1110,7 @@ function renderCamera() {
   say(cam.status, trouble ? "Needs attention" : { off: "Off", waiting: "Offline", starting: "Connecting", ready: "Ready", live: `Live on ${to.name}` }[view.status]);
   cam.status.classList.toggle("on", !trouble && view.status === "live");
   say(cam.help, trouble || (view.status === "live" ? `A program on ${to.name} is using it.`
-    : `Choose Sidestep Camera in a call on ${to.name}. It is only on while used there${lowPower() ? "" : ", or while this page is open"}.`));
+    : `Choose Rybbon Camera in a call on ${to.name}. It is only on while used there${lowPower() ? "" : ", or while this page is open"}.`));
   cam.help.classList.toggle("error", Boolean(trouble));
   $("camera-view").className = `view aura ${from.lit ? from.look : "offline"}`;
   say($("camera-why"), !view.on ? "The camera is off" : view.status === "waiting" ? "Not connected" : lowPower() ? "No preview in low power mode" : trouble ? "No picture" : "Connecting to its camera");
@@ -1149,7 +1149,7 @@ function renderTrouble(card, name, route, from, to) {
   } else if (route.status === "live" && name === "mic" && cable) {
     note = `In your call or recording program on ${to.name}, choose ${cable[3]} as the microphone.`;
   } else if (route.status === "live" && from.os === "macos") {
-    note = `Hearing nothing? On ${from.name}, allow Sidestep under System Settings, Privacy & Security, Screen & System Audio Recording.`;
+    note = `Hearing nothing? On ${from.name}, allow Rybbon under System Settings, Privacy & Security, Screen & System Audio Recording.`;
   }
   const appears = note && card.trouble.hidden;
   card.trouble.hidden = !note;
@@ -1294,7 +1294,7 @@ function renderCopied() {
   $("clips").hidden = !list.length;
   $("no-clips").hidden = Boolean(list.length);
   $("no-clips").textContent = state.clipboard
-    ? "Copy some text or an image on any of your computers and it shows up here. The list is emptied when Sidestep closes."
+    ? "Copy some text or an image on any of your computers and it shows up here. The list is emptied when Rybbon closes."
     : "Turn on Share copied text and images in Settings to see what you copy here.";
   keep($("clips"), list.map((c) => [c.id, find(c.from)?.look, find(c.from)?.name]), () => list.map((c) => {
     const from = find(c.from);
@@ -1350,12 +1350,12 @@ function renderUpdate() {
   document.querySelector("[data-page=settings]").classList.toggle("news", Boolean(u.latest));
   say($("update-title"), { downloading: `Getting version ${u.latest}`, installing: `Installing version ${u.latest}` }[u.status]
     || (u.latest ? `Version ${u.latest} is ready` : `Version ${u.version}`));
-  say($("update-more"), u.status === "installing" ? "Sidestep restarts in a moment."
+  say($("update-more"), u.status === "installing" ? "Rybbon restarts in a moment."
     : u.status === "downloading" ? "You can keep working."
     : u.error ? u.error
-    : u.latest ? (names ? `Also updates ${names}. Sidestep restarts by itself.` : "Sidestep restarts by itself.")
+    : u.latest ? (names ? `Also updates ${names}. Rybbon restarts by itself.` : "Rybbon restarts by itself.")
     : behind.length ? `${behind[0].name} has ${behind[0].version ? "version " + behind[0].version : "an older version"}. Use the same one everywhere.`
-    : u.checked ? "This is the newest version." : u.able ? "Sidestep looks for a new one every day." : "");
+    : u.checked ? "This is the newest version." : u.able ? "Rybbon looks for a new one every day." : "");
   $("update-more").classList.toggle("error", Boolean(u.error) && !busy);
   const ready = Boolean(u.latest) && u.able;
   $("update-go").textContent = ready ? "Update now" : u.status === "checking" ? "Checking" : "Check now";
@@ -1479,7 +1479,7 @@ $("change-role").onclick = () => {
 };
 $("quit").onclick = async () => {
   await fetch("quit", { method: "POST" }).catch(() => {});
-  toast("Sidestep has stopped. You can close this window.");
+  toast("Rybbon has stopped. You can close this window.");
 };
 
 /* Everything else */

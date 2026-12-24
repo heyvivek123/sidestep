@@ -16,7 +16,7 @@ TARGET = Path(__file__).resolve().parent.parent / "sidestep/backends/camera"
 # Our own names and number, so that it never meets another copy of Softcam.
 CHANGES = {
     "src/softcam/softcam.cpp": [
-        ('L"DirectShow Softcam"', 'L"Sidestep Camera"'),
+        ('L"DirectShow Softcam"', 'L"Rybbon Camera"'),
         ("{AEF3B972-5FA5-4647-9571-358EB472BC9E}", "{5B1D2C7E-93A4-4E0B-8C56-2F7A61D0E9B3}"),
         ("0xaef3b972, 0x5fa5, 0x4647, 0x95, 0x71, 0x35, 0x8e, 0xb4, 0x72, 0xbc, 0x9e",
          "0x5b1d2c7e, 0x93a4, 0x4e0b, 0x8c, 0x56, 0x2f, 0x7a, 0x61, 0xd0, 0xe9, 0xb3")],

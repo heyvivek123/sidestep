@@ -42,6 +42,17 @@ jobs:
             --requirements '=designated => identifier "com.sidestep.app"' dist/Sidestep.app
           codesign --verify --deep --strict dist/Sidestep.app
           codesign --display --requirements - dist/Sidestep.app
+      - name: The Finder shows the new name
+        run: |
+          python - <<'END'
+          import os
+          from Foundation import NSBundle, NSFileManager
+          app = os.path.abspath("dist/Sidestep.app")
+          shown = NSFileManager.defaultManager().displayNameAtPath_(app)
+          names = NSBundle.bundleWithPath_(app).localizedInfoDictionary()
+          print(shown, names)
+          assert shown.removesuffix(".app") == "Rybbon" and names["CFBundleName"] == "Rybbon"
+          END
       - name: Try the built app
         env:
           SCREENSHOT: '["screencapture", "-x", "dist/screenshot.png"]'
@@ -51,15 +62,15 @@ jobs:
           mkdir dist/image
           cp -R dist/Sidestep.app dist/image/
           ln -s /Applications dist/image/Applications
-          hdiutil create -volname Sidestep -srcfolder dist/image -format UDZO -ov dist/Sidestep-Mac.dmg
+          hdiutil create -volname Rybbon -srcfolder dist/image -format UDZO -ov dist/Rybbon-Mac.dmg
       - name: Let the app update itself
         run: |
           cp -R dist/Sidestep.app "$RUNNER_TEMP/Sidestep.app"
-          python packaging/try_update.py "$RUNNER_TEMP/Sidestep.app/Contents/MacOS/Sidestep" dist/Sidestep-Mac.dmg
+          python packaging/try_update.py "$RUNNER_TEMP/Sidestep.app/Contents/MacOS/Sidestep" dist/Rybbon-Mac.dmg
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Sidestep-Mac
+          name: Rybbon-Mac
           path: |
             dist/*.dmg
             dist/screenshot.png
@@ -91,10 +102,13 @@ jobs:
         env:
           SCREENSHOT: '["powershell", "-File", "packaging/screenshot.ps1"]'
         run: |
-          Start-Process dist/Sidestep-Setup.exe -ArgumentList '/S' -Wait
+          Start-Process dist/Rybbon-Setup.exe -ArgumentList '/S' -Wait
+          $shown = (Get-Item "$env:LOCALAPPDATA\Programs\Sidestep\Sidestep.exe").VersionInfo.FileDescription
+          if ($shown -ne "Rybbon") { throw "Windows shows the name '$shown'" }
+          if (-not (Test-Path "$([Environment]::GetFolderPath('Desktop'))\Rybbon.lnk")) { throw "The shortcut is missing" }
           python packaging/smoke.py "$env:LOCALAPPDATA\Programs\Sidestep\Sidestep.exe"
           if ($LASTEXITCODE) { exit 1 }
-          python packaging/try_update.py "$env:LOCALAPPDATA\Programs\Sidestep\Sidestep.exe" dist/Sidestep-Setup.exe
+          python packaging/try_update.py "$env:LOCALAPPDATA\Programs\Sidestep\Sidestep.exe" dist/Rybbon-Setup.exe
           if ($LASTEXITCODE) { exit 1 }
           Start-Process "$env:LOCALAPPDATA\Programs\Sidestep\Uninstall.exe" -ArgumentList '/S' -Wait
           for ($i = 0; $i -lt 25 -and (Test-Path "$env:LOCALAPPDATA\Programs\Sidestep\Sidestep.exe"); $i++) { Start-Sleep 1 }
@@ -102,9 +116,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Sidestep-Windows
+          name: Rybbon-Windows
           path: |
-            dist/Sidestep-Setup.exe
+            dist/Rybbon-Setup.exe
             dist/screenshot.png
 
   # A new version number on main becomes a release, which is where the app looks for updates.
@@ -124,4 +138,7 @@ jobs:
         run: |
           version=$(sed -n 's/__version__ = "\(.*\)"/\1/p' sidestep/__init__.py)
           gh release view "v$version" >/dev/null 2>&1 && exit 0
-          gh release create "v$version" files/*.dmg files/*.exe --target "$GITHUB_SHA" --title "Sidestep $version" --generate-notes
+          # Copies from before 0.14 look for an update under these names.
+          cp files/Rybbon-Mac.dmg files/Sidestep-Mac.dmg
+          cp files/Rybbon-Setup.exe files/Sidestep-Setup.exe
+          gh release create "v$version" files/*.dmg files/*.exe --target "$GITHUB_SHA" --title "Rybbon $version" --generate-notes

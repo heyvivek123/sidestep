@@ -21,9 +21,9 @@ def fail(message):
     """Stop with a message, in a dialog when there is no console to print it on."""
     if WINDOWED and sys.platform == "win32":
         import ctypes
-        ctypes.windll.user32.MessageBoxW(None, message, "Sidestep", 0x10)
+        ctypes.windll.user32.MessageBoxW(None, message, "Rybbon", 0x10)
     elif WINDOWED and sys.platform == "darwin":
-        script = f"display alert \"Sidestep\" message {json.dumps(message)}"
+        script = f"display alert \"Rybbon\" message {json.dumps(message)}"
         subprocess.run(["osascript", "-e", script])
     sys.exit(message)
 
@@ -236,7 +236,7 @@ class App:
 
         self.hidden = hidden
         self.window = webview.create_window(
-            "Sidestep", self.url, width=1280, height=800, min_size=(420, 560), hidden=hidden,
+            "Rybbon", self.url, width=1280, height=800, min_size=(420, 560), hidden=hidden,
             background_color="#111215" if self.config["appearance"] == "dark" else "#ECEEF0")
         self.window.events.closing += self._closing
         self.window.events.loaded += self._loaded
@@ -302,13 +302,13 @@ def main():
         return
     if not lock:
         if not tell_running_copy(config.dir, "show"):
-            fail("Sidestep is already running. Quit it first, then try again.")
+            fail("Rybbon is already running. Quit it first, then try again.")
         return
     open_log()
     try:
         app = App(config)
     except Exception as e:
-        fail(f"Sidestep could not start: {e}")
+        fail(f"Rybbon could not start: {e}")
     app.run(args)
 
 

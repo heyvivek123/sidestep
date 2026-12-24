@@ -57,7 +57,7 @@ async function request(path, options) {
   try {
     response = await fetch(path, options);
   } catch {
-    throw new Error("Sidestep has stopped. Start it again to continue.");
+    throw new Error("Rybbon has stopped. Start it again to continue.");
   }
   const body = await response.json();
   if (!response.ok) throw new Error(body.error);

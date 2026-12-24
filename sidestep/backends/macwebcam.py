@@ -38,8 +38,8 @@ def _allowed():
         if not asked:
             asked = True
             AV.AVCaptureDevice.requestAccessForMediaType_completionHandler_(AV.AVMediaTypeVideo, lambda allowed: None)
-        raise ScreenError("The Mac is asking whether Sidestep may use the camera. Allow it there.")
-    raise ScreenError("macOS is blocking the camera. On the Mac, allow Sidestep under System Settings, "
+        raise ScreenError("The Mac is asking whether Rybbon may use the camera. Allow it there.")
+    raise ScreenError("macOS is blocking the camera. On the Mac, allow Rybbon under System Settings, "
                       "Privacy & Security, Camera.")
 
 

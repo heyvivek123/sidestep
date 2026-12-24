@@ -9,7 +9,7 @@ from Foundation import NSUUID
 
 from ..audio import SoundError
 
-NAME = "Sidestep sound"
+NAME = "Rybbon sound"
 SYSTEM = 1  # kAudioObjectSystemObject
 core = ctypes.CDLL("/System/Library/Frameworks/CoreAudio.framework/CoreAudio")
 foundation = ctypes.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
@@ -69,7 +69,7 @@ class Tap:
     def _check(self, status):
         if status:
             self.close()
-            raise SoundError(f"macOS would not share this Mac's sound ({status}). Allow Sidestep under System "
+            raise SoundError(f"macOS would not share this Mac's sound ({status}). Allow Rybbon under System "
                              "Settings, Privacy & Security, Screen & System Audio Recording.")
 
     def close(self):

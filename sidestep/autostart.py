@@ -1,4 +1,4 @@
-"""Start with the computer: a login item that opens Sidestep in the background."""
+"""Start with the computer: a login item that opens Rybbon in the background."""
 
 import os
 import plistlib
@@ -56,4 +56,4 @@ def set_enabled(on):
             {"Label": "com.sidestep.app", "ProgramArguments": command, "RunAtLoad": True}))
     else:
         command = " ".join(f'"{part}"' for part in _command())
-        path.write_text(f"[Desktop Entry]\nType=Application\nName=Sidestep\nExec={command}\n")
+        path.write_text(f"[Desktop Entry]\nType=Application\nName=Rybbon\nExec={command}\n")

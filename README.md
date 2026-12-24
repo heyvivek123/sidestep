@@ -1,25 +1,27 @@
-# Sidestep
+# Rybbon
 
 One mouse and keyboard for all your computers. Move the cursor off the edge of one
 screen and it carries on to the next computer. Copied text follows you.
+
+It was called Sidestep up to version 0.13. An installed copy updates itself to the new name and keeps its settings, computers and permissions.
 
 ## Install
 
 | System | How |
 | --- | --- |
-| macOS 11 or newer | Open the `.dmg` and drag Sidestep into Applications. |
-| Windows 10/11 | Run `Sidestep-Setup.exe`. No administrator rights needed. |
+| macOS 11 or newer | Open the `.dmg` and drag Rybbon into Applications. |
+| Windows 10/11 | Run `Rybbon-Setup.exe`. No administrator rights needed. |
 | Linux (X11) | Run `run.sh` from this folder. Needs Python 3.11 or newer and `xclip`. |
 
 The apps are not signed with a paid developer certificate, so each system asks once:
 
-- **macOS:** open Sidestep, dismiss the warning, then choose **Open Anyway** under System Settings,
-  Privacy & Security. Next, switch on Sidestep under Privacy & Security, Accessibility, and reopen it.
+- **macOS:** open Rybbon, dismiss the warning, then choose **Open Anyway** under System Settings,
+  Privacy & Security. Next, switch on Rybbon under Privacy & Security, Accessibility, and reopen it.
   macOS 27 calls that list **Device Control and Data Access**, and 27.3 **System & App Protection Override**.
-  If the switch is on but macOS still blocks Sidestep, remove its entry from the list and add it again.
+  If the switch is on but macOS still blocks Rybbon, remove its entry from the list and add it again.
 - **Windows:** choose **More info**, **Run anyway**. Allow private networks when the firewall asks.
 
-Every computer needs the same version of Sidestep. The installed app looks for a new one on GitHub once a day
+Every computer needs the same version of Rybbon. The installed app looks for a new one on GitHub once a day
 and installs it on all connected computers once none of them has been in use for five minutes. Turn off **Update automatically** under
 **Settings** to press **Update now** yourself instead. A Mac may ask for its permission again after an update.
 
@@ -31,7 +33,7 @@ and installs it on all connected computers once none of them has been in use for
 
 The window is the same on every computer, and a change made on one shows on the others.
 
-Closing the window, also with Cmd+Q, keeps Sidestep running in the menu bar (macOS) or notification area (Windows).
+Closing the window, also with Cmd+Q, keeps Rybbon running in the menu bar (macOS) or notification area (Windows).
 Click its icon there for the **quick panel**: move the cursor to a computer, switch sound and microphone, send files,
 lock the cursor and see the battery. Right-click the icon to quit. Turn on **Start when I log in** under **Settings** to never think about it again.
 
@@ -39,7 +41,7 @@ lock the cursor and see the battery. Right-click the icon to quit. Turn on **Sta
 They arrive in Downloads. Copied text and images can be pasted on any connected computer.
 
 The clipboard button next to **Settings** opens **Copied**, the last things you copied on any of them. The list is kept in
-memory only and is empty again when Sidestep closes. It leaves out what password managers mark as private.
+memory only and is empty again when Rybbon closes. It leaves out what password managers mark as private.
 
 **Scenes** set where sound and the microphone go in one press, from their own page or the quick panel. Point at one to
 edit it, or add a new one, which starts with the sound as it is set now. Turning a scene off brings back what was there before.
@@ -65,7 +67,7 @@ as the microphone in your call or recording program.
 window that stays in front and can fill the screen. A Mac has to allow it once, under **Screen & System Audio Recording**.
 Under **Settings**, each computer can keep its screen to itself.
 
-**Use a Mac's camera on a Windows PC** from the **Camera** page. Then choose **Sidestep Camera** in your call or recording
+**Use a Mac's camera on a Windows PC** from the **Camera** page. Then choose **Rybbon Camera** in your call or recording
 program. The Mac asks for permission once. Its camera is only on while a program on the PC uses it, or while the
 Camera page is open. There is nothing else to install.
 
@@ -83,7 +85,7 @@ These are left out on keyboards where AltGr types something with that digit.
 - A folder can hold up to 20,000 files. Links and file permissions inside it are not kept, so compress Mac apps first.
 - Keeping computers awake, and noticing that this one was locked, do not work on Linux yet.
 - Each computer applies its own keyboard layout, so set the same one everywhere.
-- On Windows, windows running as administrator ignore input unless Sidestep also runs as administrator.
+- On Windows, windows running as administrator ignore input unless Rybbon also runs as administrator.
   The login screen and permission prompts cannot be controlled.
 - Several monitors on one computer are treated as one large screen.
 
@@ -92,7 +94,7 @@ These are left out on keyboards where AltGr types something with that digit.
 All traffic is encrypted with TLS 1.3. Pairing uses SPAKE2, so the 6-digit code cannot be
 read or guessed offline, and it stops working after five wrong tries. After pairing, each
 computer only accepts the exact computer it paired with. A paired computer can change the desk
-and the shared settings of the main one, and can add or remove computers there, so only pair your own. Sidestep uses TCP port 24850, and
+and the shared settings of the main one, and can add or remove computers there, so only pair your own. Rybbon uses TCP port 24850, and
 UDP port 24851 to find computers on the local network. There is no cloud service.
 
 Settings and pairing keys are stored in `%APPDATA%\Sidestep`,
