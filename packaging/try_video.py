@@ -94,12 +94,20 @@ for codec in films:
         wait(.5)
         said = ask("""JSON.stringify([isSecureContext, typeof VideoDecoder, String(playable), document.hidden, $("speed").textContent, $("speed").title,
             $("picture").width, $("live").textContent, measured.length, measured.map((m) => Math.round(m.old)).slice(-12)])""")
+        if not said.startswith("["):
+            print("not yet:", said[:200])
+            continue
         best = said if json.loads(said)[4] else best or said
     print(codec, best, "asked for", asked[-1])
     found = json.loads(best)
-    # Whether the last picture is there at once: nothing is held back.
-    left = ask("""JSON.stringify([seen, $("picture").getContext("2d").getImageData(5, 5, 1, 1).data.join()])""")
-    print(left)
+    # The last picture, small, is the one that was sent last.
+    shown = json.loads(ask("""(() => { const c = document.createElement("canvas"), b = c.getContext("2d"); [c.width, c.height] = [16, 12];
+        b.imageSmoothingQuality = "high"; b.drawImage($("picture"), 0, 0, 16, 12); return JSON.stringify([...b.getImageData(0, 0, 16, 12).data]); })()"""))
+    decoder = av.CodecContext.create(codec, "r")
+    last = [f for _, data in films[codec] for f in decoder.decode(av.Packet(data))][-1].to_image().resize((16, 12))
+    off = sum(abs(a - b) for i, pixel in enumerate(last.getdata()) for a, b in zip(pixel, shown[i * 4:i * 4 + 3])) / (16 * 12 * 3)
+    print(f"off by {off:.1f} of 255")
     assert codec in found[2] and found[4], f"{codec} does not play"
+    assert off < 9, "it shows something else"
     assert sorted(found[9])[len(found[9]) // 2] < 40, "pictures are held back"
 print("Video test passed")
