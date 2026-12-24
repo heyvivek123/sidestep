@@ -490,9 +490,24 @@ for (const card of document.querySelectorAll("[data-plays]")) {
 }
 drawDots($("charge"), "20%");
 drawDots($("minutes"), "5");
-drawDots($("code"), "482 915", "A pairing code of six digits");
-new IntersectionObserver(([s], watch) => {
-  if (!s.isIntersecting) return;
-  watch.disconnect();
-  reveal($("code").children, 24, 200);
-}, { threshold: .6 }).observe($("code"));
+/** The code counts on every second while it is on screen, like a digital clock. Only the dots that differ change. */
+{
+  const code = $("code");
+  let number = 482915, clock;
+  const digits = [...drawDots(code, "482 915", "A pairing code of six digits").children].filter((glyph) => glyph.childElementCount);
+  for (const glyph of digits) {
+    glyph.replaceChildren(...Array.from({ length: 35 }, (_, i) => svg("circle", { cx: (i % 5) * 10 + 5, cy: Math.floor(i / 5) * 10 + 5, r: 3.7 })));
+  }
+  const show = () => [...String(number)].forEach((digit, n) => [...GLYPHS[digit].replaceAll(" ", "")].forEach((dot, i) => {
+    digits[n].children[i].classList.toggle("off", dot === "0");
+  }));
+  show();
+  let revealed = false;
+  new IntersectionObserver(([s]) => {
+    clearInterval(clock);
+    if (!s.isIntersecting) return;
+    if (!revealed) reveal(code.children, 24, 200);
+    revealed = true;
+    if (!still.matches) clock = setInterval(() => { number = number === 999999 ? 100000 : number + 1; show(); }, 1000);
+  }, { threshold: .6 }).observe(code);
+}
