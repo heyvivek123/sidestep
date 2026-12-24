@@ -65,8 +65,13 @@ class Engine:
 server, url = window.serve(Engine(), None, None, None)
 threading.Thread(target=server.serve_forever, daemon=True).start()
 AppKit.NSApplication.sharedApplication().setActivationPolicy_(0)
+AppKit.NSApp().finishLaunching()
 frame = NSMakeRect(60, 60, 900, 640)
-view = WebKit.WKWebView.alloc().initWithFrame_configuration_(frame, WebKit.WKWebViewConfiguration.alloc().init())
+how = WebKit.WKWebViewConfiguration.alloc().init()
+# Nobody looks at this window, so it counts as hidden, and those do not ask for pictures.
+how.userContentController().addUserScript_(WebKit.WKUserScript.alloc().initWithSource_injectionTime_forMainFrameOnly_(
+    'Object.defineProperty(document, "hidden", { get: () => false })', 0, True))
+view = WebKit.WKWebView.alloc().initWithFrame_configuration_(frame, how)
 holder = AppKit.NSWindow.alloc().initWithContentRect_styleMask_backing_defer_(frame, 15, 2, False)
 holder.setContentView_(view)
 holder.setLevel_(3)
@@ -88,14 +93,6 @@ def ask(script):
 
 for codec in films:
     now[0] = codec
-    view.loadRequest_(NSURLRequest.requestWithURL_(NSURL.URLWithString_(url + "peek?id=b")))
-    wait(1)
-    ask("""window.found = []; for (const c of ["hev1.1.6.L156.B0", "hvc1.1.6.L156.B0", "avc1.640033", "avc1.42E01F"]) {
-        const begun = performance.now(), note = (what) => found.push([c, Math.round(performance.now() - begun), what]);
-        try { VideoDecoder.isConfigSupported({ codec: c, codedWidth: 1920, codedHeight: 1080, optimizeForLatency: true }).then((r) => note(r.supported), (e) => note(String(e))); }
-        catch (e) { note(String(e)); } }; 1""")
-    wait(2)
-    print("what it plays:", ask("JSON.stringify([found, document.hidden, document.visibilityState, String(playable)])"))
     view.loadRequest_(NSURLRequest.requestWithURL_(NSURL.URLWithString_(url + "peek?id=b")))
     best = ""
     for _ in range(9):

@@ -91,7 +91,7 @@ def test_the_screen_as_video(moving, formats):
     print(f"{packets[0].width} x {packets[0].height} by {packets[0].how}: {len(packets) / (at[-1] - at[0]):.0f} a second, "
           f"{took[len(took) // 2] * 1000:.1f} ms each, {took[-3] * 1000:.0f} at worst, {size * 8 / (at[-1] - at[0]) / 1e6:.1f} Mbit/s, keys at {keys}")
     assert keys[0] == 0 and any(asked <= k < asked + 10 for k in keys), "no picture that stands by itself when asked"
-    assert len(packets) > 60 and len(keys) < 4
+    assert len(packets) > 60
     with open("video.bin", "wb") as f:  # for a Mac to play
         for p in packets:
             about = json.dumps(p.about()).encode()

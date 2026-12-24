@@ -26,9 +26,10 @@ class Encoder:
         for key, value in ((VT.kVTCompressionPropertyKey_RealTime, True), (VT.kVTCompressionPropertyKey_AllowFrameReordering, False),
                            (VT.kVTCompressionPropertyKey_ProfileLevel, PROFILE[codec]), (VT.kVTCompressionPropertyKey_ExpectedFrameRate, RATE),
                            (VT.kVTCompressionPropertyKey_AverageBitRate, bits), (VT.kVTCompressionPropertyKey_MaxKeyFrameInterval, 1_000_000),
-                           (VT.kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration, 86400),
+                           (VT.kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration, 0),
                            (VT.kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality, True)):
-            VT.VTSessionSetProperty(self._session, key, value)  # one that this Mac does not know makes no difference
+            if code := VT.VTSessionSetProperty(self._session, key, value):  # one that this Mac does not know makes no difference
+                print(f"Screen: {key} is not possible here ({code})")
         VT.VTCompressionSessionPrepareToEncodeFrames(self._session)
         self.how = "VideoToolbox"
         self._made, self._news, self._begun = [], threading.Condition(), time.perf_counter()
