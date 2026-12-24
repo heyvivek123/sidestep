@@ -243,6 +243,11 @@ class WindowsBackend:
         from .winscreen import Camera
         return Camera(width, near, video)
 
+    def extra_screen(self):
+        """What makes a screen that is not there, if this copy has it."""
+        from . import windisplay
+        return windisplay if windisplay.SOURCE.exists() or windisplay.installed() else None
+
     def webcams(self):
         return []  # it only uses the cameras of others
 

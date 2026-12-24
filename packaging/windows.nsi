@@ -4,6 +4,7 @@
 Unicode true
 !include MUI2.nsh
 !include FileFunc.nsh
+!include LogicLib.nsh
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Sidestep"
 
 Name "Rybbon"
@@ -72,6 +73,13 @@ SectionEnd
 
 Section Uninstall
   ExecWait '"$INSTDIR\Sidestep.exe" --quit'
+  ; The extra screen, if it came with Rybbon. Only an administrator can remove it, so Windows asks.
+  SetRegView 64
+  ReadRegStr $0 HKLM "SOFTWARE\MikeTheTech\VirtualDisplayDriver" "VDDPATH"
+  SetRegView lastused
+  ${If} $0 == "$PROGRAMFILES64\Rybbon Display"
+    ExecShellWait "runas" "$INSTDIR\Sidestep.exe" "--remove-display"
+  ${EndIf}
   !insertmacro DELETE_PROGRAM
   Delete "$SMPROGRAMS\Rybbon.lnk"
   Delete "$DESKTOP\Rybbon.lnk"

@@ -306,6 +306,7 @@ button.screen.lifted { z-index: 3; scale: 1.08; cursor: grabbing; transition: sc
 .fold svg { width: 16px; height: 16px; transition: rotate .25s; }
 .fold[aria-expanded="true"] svg { rotate: 180deg; }
 .lines > .under { padding-bottom: var(--s4); border: 0; }
+.extend .soft { display: block; font-size: var(--text-small); }
 .rows .under label { min-height: 44px; border: 0; color: var(--soft); }
 .rows .under input[type="range"] { flex: 1; width: auto; min-width: 0; }
 .under label > span { min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
@@ -649,6 +650,7 @@ dialog ol { padding-left: var(--s5); display: grid; gap: var(--s1); }
 #speed { margin-right: auto; padding: 0 var(--s1); overflow: hidden; color: var(--soft); font-size: var(--text-small); font-variant-numeric: tabular-nums; white-space: nowrap; text-overflow: ellipsis; }
 .peek.full { padding: 0; background: black; }
 .peek.full #screen, .peek.full #waiting { border-radius: 0; }
+.peek.display #view { place-items: end center; } /* what is over is black, beside the camera of a MacBook */
 .peek.full:not(.moving) { cursor: none; }
 .peek.full #bar { position: fixed; left: 50%; bottom: 28px; translate: -50% 0; padding: var(--s2); border-radius: var(--round-card); background: var(--ground); transition: opacity .3s; }
 .peek.full #bar .badge { margin: 0 0 0 var(--s2); }

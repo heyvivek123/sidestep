@@ -26,6 +26,7 @@ from .power import Power
 from .protocol import Connection, ProtocolError
 from .scenes import SceneError, Scenes
 from .screens import ScreenError, Screens
+from .second import SINCE, SecondScreen
 from .webcam import Webcam
 from .sound import ROUTES, GuestSound, HostSound
 from .transfers import MAX_IMAGE, Offer, Transfers, check_files
@@ -44,7 +45,7 @@ DESK_SETTINGS = (*SWITCHES[len(OWN):], "edge_delay_ms")  # decided by the host f
 # What a computer may ask its host to do, so that both windows can do the same.
 SHARED = ("move_device", "set_device", "set_look", "switch", "set_locked", "forget_device",
           "start_pairing", "cancel_pairing", "set_setting",
-          "set_camera", "use_scene", "add_scene", "change_scene", "remove_scene")
+          "set_camera", "set_second_screen", "use_scene", "add_scene", "change_scene", "remove_scene")
 DEVICE_OPTIONS = {
     "speed": lambda v: min(3.0, max(0.25, float(v))),
     "swap_ctrl_meta": bool,
@@ -82,6 +83,7 @@ class Engine:
         self.fingerprint = security.own_fingerprint(self.certificate)
         self.role = None
         self.on_appearance = lambda mode: None  # set by the window
+        self.on_extend = lambda id_, on: None  # likewise: be a screen of that computer, or stop
         self._tasks = []
         self.transfers = Transfers(self)
         self.updates = Updates(self)
@@ -473,6 +475,9 @@ class Link:
         self.battery = None
         self.delays = deque(maxlen=60)  # milliseconds there and back, newest last
 
+    def speaks(self, wanted):
+        return _newer(self.version, wanted)
+
 
 def _newer(version, wanted):
     """Whether a version such as "0.11.0" is at least this one."""
@@ -509,6 +514,7 @@ class Host:
         self.code = None
         self.error = None
         self.sound = HostSound(self)
+        self.second = SecondScreen(self)
         self.engine.webcam.said.clear()
         self.offers = {}  # transfer id -> Offer waiting for its guest
         self._server = None
@@ -537,9 +543,11 @@ class Host:
         self._stop_shortcuts = self.backend.watch_shortcuts(
             lambda digit: self.engine.loop.call_soon_threadsafe(self._shortcut, digit))
         self.sound.start()
+        await self.second.start()
 
     async def stop(self):
         self._go_local()
+        await self.second.stop()
         self._cancel_crossing()
         self._stop_shortcuts()
         await self.sound.stop()
@@ -557,6 +565,7 @@ class Host:
             "active": self.active.id if self.active else None,
             **self.scenes.state(),
             "camera": self.camera(),
+            "second": self.second.view(),
             "devices": [
                 {
                     "id": id_, "name": d["name"], "os": d["os"], "x": d["x"], "y": d["y"],
@@ -575,7 +584,7 @@ class Host:
         state = self.state()
         return {
             **{key: self.config[key] for key in ("id", "name", "look", *DESK_SETTINGS)},
-            **{key: state[key] for key in ("locked", "active", "devices", "scenes", "scene", "camera")},
+            **{key: state[key] for key in ("locked", "active", "devices", "scenes", "scene", "camera", "second")},
             "os": self.backend.os_name, "address": lan_address(), "code": self._code(link.id),
             "battery": self.engine.battery,
         }
@@ -663,6 +672,20 @@ class Host:
             self.engine.webcam.change(changes)
         except ProtocolError as e:
             raise UserError(str(e)) from None
+
+    def do_set_second_screen(self, id, on):
+        """Have a computer be one more screen of this one."""
+        link = self.links.get(id)
+        if not on:
+            self.second.turn(link, False)
+        elif not self.second.extra:
+            raise UserError("That needs a Windows PC as the main computer.")
+        elif not link:
+            raise UserError("That computer is not connected.")
+        elif not link.speaks(SINCE):
+            raise UserError(f"{link.options['name']} needs the newest Rybbon first.")
+        else:
+            self.second.turn(link, True)
 
     async def do_forget_device(self, id):
         self.config["devices"].pop(id, None)
@@ -816,6 +839,7 @@ class Host:
         link = self.links[id_] = Link(connection, id_, device, screen, version)
         self.sound.update()
         self.settings_changed()
+        self.second.joined(link)
         return link
 
     async def _pair(self, connection, id_, name, os_name):
@@ -985,7 +1009,8 @@ class Host:
         """
         dx, dy = DIRECTIONS[direction]
         x, y = (self.active.options["x"], self.active.options["y"]) if self.active else (0, 0)
-        spots = {(l.options["x"], l.options["y"]): l for l in self.links.values()}
+        # One that is a screen of this computer is reached as such, without leaving it.
+        spots = {(l.options["x"], l.options["y"]): l for l in self.links.values() if l.id != self.second.id or self.second.status != "on"}
         spots[0, 0] = "local"
         while max(abs(x), abs(y)) <= GRID:
             x, y = x + dx, y + dy
@@ -1230,7 +1255,8 @@ class Guest:
         self._asked = {}  # number -> Future for the answer of a host
         self._numbers = itertools.count()
         self.versions = {}  # host id -> which Rybbon it runs
-        self.awake = set()  # hosts that ask this computer not to sleep
+        self.awake = set()  # hosts that ask this computer not to sleep, and "screen" while it is one
+        self.extends = None  # the host that this computer is a screen of
         self.status = {}  # host id -> message explaining why it is not connected
         self.controlled_by = None
         self.keys, self.buttons = set(), set()
@@ -1490,6 +1516,7 @@ class Guest:
                 self.desks.pop(id_, None)
                 await self.sound.closed(id_)
                 self._stay_up(id_, False)
+                self.engine.loop.call_later(10, lambda: id_ in self.sessions or self.extend(id_, False))
             if self.controlled_by is connection:
                 self._release()
             await connection.close()
@@ -1533,6 +1560,24 @@ class Guest:
     def _stay_up(self, id_, on):
         (self.awake.add if on else self.awake.discard)(id_)
         self.engine.keep_awake(bool(self.awake))
+
+    def extend(self, id_, on):
+        """Be a screen of that computer, or stop."""
+        if on != (self.extends == id_):
+            if on or self.extends == id_:
+                self._stay_up("screen", on)
+                self.extends = id_ if on else None
+                self.engine.on_extend(id_, on)
+
+    def screen_closed(self, id_):
+        """The person has closed the window that was a screen."""
+        if self.extends == id_:
+            self.extend(id_, False)
+            self.engine.spawn(self._say_closed())
+
+    async def _say_closed(self):
+        with contextlib.suppress(UserError):
+            await self.ask("set_second_screen", {"id": self.config["id"], "on": False})
 
     async def open_channel(self, id_, channel):
         host = self.config["hosts"][id_]
@@ -1628,6 +1673,8 @@ class Guest:
                 answer = self._asked.get(m["n"])
                 if answer and not answer.done():
                     answer.set_result(m["problem"])
+            elif kind == "extend":
+                self.extend(id_, bool(m["on"]))
             elif kind == "awake":
                 self._stay_up(id_, bool(m["on"]))
             elif kind == "lock":

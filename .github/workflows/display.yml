@@ -6,6 +6,8 @@ on:
       - sidestep/backends/windisplay.py
       - packaging/get_display.py
       - packaging/try_display.py
+      - packaging/try_second.py
+      - sidestep/second.py
       - .github/workflows/display.yml
 
 permissions:
@@ -29,6 +31,7 @@ jobs:
           Export-Certificate -Cert $made.SignerCertificate -FilePath maker.cer | Out-Null
           Import-Certificate -FilePath maker.cer -CertStoreLocation Cert:\LocalMachine\TrustedPublisher | Out-Null
       - run: python -u packaging/try_display.py
+      - run: python -u packaging/try_second.py
       - if: always()
         shell: pwsh
         run: |
@@ -37,3 +40,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: display, path: display.jpg }
+
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install -q -e .
+      - run: python -u packaging/try_second.py

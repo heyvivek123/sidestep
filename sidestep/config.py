@@ -15,6 +15,7 @@ DEFAULTS = {
     "edge_delay_ms": 60,
     "clipboard": True,
     "share_screen": True,  # whether the others may look at this screen
+    "screen_scaled": False,  # host side: whether the extra screen has had its first scale; see second.py
     "keep_awake": False,  # host side, like the three below; it tells the guests
     "lock_together": False,
     "stay_full_screen": False,

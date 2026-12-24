@@ -147,6 +147,26 @@ def fill_screen(window):
     AppHelper.callAfter(toggle)
 
 
+def cover_screen(window):
+    """Have a window without a frame cover the screen, with the menu bar and the Dock, in every space. Unlike with
+    fill_screen, nothing moves aside for it, and it works while another app is in use."""
+    if sys.platform != "darwin":
+        return  # it was made that way
+    import AppKit
+    from PyObjCTools import AppHelper
+
+    def cover():
+        own = window.native
+        own.setStyleMask_(AppKit.NSWindowStyleMaskBorderless)
+        own.setLevel_(AppKit.NSStatusWindowLevel + 1)
+        own.setCollectionBehavior_(AppKit.NSWindowCollectionBehaviorCanJoinAllSpaces | AppKit.NSWindowCollectionBehaviorStationary
+                                   | AppKit.NSWindowCollectionBehaviorFullScreenAuxiliary)
+        own.setFrame_display_((own.screen() or AppKit.NSScreen.mainScreen()).frame(), True)
+        own.orderFrontRegardless()
+
+    AppHelper.callAfter(cover)
+
+
 def to_front():
     """Let a dialog that is about to open come in front of other apps."""
     if sys.platform == "darwin":

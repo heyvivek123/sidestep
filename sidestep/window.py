@@ -164,7 +164,8 @@ def serve(engine, on_show, on_hide, on_quit, choose_folder=None, choose_files=No
                 text = json.dumps(about).encode()
                 self.wfile.write(struct.pack(">I", len(text)) + text + struct.pack(">I", len(data)) + data)
 
-            engine.screens.film(args["of"], int(args["width"]), args.get("video", "").split(","), send)
+            engine.screens.film(args["of"], int(args["width"]), args.get("video", "").split(","), send,
+                                "display" if args.get("what") == "display" else "film")
 
         def do_GET(self):
             name = self.path.removeprefix(prefix) if self.path.startswith(prefix) else None

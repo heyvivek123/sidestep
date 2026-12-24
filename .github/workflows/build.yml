@@ -88,6 +88,7 @@ jobs:
       - run: pip install -q -e .[test] pyinstaller pillow
       - run: pytest -q -rs -rP
       - run: python packaging/build_camera.py
+      - run: python packaging/get_display.py
       - name: Use the camera as other programs do
         run: |
           pip install -q opencv-python-headless

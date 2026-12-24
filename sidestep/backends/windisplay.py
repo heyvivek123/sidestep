@@ -8,6 +8,7 @@ of it while a computer shows it, as windows would get lost there.
 import ctypes
 import functools
 import os
+import struct
 import subprocess
 import sys
 import time
@@ -105,8 +106,11 @@ def area():
     return _place(device.name) if device and device.flags & 1 else None
 
 
-def turn_on(wanted, side="right"):
-    """Make it part of the desktop, on that side of the main screen, in the size nearest to the wanted one. Gives its place."""
+def turn_on(wanted, side="right", scale=None):
+    """Make it part of the desktop, on that side of the main screen, in the size nearest to the wanted one. Gives its place.
+
+    scale: how much larger everything should be there than on a screen with few pixels, or None to leave that.
+    """
     device = _ours()
     if not device:
         raise ScreenError(NOT_INSTALLED)
@@ -122,6 +126,8 @@ def turn_on(wanted, side="right"):
     end = time.monotonic() + 5
     while time.monotonic() < end:
         if place := area():
+            if scale:
+                enlarge(scale)
             return place
         time.sleep(.05)
     raise ScreenError("Windows did not turn on the extra screen.")
@@ -147,6 +153,53 @@ def nearest(wanted):
     """The size with the shape of that screen, as sharp as it can show."""
     shape = wanted[0] / wanted[1]
     return min(SIZES, key=lambda s: (round(abs(s[0] / s[1] - shape), 1), abs(s[0] - wanted[0])))
+
+
+SCALES = (100, 125, 150, 175, 200, 225, 250, 300, 350, 400, 450, 500)  # percent, as in the settings of Windows
+
+
+class _Path(ctypes.Structure):
+    _fields_ = [("source_adapter", ctypes.c_int64), ("source", w.UINT), ("rest", ctypes.c_byte * 60)]
+
+
+def _header(kind, path, more):
+    """What Windows wants to know about a screen, with room for that many numbers more."""
+    size = 20 + 4 * more
+    data = (ctypes.c_byte * size)()
+    ctypes.memmove(data, struct.pack("<iIqI", kind, size, path.source_adapter, path.source), 20)
+    return data
+
+
+def _path():
+    """How the window system knows the extra screen."""
+    user, device = _user(), _ours()
+    paths, modes = w.UINT(), w.UINT()
+    if not device or user.GetDisplayConfigBufferSizes(2, ctypes.byref(paths), ctypes.byref(modes)):
+        return None
+    found, spare = (_Path * paths.value)(), (ctypes.c_byte * (64 * modes.value))()
+    if user.QueryDisplayConfig(2, ctypes.byref(paths), found, ctypes.byref(modes), spare, None):
+        return None
+    for path in found[:paths.value]:
+        name = _header(1, path, 16)
+        if not user.DisplayConfigGetDeviceInfo(name) and bytes(name)[20:].decode("utf-16-le").split("\0")[0] == device.name:
+            return path
+    return None
+
+
+def enlarge(scale):
+    """Set how large text and everything else is on the extra screen, the nearest there is. Windows has no official way
+    to do that, only the one its settings use, so it may fail. The person can still set it there."""
+    path = _path()
+    if not path:
+        return
+    about = _header(-3, path, 3)
+    if _user().DisplayConfigGetDeviceInfo(about):
+        return
+    least, _, most = struct.unpack("<3i", bytes(about)[20:])  # counted from what Windows recommends
+    chosen = min(range(len(SCALES)), key=lambda i: abs(SCALES[i] - scale * 100))
+    change = _header(-4, path, 1)
+    ctypes.memmove(ctypes.byref(change, 20), struct.pack("<i", max(least, min(most, chosen + least))), 4)
+    _user().DisplayConfigSetDeviceInfo(change)
 
 
 # --- Installing it. From here on, as an administrator.

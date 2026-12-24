@@ -66,7 +66,7 @@ def tell_running_copy(directory, command):
 class App:
     def __init__(self, config):
         self.config = config
-        self.window = self.panel = self.peek = None
+        self.window = self.panel = self.peek = self.second = None
         self.page = threading.Lock()  # held while the page is freed or restored
         self.page_freed = self.hidden = False
         self.free_timer = None
@@ -77,6 +77,7 @@ class App:
         self.server, self.url = window.serve(
             self.engine, self.show, self.hide, self.quit, self.choose_folder, self.choose_files, self.on_panel, self.on_watch)
         self.engine.updates.quit = self.quit
+        self.engine.on_extend = lambda id_, on: threading.Thread(target=self.on_extend, args=(id_, on), daemon=True).start()
         self.engine.updates.hidden = lambda: self.hidden or not self.window
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         address = config.dir / "address"
@@ -161,6 +162,28 @@ class App:
     def _peek_closed(self):
         self.peek = None
 
+    def on_extend(self, id_, on):
+        """Be one more screen of another computer: a window that covers everything, or no longer."""
+        with self.page:
+            if self.second:
+                window, self.second = self.second, None
+                window.destroy()
+            if not on or not self.window or self.quitting:
+                return
+            import webview
+            self.second = window = webview.create_window(
+                self.engine.name_of(id_), self.url + "peek?" + urllib.parse.urlencode({"id": id_, "what": "display"}),
+                frameless=True, easy_drag=False, on_top=True, fullscreen=sys.platform != "darwin", background_color="#000000")
+
+            def closed():
+                if self.second is window:
+                    self.second = None
+                    self.engine.loop.call_soon_threadsafe(self.engine.role.screen_closed, id_)
+
+            window.events.closed += closed
+            tray.cover_screen(window)
+            print("Being a screen of another computer")
+
     def hide(self):
         """Close the window but keep running in the background."""
         if not self.window:
@@ -184,7 +207,7 @@ class App:
             if self.quitting or self.page_freed or not self.hidden:
                 return
             # The page may be the one reading the file, and on Windows both windows share a browser.
-            if self.engine.transfers.busy() or self.peek:
+            if self.engine.transfers.busy() or self.peek or self.second:
                 self._free_soon()
                 return
             try:
@@ -209,8 +232,9 @@ class App:
             threading.Timer(0.05, self._destroy).start()
 
     def _destroy(self):
-        if self.peek:
-            self.peek.destroy()
+        for window in (self.peek, self.second):
+            if window:
+                window.destroy()
         self.window.destroy()
 
     def may_end(self, system):
@@ -287,8 +311,18 @@ def main():
     parser.add_argument("--quit", action="store_true", help="stop the running copy")
     parser.add_argument("--browser", action="store_true", help="open in the web browser instead of a window")
     parser.add_argument("--no-window", action="store_true", help="only print the window's address")
+    parser.add_argument("--install-display", action="store_true", help=argparse.SUPPRESS)  # as an administrator, on Windows
+    parser.add_argument("--remove-display", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--version", action="version", version=__version__)
     args, _ = parser.parse_known_args()  # macOS can add arguments of its own
+
+    if args.install_display or args.remove_display:
+        from .backends import windisplay
+        try:
+            windisplay.install() if args.install_display else windisplay.remove()
+        except Exception as e:
+            fail(f"The extra screen could not be {'installed' if args.install_display else 'removed'}: {e}")
+        return
 
     config = Config()
     lock = take_lock(config.dir)

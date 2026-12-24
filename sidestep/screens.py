@@ -95,14 +95,14 @@ class Screens:
             return {"X-Status": watch.status, "X-Detail": urllib.parse.quote(watch.detail), "X-Number": str(watch.number),
                     "X-Cursor": point()}, watch.picture if watch.number > after else b""
 
-    def film(self, id_, width, video, send):
+    def film(self, id_, width, video, send, what="film"):
         """Hand send() all there is to see and to know, as it comes, until it raises. For the threads of the window's server."""
         video = codecs(video)
         watch = told = None
         while True:
-            now_on = self.watches.get(("film", id_))
+            now_on = self.watches.get((what, id_))
             if not now_on or now_on.task.done():
-                now_on = asyncio.run_coroutine_threadsafe(self._begin("film", id_, width, video), self.engine.loop).result(5)
+                now_on = asyncio.run_coroutine_threadsafe(self._begin(what, id_, width, video), self.engine.loop).result(5)
             if now_on is not watch:
                 watch, last, lost, asked = now_on, 0, True, False  # lost: until a picture comes that stands by itself
             if (watch.width, watch.video) != (width, video):
@@ -253,7 +253,7 @@ class Screens:
             host, of, what = self.engine.role, request.get("of"), request.get("what")
             name = host.config["devices"][id_]["name"]
             if of == host.config["id"]:
-                await self.show(connection, request.get("width"), name, what, request.get("video"))
+                await self.show(connection, request.get("width"), name, what, request.get("video"), id_)
             elif of in host.links and of != id_:
                 far = await self.summon(host.links[of], request.get("width"), what, codecs(request.get("video")))
                 try:
@@ -265,21 +265,25 @@ class Screens:
         else:
             raise ProtocolError("malformed message")
 
-    async def show(self, connection, width, name, what="screen", video=()):
+    async def show(self, connection, width, name, what="screen", video=(), id_=None):
         """Show this computer's screen or camera until the other side goes."""
-        if what != "camera":
+        second = getattr(self.engine.role, "second", None) if what == "display" else None  # the screen that is there for it
+        if what != "camera" and not second:
             self.watched_by[connection] = name
         self._showing.add(asyncio.current_task())
-        tasks = []
+        tasks, opened = [], False
         view = {"width": _width(width), "video": codecs(video), "camera": None}
         try:
-            if what != "camera" and not self.engine.config["share_screen"]:
+            if second:
+                await second.open(id_, _width(width))
+                opened = True
+            elif what != "camera" and not self.engine.config["share_screen"]:
                 raise ScreenError(f"{self.engine.config['name']} does not let other computers see its screen. Turn that on in Settings there.")
             ready = _Way()
             tasks = [asyncio.create_task(t) for t in (
                 self._listen(connection, view, ready), protocol.keep_alive(connection),
                 *([self._film_camera(lambda picture: _send(connection, picture, ready), ready)] if what == "camera"
-                  else [self._point(connection, view), self._film(connection, view, ready)]))]
+                  else [self._point(connection, view), self._film(connection, view, ready, second)]))]
             done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             done.pop().result()
         except ScreenError as e:
@@ -293,6 +297,8 @@ class Screens:
             await asyncio.gather(*tasks, return_exceptions=True)
             if view["camera"]:
                 await asyncio.shield(asyncio.to_thread(view["camera"].close))
+            if opened:
+                second.closed()
 
     async def _listen(self, connection, view, ready):
         while True:
@@ -325,17 +331,20 @@ class Screens:
                 connection.send("cursor", at=at)
             await asyncio.sleep(CURSOR_EVERY)
 
-    async def _film(self, connection, view, ready):
-        """Send a picture whenever something has changed and the one before has been seen."""
+    async def _film(self, connection, view, ready, second=None):
+        """Send a picture whenever something has changed and the one before has been seen. second: only of that screen."""
         backend, asked, taken, film = self.engine.backend, None, 0.0, False
         while True:
             await ready.wait()
             pause = LOW_EVERY["screen"] if self.engine.power.low else 0 if film else EVERY  # a film keeps its own time
             if (wait := taken + pause - time.monotonic()) > 0:
                 await asyncio.sleep(wait)
-            camera, at = view["camera"], self._cursor()
+            camera = view["camera"]
+            at = (await second.place())[:2] if second else self._cursor()
             wanted = view["width"], view["video"]
-            if not camera or wanted != asked or at and not _within(at, camera.area) and _within(at, backend.screen()):
+            moved = second.area != camera.area if second and camera else (
+                camera and at and not _within(at, camera.area) and _within(at, backend.screen()))
+            if not camera or wanted != asked or moved:
                 # First, at another size, or on the monitor that the cursor has gone to.
                 view["camera"] = None
                 if camera:

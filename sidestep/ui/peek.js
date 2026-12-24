@@ -1,7 +1,8 @@
 "use strict";
 /* The small window that shows another computer's screen. */
 
-const of = new URLSearchParams(location.search).get("id");
+const asked = new URLSearchParams(location.search), of = asked.get("id");
+const display = asked.get("what") === "display"; // this whole computer is a screen of the other one
 let now = { status: "", cursor: null, detail: "" }; // what is known of the picture
 let seen = false; // whether there is a picture
 
@@ -11,7 +12,7 @@ const isFull = () => innerWidth >= screen.width && innerHeight >= screen.height 
 /** As many pixels as fit here, in steps, so that resizing does not keep starting over. */
 function wanted() {
   const wide = $("view").clientWidth * devicePixelRatio;
-  return [800, 1280, 1920, 2560].find((step) => wide <= step * 1.1) || 3840;
+  return [800, 1280, 1920, 2560].find((step) => wide <= step * 1.1) || (display ? 2560 : 3840);
 }
 
 /** The picture as large as it goes, and the cursor on it. */
@@ -27,7 +28,7 @@ function draw() {
   const live = now.status === "live" && seen, was = $("screen").hidden;
   $("screen").hidden = !live;
   $("waiting").hidden = live;
-  say($("live"), live ? "Live" : now.status === "failed" ? "Not available" : "Connecting");
+  say($("live"), live ? display ? `A screen of ${find(of)?.name ?? "the other computer"}` : "Live" : now.status === "failed" ? "Not available" : "Connecting");
   $("live").classList.toggle("on", live);
   say($("waiting-why"), now.status === "failed" ? now.detail : "Connecting to its screen");
   if (live && was) reveal([$("screen")]);
@@ -37,9 +38,12 @@ function draw() {
 function render() {
   applyTheme();
   const c = find(of);
-  document.body.classList.toggle("full", isFull());
+  document.body.classList.toggle("full", display || isFull());
+  document.body.classList.toggle("display", display);
+  $("fill").hidden = display;
+  $("stop").hidden = !display;
   $("fill").textContent = isFull() ? "Make it small" : "Fill the screen";
-  $("go").hidden = !c || !desk?.online;
+  $("go").hidden = display || !c || !desk?.online;
   if (!c) return;
   document.title = c.name;
   $("picture").ariaLabel = `The screen of ${c.name}`;
@@ -65,9 +69,10 @@ const fill = async () => {
   const { browser } = await request("watch", { method: "POST" });
   if (browser) document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
 };
+$("stop").onclick = () => run("set_second_screen", { id: state.id, on: false });
 $("fill").onclick = () => fill().catch((e) => toast(e.message));
 addEventListener("keydown", async (e) => {
-  if (e.key !== "Escape") return;
+  if (e.key !== "Escape" || display) return;
   if (isFull()) fill();
   else if ((await request("watch?close", { method: "POST" })).browser) close();
 });
@@ -76,11 +81,13 @@ addEventListener("contextmenu", (e) => e.preventDefault());
 
 // In full screen the bar shows only while the mouse moves.
 let idle;
-addEventListener("pointermove", () => {
+const moving = () => {
   document.body.classList.add("moving");
   clearTimeout(idle);
   idle = setTimeout(() => document.body.classList.remove("moving"), 2200);
-});
+};
+addEventListener("pointermove", moving);
+addEventListener("pointerdown", moving);
 
 refresh();
 keepRefreshing();
@@ -204,7 +211,7 @@ async function follow() {
     addEventListener("resize", changed);
     document.addEventListener("visibilitychange", changed);
     try {
-      const answer = await fetch("film?" + new URLSearchParams({ of, width, video: playable }), { signal: stop.signal });
+      const answer = await fetch("film?" + new URLSearchParams({ of, width, video: playable, what: display ? "display" : "film" }), { signal: stop.signal });
       for await (const [about, data] of parts(answer.body)) {
         now = { status: about.status, detail: about.detail, cursor: about.cursor };
         if (about.codec === "jpeg") {

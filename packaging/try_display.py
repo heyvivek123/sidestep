@@ -67,7 +67,7 @@ def main():
     assert backend.screen() == before, (backend.screen(), before)
     for side, size in (("right", (2560, 1600)), ("left", (1470, 956)), ("up", (1920, 1080)), ("right", (2560, 1600))):
         begun = time.monotonic()
-        area = display.turn_on(size, side)
+        area = display.turn_on(size, side, 1.75 if side == "right" else None)
         print(f"On, {side}: {area} in {time.monotonic() - begun:.2f} s; the desktop is {backend.screen()}")
         assert area[2:] == display.nearest(size)
         backend.warp(area[0] + 50, area[1] + 60)
@@ -75,6 +75,11 @@ def main():
         assert backend.cursor() == (area[0] + 50, area[1] + 60), backend.cursor()
         if side == "right" and size[0] == 2560:
             show("On")
+            asked = display._header(-3, display._path(), 3)
+            display._user().DisplayConfigGetDeviceInfo(asked)
+            least, now, _ = display.struct.unpack("<3i", bytes(asked)[20:])
+            print(f"Scale {display.SCALES[now - least]} %")
+            assert display.SCALES[now - least] == 175
             film(area)
         begun = time.monotonic()
         display.turn_off()

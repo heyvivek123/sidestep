@@ -959,3 +959,102 @@ def test_the_camera_needs_two_different_computers(pair):
     wait(lambda: guest.do("state", {})["desk"]["camera"]["status"] == "ready" and getattr(guest.backend, "shown", None))
     guest.backend.shown.wanted = True
     wait(lambda: len(guest.backend.shown.pictures) > 5)
+
+
+class Extra:
+    """Stands in for the screen that Windows can have without a monitor."""
+    PLACE = (1280, 0, 2560, 1600)
+
+    def __init__(self, there=True, allowed=True):
+        self.there, self.allowed, self.now, self.asked = there, allowed, None, []
+
+    def installed(self):
+        return self.there
+
+    def ask(self, what):
+        time.sleep(.3)
+        self.there = self.allowed
+        return self.allowed
+
+    def turn_on(self, size, side, scale):
+        self.asked.append((size, side, scale and round(scale, 1)))
+        self.now = self.PLACE
+        return self.now
+
+    def turn_off(self):
+        self.now = None
+
+    def area(self):
+        return self.now
+
+
+def test_the_guest_as_a_second_screen(pair):
+    host, guest = pair
+    mac, second = guest.config["id"], host.role.second
+    status = lambda: host.do("state", {})["second"]["status"]
+    turn = lambda on, engine=host: engine.do("set_second_screen", {"id": mac, "on": on})
+    wait(lambda: guest.do("state", {})["desk"])
+    windows, seen = [], []
+    guest.on_extend = lambda id_, on: windows.append(on)
+    with pytest.raises(UserError, match="Windows PC"):
+        turn(True)
+
+    class Screen(Film):
+        def __init__(self, width, near, video=()):
+            super().__init__(width, near, video)
+            self.area = extra.now or (0, 0, 1280, 1024)
+
+    host.backend.camera = Screen
+    extra = second.extra = Extra(there=False, allowed=False)
+
+    def window(stop):
+        """The window on the guest, for as long as stop does not say so."""
+        def send(about, data):
+            seen.append(about)
+            if stop():
+                raise EOFError
+        with pytest.raises(EOFError):
+            guest.screens.film(host.config["id"], 2560, ["h264"], send, "display")
+
+    # The person says no to installing it.
+    turn(True)
+    assert status() == "installing"
+    wait(lambda: status() == "off" and "not installed" in (host.do("state", {})["error"] or ""))
+    assert not windows and not extra.asked
+    # It is installed, and the window opens on the guest. Until that asks, the desktop is as it was.
+    extra.allowed = True
+    turn(True)
+    wait(lambda: windows == [True])
+    assert status() == "opening" and not extra.now
+    done = threading.Event()
+    showing = threading.Thread(target=window, args=(done.is_set,))
+    showing.start()
+    wait(lambda: status() == "on" and extra.now and any(about.get("codec") for about in seen))
+    assert extra.asked == [((2560, 1920), "right", 1.6)]
+    assert not host.do("state", {})["watched_by"]
+    # The cursor stays on the host: that side leads to the extra screen now, and not to the guest.
+    assert host.role._neighbour("right") is None
+    # Elsewhere on the desktop, and turned off in the settings of the system.
+    extra.now = (-2560, 0, 2560, 1600)
+    wait(lambda: second.area == extra.now)
+    wait(lambda: status() == "on")
+    # The window on the guest is closed by hand.
+    guest.loop.call_soon_threadsafe(guest.role.screen_closed, host.config["id"])
+    done.set()
+    wait(lambda: status() == "off" and not extra.now)
+    showing.join(5)
+    assert windows == [True, False] and host.role._neighbour("right")
+    # Turned on in the window of the guest. What it looks like is up to the person by now. Then the guest goes quiet.
+    turn(True, guest)
+    done.clear()
+    showing = threading.Thread(target=window, args=(done.is_set,))
+    showing.start()
+    wait(lambda: status() == "on")
+    assert extra.asked[-1][2] is None
+    done.set()
+    wait(lambda: status() == "off" and not extra.now, 15)
+    assert windows == [True, False, True, False]
+    # Nobody else may ask for it, nor when it is off.
+    seen.clear()
+    window(lambda: any(about["status"] == "failed" for about in seen))
+    assert not extra.now

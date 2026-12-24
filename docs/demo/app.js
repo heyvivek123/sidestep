@@ -664,6 +664,10 @@ function renderPanel(d) {
   panel.send.hidden = !reaches(d.id);
   panel.see.hidden = d.here || !d.online || !desk.online;
   panel.actions.hidden = panel.send.hidden && panel.see.hidden;
+  const second = desk.second?.id === d.id && desk.second.status;
+  panel.extend.hidden = d.main || !desk.online || !d.online || !desk.second?.able;
+  panel.extending.checked = Boolean(second);
+  say(panel.extendHint, { installing: "Windows is asking for your permission", opening: "Opening" }[second] || "");
   panel.colour.show(d.look);
   if (d.main) return;
   if (document.activeElement !== panel.speed) panel.showSpeed(panel.speed.value = d.speed);
@@ -707,7 +711,7 @@ function buildPanel(d) {
       ...foldLine("mouse-keys", "Mouse and keys", el("div", { className: "under" },
         el("label", {}, "Cursor speed", speed, number),
         el("label", {}, `Swap Ctrl and ${{ macos: "Cmd", windows: "Windows key" }[d.os] || "Cmd or Windows key"}`, panel.options.swap_ctrl_meta),
-        el("label", {}, "Reverse scrolling", panel.options.invert_scroll)))),
+        el("label", {}, "Reverse scrolling", panel.options.invert_scroll))), panel.extend),
     d.here ? "" : el("button", {
       id: "forget", className: "plain danger", textContent: "Remove computer",
       onclick: () => confirmAction(`Remove ${panel.name.textContent}?`,
@@ -723,9 +727,12 @@ function panelTop(d) {
     hero: el("div"), tag: badge("In control", true), name: el("b"), about: el("span"), jumpText: el("span"),
     jump: el("button", { id: "switch", className: "dark" }),
     send: el("button", { id: "send", className: "white", onclick: () => chooseFiles(d.id) }, icon("file"), "Send files"),
+    extending: el("input", { type: "checkbox", className: "switch", id: "extend", onchange: (e) => run("set_second_screen", { id: d.id, on: e.target.checked }) }),
+    extendHint: el("span", { className: "soft" }),
     see: el("button", { id: "see", className: "white", onclick: () => seeScreen(d.id) }, icon("eye"), "See screen"),
   };
   top.actions = el("div", { className: "two" }, top.send, top.see);
+  top.extend = el("label", { className: "extend" }, el("span", {}, "Second screen", top.extendHint), top.extending);
   top.tag.hidden = true;
   top.hero.append(top.tag, el("div", { className: "label" }, top.name, top.about));
   top.jump.append(top.jumpText, icon("right"));
