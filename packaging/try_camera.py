@@ -14,7 +14,6 @@ import time
 import winreg
 from pathlib import Path
 
-import cv2
 from PIL import Image
 
 from sidestep import protocol
@@ -24,6 +23,17 @@ from sidestep.config import Config
 from sidestep.engine import Engine
 
 ORANGE = 230, 120, 10
+PROGRAM = """
+import cv2, time
+camera = cv2.VideoCapture(0, cv2.CAP_DSHOW)
+assert camera.isOpened(), "programs do not find the camera"
+camera.read()
+begun, good = time.monotonic(), 0
+while time.monotonic() - begun < 6:
+    found, picture = camera.read()
+    good += found
+print(good, picture.shape[1], picture.shape[0], *picture[360, 640])
+"""
 PAGE = b"""<video id=v muted autoplay></video><script>(async () => { let said; try {
   const media = navigator.mediaDevices, stop = (s) => s.getTracks().forEach((t) => t.stop());
   const all = (await media.enumerateDevices()).filter((d) => d.kind === 'videoinput');
@@ -84,17 +94,13 @@ host.do("set_camera", {"changes": {"on": True}})
 wait(lambda: camera()["status"] == "ready" and camera()["names"] == ["Orange"])
 assert not Orange.open
 
-program = cv2.VideoCapture(0, cv2.CAP_DSHOW)
-assert program.isOpened(), "programs do not find the camera"
-wait(lambda: Orange.open, 5)
-begun, count = time.monotonic(), 0
-while time.monotonic() - begun < 5:
-    good, picture = program.read()
-    count += good
-print(count, "pictures in 5 s", picture.shape, picture[360, 640].tolist(), camera()["status"])
-assert picture.shape == (720, 1280, 3) and max(abs(a - b) for a, b in zip(picture[360, 640], ORANGE[::-1])) < 6 and count > 100
-assert camera()["status"] == "live"
-program.release()
+program = subprocess.Popen([sys.executable, "-c", PROGRAM], stdout=subprocess.PIPE, text=True)
+wait(lambda: Orange.open, 20)
+wait(lambda: camera()["status"] == "live")
+said = program.communicate(timeout=30)[0].split()
+print("OpenCV:", said)
+good, width, height, *colour = map(int, said)
+assert good > 100 and (width, height) == (1280, 720) and max(abs(a - b) for a, b in zip(colour, ORANGE[::-1])) < 6
 wait(lambda: not Orange.open)
 print("the camera went off when the program was done")
 
