@@ -483,13 +483,22 @@ button.screen.lifted { z-index: 3; scale: 1.08; cursor: grabbing; transition: sc
 /* Scenes: the tiles, and what the chosen one sets */
 .page > .scenes-page { flex: 1; grid-template-columns: minmax(0, 1fr) 352px; align-content: stretch; gap: var(--s6); }
 .scenes-main { display: flex; flex-direction: column; gap: var(--s4); min-width: 0; }
-#scenes { flex: 1; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); grid-auto-rows: minmax(210px, 1fr); }
-#scenes .tile { border-radius: var(--round-card); }
-#scenes .label span { max-width: 30ch; margin: var(--s1) auto 0; line-height: 1.35; }
-.tile.new { align-items: center; gap: var(--s1); background: var(--card); font-size: var(--text-heading); font-weight: 500; }
-.tile.new:hover:not(:disabled) { background: var(--raised); }
-.tile.new svg { width: 22px; height: 22px; margin-bottom: var(--s1); }
-.tile.new .soft { font-weight: 400; }
+#scenes { flex: 1; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); grid-auto-rows: minmax(300px, 1fr); }
+#scenes .tile { position: relative; align-items: center; gap: 0; border-radius: var(--round-card); background: var(--card); text-align: center; }
+#scenes .orb { width: min(100%, 176px); margin-bottom: var(--s5); }
+#scenes .badge { position: absolute; right: var(--s4); top: var(--s4); }
+#scenes .label b { font-size: var(--text-heading); }
+#scenes .label span { max-width: 30ch; min-height: 2.7em; margin: var(--s1) auto 0; /* two lines, so that all balls are level */ color: var(--soft); font-size: var(--text-button); font-weight: 400; line-height: 1.35; }
+@media (hover: hover) { /* the buttons take the place of the words, so that the ball stays where it is */
+  #scenes .more { grid-template-rows: 1fr; margin-top: -44px; pointer-events: none; }
+  #scenes .new .label { padding-bottom: 12px; } /* what they take up below */
+  #scenes .label span { transition: opacity .25s; }
+  #scenes .opens:is(:hover, :focus-within) .label span { opacity: 0; }
+  #scenes .opens:is(:hover, :focus-within) .more { pointer-events: auto; }
+}
+.tile.new .orb { display: grid; place-items: center; background: var(--ground); transition: background-color .2s; }
+.tile.new:hover:not(:disabled) .orb { background: var(--raised); }
+.tile.new svg { width: 22px; height: 22px; }
 #scene > .row { min-height: 28px; padding: 0 var(--s1); }
 #scene h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #scene .card { padding-inline: var(--s4); }

@@ -121,17 +121,14 @@ window.demo = (() => {
     });
   }
 
-  /** Something that sounds like music, or like a voice, for the graphs. */
-  function wave(voice) {
-    const time = performance.now() / 1000, data = new Int16Array(4096);
-    const beat = Math.exp(-((time * 2) % 1) * 4), talk = Math.max(0, Math.sin(time * 5.1) * Math.sin(time * 1.3 + 1)) ** .6;
-    const notes = voice ? [140, 280, 430, 710, 1300, 2400] : [62, 110, 220, 277, 440, 660, 1320, 2600, 5200, 8400];
-    for (let i = 0; i < 2048; i++) {
-      const t = time + i / 48000;
-      let v = 0;
-      notes.forEach((note, n) => { v += Math.sin(2 * Math.PI * note * t) / (n + 1.5) * (voice ? talk : n < 2 ? beat : .45 + .4 * Math.sin(time * (1 + n * .7) + n * 2)); });
-      data[2 * i] = data[2 * i + 1] = Math.max(-1, Math.min(1, v * .3)) * 32000;
-    }
+  let ear = null; // what the visitor's microphone hears, once they let the website listen
+
+  /** That sound as the app gets its own: 16 bit, for the left and the right. */
+  function wave() {
+    if (!ear) return "";
+    const heard = new Float32Array(2048), data = new Int16Array(4096);
+    ear.getFloatTimeDomainData(heard);
+    heard.forEach((v, i) => { data[2 * i] = data[2 * i + 1] = Math.max(-1, Math.min(1, v)) * 32767; });
     return btoa(Array.from(new Uint8Array(data.buffer), (b) => String.fromCharCode(b)).join(""));
   }
 
@@ -156,7 +153,7 @@ window.demo = (() => {
       mac.delays = [...mac.delays.slice(-39), 1 + Math.random() * .5];
       return answer(s);
     }
-    if (name === "waves") return answer({ sound: s.sound.sound.on ? wave(false) : "", mic: s.sound.mic.on ? wave(true) : "" });
+    if (name === "waves") return answer({ sound: wave(), mic: wave() });
     if (name === "look") return see(about);
     if (name === "panel") {
       if (about.get("height") && window.frameElement) window.frameElement.style.height = about.get("height") + "px";
@@ -180,6 +177,24 @@ window.demo = (() => {
   // The website scrolls on when the mouse is over the desk. In the app, this moves the desk.
   addEventListener("wheel", (e) => e.ctrlKey || e.metaKey || e.stopImmediatePropagation(), { capture: true });
 
+  // Here a ball of colour is there to be pressed, and only its name changes the computer.
+  addEventListener("DOMContentLoaded", () => {
+    const rules = document.createElement("style");
+    rules.textContent = ".ball select { top: auto; height: 52px; } .orb { cursor: pointer; }";
+    document.head.append(rules);
+  });
+
+  /** A press there, as if by a finger. Nothing is switched by it. */
+  const press = (clientX, clientY) => document.elementFromPoint(clientX, clientY)?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX, clientY }));
+
+  /** The balls of colour show one after the other that they answer to a press. */
+  function greet() {
+    [...document.querySelectorAll("#page-sound .orb canvas")].forEach((ball, i) => setTimeout(() => {
+      const { left, top, width } = ball.getBoundingClientRect();
+      if (width) ball.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: left + width * .35, clientY: top + width * .4 }));
+    }, 500 + i * 220));
+  }
+
   /** What the website shows as one scrolls: a page, with something going on there. */
   const pages = {
     desk: () => show("desk"),
@@ -196,7 +211,11 @@ window.demo = (() => {
       if (wanted !== page) return; // scrolled on meanwhile
       pages[page]();
       await refresh();
+      if (page === "sound") greet();
     },
+    press,
+    /** Listen to the visitor from now on, or no longer. */
+    listen: (sound) => { ear = sound; if (sound) pages.sound(); },
     look: (value) => { s.appearance = value; if (state && !sleep) refresh(); },
     /** Out of sight, it stops asking for news, and with that everything it draws. */
     seen: (yes) => {

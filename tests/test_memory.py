@@ -39,6 +39,15 @@ def used():
     return now.own / 1e6
 
 
+def settled():
+    """The same, once macOS and Windows have taken back what they only take back after a while. What leaks stays."""
+    least = used()
+    for _ in range(8):
+        time.sleep(.25)
+        least = min(least, used())
+    return least
+
+
 def growth(do, before, times):
     """What each time adds, in megabytes. On one thread that stays, as in the app."""
     found = []
@@ -46,13 +55,13 @@ def growth(do, before, times):
     def run():
         for _ in range(before):
             do()
-        start = used()
+        start = settled()
         middle = None
         for i in range(times):
             do()
             if i + 1 == times // 2:
-                middle = used()
-        found.extend((start, middle, used()))
+                middle = settled()
+        found.extend((start, middle, settled()))
     thread = threading.Thread(target=run)
     thread.start()
     thread.join()

@@ -1050,7 +1050,7 @@ function routeCard(name) {
   const end = (side) => {
     const label = el("b"), pick = el("select", { ariaLabel: text[side], onchange: (e) => change({ [side]: e.target.value }) });
     const orb = new Orb((name === "mic" ? 31 : 11) + (side === "to" ? 7.3 : 0), side === "to" ? 200 : 0); // a sound reaches the second one later
-    const tile = el("div", { className: "end ball" }, orb.node,
+    const tile = el("div", { className: "end ball", onpointerdown: (e) => orb.press(e) }, orb.node,
       el("div", { className: "label" }, el("span", { className: "soft", textContent: text[side] }), el("span", { className: "name" }, label, icon("down"))), pick);
     return { tile, label, pick, orb };
   };
@@ -1256,6 +1256,7 @@ function renderTrouble(card, name, route, from, to) {
 
 let editing; // the scene in the panel at the side
 let parts; // the controls of that panel, and the scene they are for
+const orbs = new Map(); // each scene has a ball of colour, which stays the same while its tile is made anew
 
 const said = (value) => JSON.stringify(value ?? null);
 
@@ -1288,12 +1289,13 @@ function renderScenes() {
   $("scenes-none").hidden = ready;
   renderEmpty($("scenes-none"), "Connect a computer to set where sound and the microphone go in one press.");
   $("scenes").hidden = !ready;
+  for (const [id, orb] of orbs) if (!list.some((s) => s.id === id)) { orb.remove(); orbs.delete(id); }
   if (!list.some((s) => s.id === editing)) editing = (list.find((s) => s.id === desk?.scene) || list[0])?.id;
   if (ready) {
     keep($("scenes"), [list.map((s) => [s.id, s.name, s.look, describe(s)]), desk.scene, desk.online], () => [
       ...list.map(sceneTile),
-      el("button", { id: "add-scene", className: "tile new", disabled: !desk.online, onclick: addScene }, icon("plus"),
-        el("b", { textContent: "New scene" }), el("span", { className: "soft", textContent: "Starts with the sound as it is now" })),
+      el("button", { id: "add-scene", className: "tile new", disabled: !desk.online, onclick: addScene }, el("span", { className: "orb" }, icon("plus")),
+        el("div", { className: "label" }, el("b", { textContent: "New scene" }), el("span", { textContent: "Starts with the sound as it is now" }))),
     ]);
   }
   renderScene(ready ? list.find((s) => s.id === editing) : null);
@@ -1301,14 +1303,17 @@ function renderScenes() {
 
 function sceneTile(s) {
   const on = s.id === desk.scene, use = () => useScene(on ? null : s.id);
-  const tile = el("div", { className: `tile opens aura ${s.look}${on ? " selected" : ""}`, onclick: use },
-    el("div", { className: "label" }, el("b", { textContent: s.name }), el("span", { textContent: on ? "On" : describe(s) })),
+  if (!orbs.has(s.id)) orbs.set(s.id, new Orb(40 + 40 * Math.random()));
+  const orb = orbs.get(s.id);
+  const tile = el("div", { className: `tile opens${on ? " selected" : ""}`, onclick: use }, orb.node,
+    el("div", { className: "label" }, el("b", { textContent: s.name }), el("span", { textContent: describe(s) })), on ? badge("On", true) : "",
     el("div", { className: "more" }, el("div", {},
-      el("button", { id: "use-" + s.id, className: "solid", textContent: on ? "Turn off" : "Turn on", ariaLabel: `Turn ${on ? "off" : "on"} ${s.name}`,
+      el("button", { id: "use-" + s.id, className: on ? "white" : "dark", textContent: on ? "Turn off" : "Turn on", ariaLabel: `Turn ${on ? "off" : "on"} ${s.name}`,
         onclick: (e) => { e.stopPropagation(); use(); } }),
-      el("button", { id: "edit-" + s.id, className: "solid", textContent: "Edit", ariaLabel: `Edit ${s.name}`,
+      el("button", { id: "edit-" + s.id, className: "white", textContent: "Edit", ariaLabel: `Edit ${s.name}`,
         onclick: (e) => { e.stopPropagation(); editing = s.id; renderScenes(); } }))));
   tile.dataset.id = s.id;
+  orb.wear(s.look, null);
   return tile;
 }
 

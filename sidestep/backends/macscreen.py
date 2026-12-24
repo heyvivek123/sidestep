@@ -158,6 +158,8 @@ class Camera:
     def close(self):
         self._end_film()
         self._last = None
+        if self._draw:
+            self._draw.clearCaches()  # macOS would keep some 20 MB for a while
         if self._stream:
             self._output.camera = None
             self._stream.stopCaptureWithCompletionHandler_(None)

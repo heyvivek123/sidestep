@@ -306,7 +306,7 @@ frame(document.querySelector(".quick"));
 
 /* Scrolling goes through the pages of the app */
 
-const tour = document.querySelector(".tour"), chapters = [...document.querySelectorAll("#chapters li")], tabs = [...document.querySelectorAll("#chapters button")];
+const tour = document.querySelector(".tour"), chapters = [...document.querySelectorAll("#chapters li")], tabs = [...document.querySelectorAll("#chapters h3 button")];
 let chapter = 0;
 /** The app in its narrow window on a phone, and as wide as on a computer elsewhere. */
 const app = frame($("app"), (room) => (innerWidth > 1020 ? 1280 : Math.max(390, room)), () => {
@@ -331,6 +331,8 @@ function follow() {
   const now = within(Math.floor((scrollY - tour.offsetTop) / step()), 0, chapters.length - 1);
   if (now === chapter) return through();
   chapter = now;
+  quiet();
+  if (narrow.matches) reveal([talk], 24, 400);
   chapters.forEach((li, i) => {
     li.classList.toggle("now", i === now);
     tabs[i].setAttribute("aria-expanded", i === now);
@@ -339,6 +341,59 @@ function follow() {
   inFrame(app)?.go(tabs[now].dataset.page);
   through();
 }
+/* The balls of colour on the Sound page answer to a press, and to the visitor's voice if they want that. It stays in this page. */
+
+const talk = $("talk"), [talkName, talkNote] = talk.querySelectorAll("b, span"), promise = talkNote.textContent;
+let ears = null; // the microphone while it is on, and what listens to it
+
+function quiet(note = promise) {
+  ears?.stream?.getTracks().forEach((track) => track.stop());
+  ears?.context.close();
+  ears = null;
+  inFrame(app)?.listen(null);
+  talk.classList.remove("on");
+  talkName.textContent = "Talk to the orbs";
+  talkNote.textContent = note;
+  talk.hidden = !navigator.mediaDevices?.getUserMedia || (innerWidth <= 1020 && tabs[chapter].dataset.page !== "sound");
+}
+
+talk.onclick = async () => {
+  if (ears) return quiet();
+  const mine = ears = { context: new AudioContext() }; // Safari starts it only within the press
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (ears !== mine) return stream.getTracks().forEach((track) => track.stop()); // scrolled on before the answer
+    mine.stream = stream;
+    stream.getTracks()[0].onended = () => ears === mine && quiet();
+    const ear = new AnalyserNode(mine.context, { fftSize: 2048 });
+    mine.source = mine.context.createMediaStreamSource(stream);
+    mine.source.connect(ear);
+    await mine.context.resume();
+    if (ears !== mine) return;
+    inFrame(app)?.listen(ear);
+    talk.classList.add("on");
+    talkName.textContent = "Stop listening";
+    talkNote.textContent = "Speak, sing or clap";
+  } catch (e) {
+    if (ears === mine) quiet(e.name === "NotFoundError" ? "No microphone was found" : "Your browser did not allow it");
+  }
+};
+document.addEventListener("visibilitychange", () => document.hidden && ears && quiet());
+
+const narrow = matchMedia("(max-width: 1020px)");
+const placeTalk = () => {
+  if (narrow.matches) $("app").append(talk); else chapters.find((li) => li.querySelector("[data-page=sound]")).querySelector("p").append(talk);
+  quiet();
+};
+narrow.addEventListener("change", placeTalk);
+placeTalk();
+// On a phone the window lets fingers through to scroll the page, so a tap is passed on.
+$("app").addEventListener("click", (e) => {
+  if (!narrow.matches || talk.contains(e.target)) return;
+  const { left, top, width } = app.getBoundingClientRect(), scale = width / app.offsetWidth;
+  inFrame(app)?.press((e.clientX - left) / scale, (e.clientY - top) / scale);
+});
+
 addEventListener("scroll", follow, { passive: true });
 follow();
 /** Where all the pages are shown below each other, their names are headings and there is nothing to press. */
@@ -346,6 +401,7 @@ const wide = matchMedia("(min-width: 1021px), (min-height: 500px)");
 const head = () => tabs.forEach((tab, i) => chapters[i].firstElementChild.replaceChildren(wide.matches ? tab : tab.textContent));
 wide.addEventListener("change", head);
 head();
+
 tabs.forEach((tab, i) => {
   tab.onclick = () => scrollTo({ top: tour.offsetTop + step() * (i + (innerWidth > 1020 ? .3 : .15)), behavior: still.matches ? "auto" : "smooth" });
 });
