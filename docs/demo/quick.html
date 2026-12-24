@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Sidestep quick panel</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body class="quick">
+<main id="quick">
+  <div class="row">
+    <strong class="brand">sidestep.</strong>
+    <button id="open" class="plain">Open</button>
+  </div>
+  <div id="quick-computers" class="tiles"></div>
+  <p id="quick-none" class="card soft"></p>
+  <div id="quick-scenes" class="quick-scenes" role="group" aria-label="Scenes"></div>
+  <div id="quick-routes" class="card rows">
+    <label><span><span id="sound-name"></span><span id="sound-note" class="soft"></span></span>
+      <input type="checkbox" class="switch" id="sound-on"></label>
+    <label><span><span id="mic-name"></span><span id="mic-note" class="soft"></span></span>
+      <input type="checkbox" class="switch" id="mic-on"></label>
+  </div>
+  <div id="quick-actions" class="foot">
+    <button id="quick-send" class="white">Send files</button>
+    <button id="quick-see" class="white">See screen</button>
+    <button id="quick-lock" class="white"></button>
+  </div>
+  <p id="quick-moving" class="soft" role="status"></p>
+</main>
+<p id="toast" role="alert" hidden></p>
+<script>const VERSION = "0.12.0";</script>
+<script src="demo.js"></script>
+<script src="common.js"></script>
+<script src="quick.js"></script>
+</body>
+</html>

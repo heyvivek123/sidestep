@@ -38,6 +38,33 @@ function line(g, points) {
   g.stroke();
 }
 
+/* Numbers drawn in dots, five across and seven down */
+
+const GLYPHS = {
+  0: "01110 10001 10001 10001 10001 10001 01110", 1: "00100 01100 00100 00100 00100 00100 01110",
+  2: "01110 10001 00001 00110 01000 10000 11111", 3: "01110 10001 00001 00110 00001 10001 01110",
+  4: "10001 10001 10001 01111 00001 00001 00001", 5: "11111 10000 11110 00001 00001 10001 01110",
+  6: "01110 10000 10000 11110 10001 10001 01110", 7: "11111 00001 00001 00010 00100 00100 00100",
+  8: "01110 10001 10001 01110 10001 10001 01110", 9: "01110 10001 10001 01111 00001 00001 01110",
+  "%": "11001 11001 00010 00100 01000 10011 10011",
+};
+
+function drawDots(node, text, label = text) {
+  if (node.dataset.text === text) return;
+  node.dataset.text = text;
+  node.setAttribute("role", "img");
+  node.setAttribute("aria-label", label);
+  node.replaceChildren(...[...text].map((character) => {
+    const rows = (GLYPHS[character] || "").split(" ");
+    const glyph = svg("svg", { viewBox: rows.length > 1 ? "0 0 50 70" : "0 0 14 70" });
+    rows.forEach((row, y) => [...row].forEach((dot, x) => {
+      if (dot === "1") glyph.append(svg("circle", { cx: x * 10 + 5, cy: y * 10 + 5, r: 3.7 }));
+    }));
+    return glyph;
+  }));
+  return node;
+}
+
 /* Sound */
 
 /** Turns the last moments of a sound into what the graphics show. */

@@ -1,0 +1,206 @@
+"use strict";
+/* Takes the place of the app behind the real window, for the website. Two made-up computers, seen from the MacBook.
+   Everything stays in this page: nothing is sent anywhere, also not a file that is dropped here. */
+
+window.demo = (() => {
+  const PC = "pc", MAC = "mac", start = Date.now() / 1000;
+  const ends = (from, to) => ({ on: true, from, to });
+  const route = (from, to) => ({ on: false, volume: 1, keep: false, device: "", from, to, status: "off", detail: null });
+  const computer = (id, name, look, os, microphones) => ({ id, name, look, os, online: true, microphones, outputs: { leaks: false, others: [] } });
+  const mac = {
+    id: MAC, name: "MacBook", os: "macos", x: 1, y: 0, look: "sunset", online: true, version: VERSION, battery: { percent: 82, charging: false },
+    delays: [1.2, 1.1, 1.3, 1.2, 1.4, 1.2, 1.1, 1.2, 1.3, 1.2], speed: 1, swap_ctrl_meta: false, invert_scroll: false,
+  };
+  const s = {
+    role: "guest", id: MAC, name: "MacBook", look: "sunset", os: "macos", problem: null, fixable: false, battery: mac.battery,
+    power: { on: false, battery: true, below: 20, schedule: false, from: "22:00", to: "07:00", low: false, why: null, refused: false },
+    address: "192.0.2.7", port: 24850, clipboard: true, share_screen: true, auto_update: true, appearance: parent.document.documentElement.dataset.theme || "light", autostart: true,
+    transfers: [], watched_by: [], controlled: false, found: [], cable: {},
+    copied: [
+      { id: 3, from: PC, at: start - 40, text: "Dinner on Saturday, table for four" },
+      { id: 2, from: MAC, at: start - 300, text: "https://heyvivek123.github.io/sidestep/" },
+      { id: 1, from: PC, at: start - 1500, text: "Book the early train to Sintra" }],
+    update: { version: VERSION, able: true, status: "idle", error: null, checked: true, latest: null, progress: 0 },
+    hosts: [{ id: PC, name: "Windows PC", look: "teal", online: true, version: VERSION, status: null }],
+    sound: {
+      computers: [computer(PC, "Windows PC", "teal", "windows", ["Desk Microphone"]), computer(MAC, "MacBook", "sunset", "macos", ["MacBook Microphone", "Earphones"])],
+      sound: route(PC, MAC), mic: route(MAC, PC),
+    },
+    desk: {
+      id: PC, name: "Windows PC", look: "teal", os: "windows", address: "192.0.2.4", code: null, battery: null, online: true,
+      keep_awake: false, lock_together: false, stay_full_screen: false, ignore_corners: false, edge_light: true, edge_delay_ms: 60,
+      locked: false, active: null, devices: [mac], scene: null,
+      scenes: [
+        { id: "call", name: "Call", look: "ember", sets: { sound: ends(PC, MAC), mic: ends(MAC, PC) } },
+        { id: "work", name: "Work", look: "green", sets: { sound: ends(PC, MAC), mic: { on: false } } },
+        { id: "movie", name: "Movie night", look: "pink", sets: { sound: ends(MAC, PC), mic: { on: false } } }],
+      camera: { on: false, from: MAC, to: PC, device: "", names: ["MacBook Camera"], givers: [MAC], takers: [PC], status: "off", detail: "" },
+    },
+  };
+  const desk = s.desk, only = "That works in the installed app. This one runs inside the website.";
+  let before = {};
+
+  function look(id, value) {
+    for (const c of [...s.sound.computers, ...s.hosts, ...desk.devices, desk, s]) if (c.id === id) c.look = value;
+  }
+  function turn(name, changes) {
+    const r = Object.assign(s.sound[name], changes);
+    if (r.from === r.to || changes.from && !changes.to) r.to = r.from === PC ? MAC : PC;
+    if (changes.to && !changes.from) r.from = r.to === PC ? MAC : PC;
+    r.status = r.on ? "live" : "off";
+  }
+  function power() {
+    const p = s.power, now = new Date().toTimeString().slice(0, 5);
+    const timed = p.schedule && (p.from < p.to ? p.from <= now && now < p.to : now >= p.from || now < p.to);
+    const found = p.battery && s.battery.percent <= p.below ? "battery" : timed ? "schedule" : null;
+    if (!found) p.refused = false;
+    p.why = p.on ? "hand" : p.refused ? null : found;
+    p.low = Boolean(p.why);
+  }
+
+  const acts = {
+    switch: ({ id }) => { desk.active = id; desk.locked = false; },
+    set_locked: ({ locked }) => { desk.locked = locked; },
+    move_device: ({ x, y }) => Object.assign(mac, { x, y }),
+    set_device: ({ key, value }) => { mac[key] = value; },
+    set_look: ({ id, look: value }) => look(id || MAC, value),
+    set_name: ({ name }) => { if (name.trim()) { s.name = mac.name = s.sound.computers[1].name = name.trim().slice(0, 40); } },
+    set_setting: ({ key, value }) => { (key in desk ? desk : s)[key] = value; if (key === "clipboard" && !value) s.copied = []; },
+    set_power: ({ changes }) => {
+      if ((changes.from || s.power.from) === (changes.to || s.power.to)) throw new Error("Choose two different times.");
+      const was = s.power.low;
+      Object.assign(s.power, changes, { refused: changes.on === false && was });
+    },
+    set_sound: ({ name, changes }) => turn(name, changes),
+    set_camera: ({ changes }) => { Object.assign(desk.camera, changes); desk.camera.status = desk.camera.on ? "ready" : "off"; },
+    use_scene: ({ id }) => {
+      const scene = desk.scenes.find((one) => one.id === id);
+      for (const [name, kept] of Object.entries(before)) turn(name, kept);
+      before = {};
+      for (const name of ["sound", "mic"]) {
+        if (!scene?.sets[name]) continue;
+        const { on, from, to } = s.sound[name];
+        before[name] = { on, from, to };
+        turn(name, { ...scene.sets[name] });
+      }
+      desk.scene = scene ? id : null;
+    },
+    add_scene: ({ id }) => {
+      const now = (name) => (s.sound[name].on ? ends(s.sound[name].from, s.sound[name].to) : { on: false });
+      desk.scenes.push({ id, name: "New scene", look: ["amber", "coral", "meadow", "teal"][desk.scenes.length % 4], sets: { sound: now("sound"), mic: now("mic") } });
+    },
+    change_scene: ({ id, changes }) => {
+      const scene = desk.scenes.find((one) => one.id === id);
+      for (const [key, value] of Object.entries(changes)) {
+        if (key === "name" || key === "look") scene[key] = value || scene[key];
+        else if (value) scene.sets[key] = value;
+        else delete scene.sets[key];
+      }
+    },
+    remove_scene: ({ id }) => { if (desk.scene === id) acts.use_scene({ id: null }); desk.scenes = desk.scenes.filter((one) => one.id !== id); },
+    copy_again: () => {},
+    clear_copied: () => { s.copied = []; },
+    clear_transfers: () => { s.transfers = s.transfers.filter((t) => t.status === "active"); },
+    check_updates: () => {},
+    show_light: () => {},
+  };
+
+  /** Show a file on its way. Only its name and size are looked at. */
+  function carry(name, size, files = null) {
+    const t = { id: "t" + Math.random(), name, size, files, peer: "Windows PC", incoming: false, moved: 0, status: "active", error: null };
+    s.transfers = [t, ...s.transfers].slice(0, 6);
+    const speed = Math.max(size / 7, 1), begun = performance.now();
+    let last = begun;
+    return new Promise((done) => {
+      const timer = setInterval(() => {
+        const now = performance.now();
+        t.moved = Math.min(size, t.moved + speed * ((now - last) / 1000) * (1 + .35 * Math.sin((now - begun) / 900)));
+        last = now;
+        if (t.moved >= size) { t.status = "done"; clearInterval(timer); done(); }
+      }, 120);
+    });
+  }
+
+  /** Something that sounds like music, or like a voice, for the graphs. */
+  function wave(voice) {
+    const time = performance.now() / 1000, data = new Int16Array(4096);
+    const beat = Math.exp(-((time * 2) % 1) * 4), talk = Math.max(0, Math.sin(time * 5.1) * Math.sin(time * 1.3 + 1)) ** .6;
+    const notes = voice ? [140, 280, 430, 710, 1300, 2400] : [62, 110, 220, 277, 440, 660, 1320, 2600, 5200, 8400];
+    for (let i = 0; i < 2048; i++) {
+      const t = time + i / 48000;
+      let v = 0;
+      notes.forEach((note, n) => { v += Math.sin(2 * Math.PI * note * t) / (n + 1.5) * (voice ? talk : n < 2 ? beat : .45 + .4 * Math.sin(time * (1 + n * .7) + n * 2)); });
+      data[2 * i] = data[2 * i + 1] = Math.max(-1, Math.min(1, v * .3)) * 32000;
+    }
+    return btoa(Array.from(new Uint8Array(data.buffer), (b) => String.fromCharCode(b)).join(""));
+  }
+
+  let picture;
+  async function see(query) {
+    const about = { "X-Number": "1", "X-Status": "live", "X-Detail": "", "X-Cursor": "" };
+    if (Number(query.get("after")) >= 1) { // nothing new for a while
+      await new Promise((done) => setTimeout(done, 1000));
+      return new Response(new Blob([]), { headers: about });
+    }
+    picture ||= real("camera.webp").then((r) => r.blob());
+    return new Response(await picture, { headers: about });
+  }
+
+  const real = window.fetch.bind(window);
+  const answer = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+  window.fetch = async (path, options = {}) => {
+    const [name, query] = String(path).split("?"), about = new URLSearchParams(query);
+    if (["state", "waves", "look"].includes(name)) await demo.sleep;
+    if (name === "state") {
+      power();
+      mac.delays = [...mac.delays.slice(-39), 1 + Math.random() * .5];
+      return answer(s);
+    }
+    if (name === "waves") return answer({ sound: s.sound.sound.on ? wave(false) : "", mic: s.sound.mic.on ? wave(true) : "" });
+    if (name === "look") return see(about);
+    if (name === "panel") {
+      if (about.get("height") && window.frameElement) window.frameElement.style.height = about.get("height") + "px";
+      return answer({});
+    }
+    if (name === "folder") return answer({ browser: true });
+    if (name === "send") {
+      await carry(about.get("name"), Math.max(1, options.body.size), about.get("folder") ? 1 : null);
+      return answer({});
+    }
+    const act = name.startsWith("do/") && acts[name.slice(3)];
+    if (!act) return answer({ error: only }, 400);
+    try {
+      act(JSON.parse(options.body || "{}"));
+      return answer({});
+    } catch (e) {
+      return answer({ error: e.message }, 400);
+    }
+  };
+
+  // The website scrolls on when the mouse is over the desk. In the app, this moves the desk.
+  addEventListener("wheel", (e) => e.ctrlKey || e.metaKey || e.stopImmediatePropagation(), { capture: true });
+
+  /** What the website shows as one scrolls: a page, with something going on there. */
+  const pages = {
+    desk: () => show("desk"),
+    files: () => { show("files"); if (!s.transfers.length) carry("Lisbon photos", 2.4e8, 48); },
+    sound: () => { show("sound"); turn("sound", { on: true }); turn("mic", { on: true }); },
+    camera: () => { show("camera"); acts.set_camera({ changes: { on: true } }); },
+    scenes: () => { show("scenes"); if (!desk.scene) acts.use_scene({ id: "call" }); },
+  };
+  let awake, sleep = null; // resolved once the window can be seen again
+  return {
+    go: async (page) => {
+      if (!state) await refresh();
+      pages[page]();
+      await refresh();
+    },
+    look: (value) => { s.appearance = value; if (state && !sleep) refresh(); },
+    /** Out of sight, it stops asking for news, and with that everything it draws. */
+    seen: (yes) => {
+      if (!yes) sleep ||= new Promise((done) => { awake = done; });
+      else if (sleep) { sleep = null; awake(); }
+    },
+    get sleep() { return sleep; },
+  };
+})();

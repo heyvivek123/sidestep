@@ -1,0 +1,1442 @@
+"use strict";
+
+const OS = { windows: "Windows", macos: "macOS", linux: "Linux" };
+let shown = "";
+let page = "desk";
+let selected; // a computer's id, or null once the person has closed it
+let dragging = false;
+
+function openDialog(dialog) {
+  if (dialog.open) return;
+  dialog.showModal();
+  reveal([dialog], 0);
+  reveal(dialog.children, 24, 60);
+}
+
+function closeDialog(dialog) {
+  if (!dialog.open || dialog.classList.contains("closing")) return;
+  if (still.matches) { dialog.close(); return; }
+  dialog.classList.add("closing"); // the page behind is usable again once this ends
+  setTimeout(() => { dialog.classList.remove("closing"); dialog.close(); }, 160);
+}
+
+/** Rebuild node's contents only when what they show has changed, so that animations are not cut short. */
+function keep(node, shows, build) {
+  const drawn = JSON.stringify(shows);
+  if (node.dataset.drawn === drawn) return;
+  const had = new Set([...node.children].map((child) => child.dataset.id));
+  node.dataset.drawn = drawn;
+  node.replaceChildren(...build());
+  reveal([...node.children].filter((child) => !had.has(child.dataset.id)));
+}
+
+function confirmAction(title, text, action, then) {
+  $("confirm-title").textContent = title;
+  $("confirm-text").textContent = text;
+  $("confirm-yes").textContent = action;
+  $("confirm-yes").onclick = () => { closeDialog($("confirm")); then(); };
+  openDialog($("confirm"));
+}
+
+async function refresh() {
+  if (document.hidden) return; // nobody is looking
+  try {
+    await fetchState();
+  } catch (e) {
+    $("summary").textContent = e.message;
+    return;
+  }
+  // Response times change every second. They have a graph of their own, so the rest can stay.
+  const next = JSON.stringify(state, (key, value) => (key === "delays" ? value.length > 0 : value));
+  if (dragging) return;
+  if (next === shown) {
+    if (page === "desk" && desk) renderPace(find(selected));
+    return;
+  }
+  shown = next;
+  render();
+}
+
+/* Drawing */
+
+let entered; // the page last shown, to animate only when it changes
+
+function render() {
+  // Parts are rebuilt on change, so put keyboard focus back where it was.
+  const focus = document.activeElement?.id;
+  applyTheme();
+
+  $("choose").hidden = Boolean(state.role);
+  $("app").hidden = !state.role;
+  if (state.role) {
+    const problem = state.error || state.problem;
+    if (problem && $("problem").hidden) requestAnimationFrame(() => reveal([$("problem")]));
+    $("problem").hidden = !problem;
+    $("problem-text").textContent = problem || "";
+    $("fix-problem").hidden = Boolean(state.error) || !state.fixable;
+    for (const button of document.querySelectorAll("[data-page]")) {
+      if (button.dataset.page === page) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
+    }
+    if (state.role === "host") adding = false;
+    $("page-desk").hidden = page !== "desk" || !desk || adding;
+    $("page-link").hidden = page !== "desk" || (desk && !adding);
+    $("page-files").hidden = page !== "files";
+    $("page-sound").hidden = page !== "sound";
+    $("page-camera").hidden = page !== "camera";
+    $("page-scenes").hidden = page !== "scenes";
+    $("page-copied").hidden = page !== "copied";
+    $("page-settings").hidden = page !== "settings";
+    renderSide();
+    if (desk) renderDesk();
+    if (state.role === "guest") renderGuest();
+    renderFiles();
+    renderSound();
+    renderCamera();
+    renderScenes();
+    renderCopied();
+    renderSettings();
+  }
+  const now = state.role ? `${state.role} ${page} ${!desk || adding}` : "choose";
+  if (now !== entered) {
+    if (!entered || entered === "choose") reveal(document.querySelectorAll(".choose:not([hidden]) > *, .side:not([hidden]) > *"));
+    const section = document.querySelector(".page > section:not([hidden])");
+    if (state.role) reveal(section.children);
+    entered = now;
+  }
+  if (focus && document.activeElement?.id !== focus) $(focus)?.focus();
+}
+
+function show(name) {
+  page = name;
+  render();
+}
+
+/** Whether files can go straight there from here. */
+const reaches = (id) => peers().some((p) => p.id === id && p.online);
+
+const rows = new Map(); // kept between draws so that selecting animates
+
+/** A line in the sidebar. Selecting one makes it narrower and pops out a button that closes it. */
+function row({ id, name, os, lit, here }) {
+  let node = rows.get(id);
+  if (!node) {
+    node = el("div", { className: "line" },
+      el("button", { className: "pill" }, icon("screen"), el("span", { className: "name" }), badge("")),
+      el("div", { className: "slot" }, el("button", { className: "round" }, icon("close"))));
+    rows.set(id, node);
+    if (entered) reveal([node]);
+  }
+  const pill = node.firstChild;
+  pill.querySelector("use").setAttribute("href", os === "macos" ? "#i-laptop" : "#i-screen");
+  pill.querySelector(".name").textContent = pill.title = name;
+  const tag = pill.querySelector(".badge");
+  const active = !here && desk?.active === id;
+  say(tag, here ? "Here" : active ? "In control" : lit ? "Online" : "Offline");
+  tag.classList.toggle("on", active);
+  const picked = page === "desk" && id === selected && !adding;
+  node.classList.toggle("picked", picked);
+  pill.id = "pill-" + id;
+  pill.setAttribute("aria-pressed", picked);
+  pill.onclick = () => { selected = id; adding = false; show("desk"); };
+  acceptFiles(pill, reaches(id) ? id : null);
+  const close = node.querySelector(".round");
+  close.title = close.ariaLabel = `Close ${name}`;
+  close.onclick = () => { selected = null; pill.focus({ focusVisible: false }); render(); };
+  return node;
+}
+
+function renderSide() {
+  const all = computers();
+  if (selected !== null && !find(selected)) selected = all.find((c) => !c.here)?.id;
+  const wanted = all.map(row);
+  if (desk) wanted.push($("add") || el("button", { id: "add", className: "pill", onclick: () => run("start_pairing") },
+    icon("plus"), el("span", { className: "name", textContent: "Add computer" })));
+  for (const [id, node] of rows) if (!wanted.includes(node)) rows.delete(id);
+  for (const node of [...$("computers").children]) if (!wanted.includes(node)) node.remove();
+  wanted.forEach((node, i) => {
+    if ($("computers").children[i] !== node) $("computers").insertBefore(node, $("computers").children[i] || null);
+  });
+
+  const online = all.filter((c) => !c.here && c.online).length;
+  const live = $("live"), action = $("dock-action");
+  const watchers = state.watched_by.length ? `This screen can be seen on ${state.watched_by.join(" and ")}` : "";
+  action.hidden = !desk?.online || (!online && !desk.locked);
+  if (desk?.online) {
+    const { active, locked } = desk, at = all.find(hasCursor);
+    say(live, active ? "Live" : locked ? "Locked" : lowPower() ? "Low power" : online ? "Ready" : "Waiting");
+    say($("summary"), `The cursor ${locked ? "stays" : "is"} ${at.here ? "here" : "on " + at.name}`);
+    say($("summary-more"), watchers || (active ? "Press Ctrl+Alt+Esc to bring it back."
+      : online ? `${online} ${online === 1 ? "computer" : "computers"} connected` : "No other computers connected"));
+    say(action, active ? (at.here ? "Send cursor back" : "Bring cursor back") : locked ? "Unlock cursor" : at.here ? "Lock cursor here" : "Lock cursor there");
+    action.onclick = () => (active ? run("switch", { id: null }) : run("set_locked", { locked: !locked }));
+  } else {
+    say(live, lowPower() ? "Low power" : online ? "Ready" : "Waiting");
+    say($("summary"), online ? "Connected" : "Not connected");
+    say($("summary-more"), watchers || (online ? "Move the cursor here from your main computer."
+      : state.hosts.length ? "Open Sidestep on your main computer." : "Connect to your main computer to begin."));
+  }
+  live.classList.toggle("on", Boolean(desk?.active));
+}
+
+/* The desk */
+
+const GAP = 12, SHAPE = .92; // around each computer, and how wide its place is for its height
+
+const FULL = 240; // the width of a computer's place at 100%
+let view = null; // the part of the desk being looked at, { w, x, y }, or null for all of it
+
+/** The view that shows every computer. */
+function wholeDesk() {
+  const xs = [0, ...desk.devices.map((d) => d.x)], ys = [0, ...desk.devices.map((d) => d.y)];
+  const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const { clientWidth, clientHeight } = $("desk");
+  return {
+    w: Math.min(280, clientWidth / (right - left + 1.35), (clientHeight / (bottom - top + 1.3)) * SHAPE),
+    x: (left + right) / 2, y: (top + bottom) / 2, left, right, top, bottom,
+  };
+}
+
+/** Tile size and origin for the view, and the places around the computers where one can be dropped. */
+function layout() {
+  const { left, right, top, bottom, ...whole } = wholeDesk(), { w, x: midX, y: midY } = view || whole, h = w / SHAPE;
+  const { clientWidth, clientHeight } = $("desk");
+  return {
+    w: w - GAP, h: h - GAP, small: w < 135,
+    at: (x, y) => [clientWidth / 2 + (x - midX) * w - (w - GAP) / 2, clientHeight / 2 + (y - midY) * h - (h - GAP) / 2],
+    left: Math.max(-3, left - 1), right: Math.min(3, right + 1),
+    top: Math.max(-3, top - 1), bottom: Math.min(3, bottom + 1),
+  };
+}
+
+function place(node, x, y, box) {
+  const [left, top] = box.at(x, y);
+  Object.assign(node.style, { left: left + "px", top: top + "px", width: box.w + "px", height: box.h + "px" });
+}
+
+function where(d) {
+  const parts = [];
+  if (d.y) parts.push(d.y < 0 ? "above" : "below");
+  if (d.x) parts.push(d.x < 0 ? "left" : "right");
+  return parts.join(" and ");
+}
+
+const tiles = new Map(); // kept between draws so that moves animate
+const isLaptop = (d) => (d.os === "macos" ? !/mini|imac|studio|mac pro/i.test(d.name) : /laptop|book/i.test(d.name));
+
+function renderDesk() {
+  $("desk-hint").textContent = !desk.online ? `${desk.name} is off or not connected. Open Sidestep on it, and the two connect by themselves.`
+    : desk.devices.length
+    ? `Place each screen as it sits on your desk. ${/Mac/.test(navigator.platform) ? "Pinch" : "Ctrl and scroll"} to zoom, drag the background to move.`
+    : "Add your first computer and its screen will appear next to this one.";
+  renderPanel(find(selected));
+  renderPace(find(selected));
+  if (!$("page-desk").hidden) drawDesk();
+
+  if (desk.code) {
+    const fresh = !$("pairing").open;
+    drawDots($("pairing-code"), desk.code.slice(0, 3) + " " + desk.code.slice(3), "Code " + [...desk.code].join(" "));
+    say($("pairing-where"), desk.name);
+    $("pairing-address").textContent = desk.address
+      ? "Address " + desk.address : "Connect this computer to your network first";
+    openDialog($("pairing"));
+    if (fresh) reveal($("pairing-code").children, 24, 160);
+  } else {
+    closeDialog($("pairing"));
+  }
+}
+
+function drawDesk() {
+  const wanted = computers();
+  if (view && wanted.length !== tiles.size) view = null; // show the computer that came
+  const table = $("desk"), box = layout();
+  for (const spot of table.querySelectorAll(".spot")) spot.remove();
+  for (let y = box.top; y <= box.bottom; y++) {
+    for (let x = box.left; x <= box.right; x++) {
+      if (!x && !y) continue;
+      const spot = el("div", { className: "spot" });
+      spot.dataset.x = x;
+      spot.dataset.y = y;
+      place(spot, x, y, box);
+      table.prepend(spot);
+    }
+  }
+  for (const [id, tile] of tiles) {
+    if (!wanted.some((d) => d.id === id)) { tile.remove(); tiles.delete(id); }
+  }
+  for (const d of wanted) {
+    let tile = tiles.get(d.id);
+    if (!tile) {
+      tile = el("button", { id: "tile-" + d.id });
+      tiles.set(d.id, tile);
+      table.append(tile);
+      tile.device = new Device(tile, el("span"));
+      tile.append(el("span", { className: "label" }));
+      turnWithPointer(tile);
+      reveal([tile], 24, tiles.size * 60);
+    }
+    const active = hasCursor(d), { lit } = d;
+    const status = d.here ? "This computer" : active && !d.main ? "In control" : lit ? "Connected" : "Offline";
+    tile.className = ["screen", d.main && "fixed", !lit && "offline", d.id === selected && "selected"].filter(Boolean).join(" ");
+    tile.device.face.className = `face aura ${lit ? d.look : "offline"}`;
+    const shows = [d.name, status, active && lit].join();
+    if (tile.dataset.shows !== shows) {
+      const beacon = active && lit ? el("span", { className: "beacon" }) : null;
+      if (beacon) reveal([beacon], 0);
+      tile.dataset.shows = shows;
+      tile.device.face.replaceChildren(...(beacon ? [beacon] : []));
+      tile.querySelector(".label").replaceChildren(el("b", { textContent: d.name }), el("span", { textContent: status }));
+    }
+    // Those at the sides are turned a little towards the middle.
+    tile.device.set({ laptop: isLaptop(d), yaw: d.x ? -.32 * Math.sign(d.x) : .12, faint: !lit });
+    wireTile(tile, d, status);
+  }
+  placeDesk();
+}
+
+/** Put everything on the desk where the view has it. */
+function placeDesk() {
+  const box = layout();
+  $("desk").classList.toggle("small", box.small);
+  for (const spot of $("desk").querySelectorAll(".spot")) place(spot, spot.dataset.x, spot.dataset.y, box);
+  for (const [id, tile] of tiles) {
+    const { x, y } = desk.devices.find((d) => d.id === id) || { x: 0, y: 0 };
+    place(tile, x, y, box);
+  }
+  $("zoom-now").textContent = Math.round((box.w + GAP) / FULL * 100) + "%";
+  $("zoom-fit").hidden = !view;
+}
+
+let settling, placing;
+
+/** Look at another part of the desk. A hand that moves it is followed at once; a button glides there. */
+function look(next, byHand = true) {
+  const { left, right, top, bottom } = wholeDesk(), within = (v, least, most) => Math.min(most, Math.max(least, v));
+  view = next && { w: within(next.w, FULL / 4, FULL * 4), x: within(next.x, left - 1, right + 1), y: within(next.y, top - 1, bottom + 1) };
+  if (byHand) {
+    $("desk").classList.add("held");
+    clearTimeout(settling);
+    settling = setTimeout(() => $("desk").classList.remove("held"), 160);
+  }
+  placing ||= requestAnimationFrame(() => { placing = 0; placeDesk(); });
+}
+
+/** Zoom to a width for each place, keeping what is at a point of the window where it is. */
+function zoomTo(w, at, byHand) {
+  const from = view || wholeDesk(), r = $("desk").getBoundingClientRect();
+  const [px, py] = at ? [at.clientX - r.x - r.width / 2, at.clientY - r.y - r.height / 2] : [0, 0];
+  w = Math.min(FULL * 4, Math.max(FULL / 4, w));
+  look({ w, x: from.x + px / from.w - px / w, y: from.y + (py / from.w - py / w) * SHAPE }, byHand);
+}
+
+function pan(dx, dy) {
+  const from = view || wholeDesk();
+  look({ w: from.w, x: from.x - dx / from.w, y: from.y - (dy / from.w) * SHAPE });
+}
+
+function wireDesk() {
+  const table = $("desk"), width = () => (view || wholeDesk()).w;
+  const page = table.closest(".page");
+  table.addEventListener("wheel", (e) => {
+    const lines = e.deltaMode ? 30 : 1, [dx, dy] = [e.deltaX * lines, e.deltaY * lines];
+    if (e.ctrlKey || e.metaKey) {
+      e.preventDefault();
+      if (!pinched) zoomTo(width() * Math.exp(-Math.max(-25, Math.min(25, dy)) * .01), e, true);
+    } else if (page.scrollHeight <= page.clientHeight + 1 && document.documentElement.scrollHeight <= innerHeight + 1) {
+      e.preventDefault(); // where the page itself scrolls, let it
+      pan(-dx, -dy);
+    }
+  }, { passive: false });
+  // A pinch on a Mac's trackpad.
+  let pinched = 0;
+  table.addEventListener("gesturestart", (e) => { e.preventDefault(); pinched = width(); });
+  table.addEventListener("gesturechange", (e) => { e.preventDefault(); zoomTo(pinched * e.scale, e, true); });
+  table.addEventListener("gestureend", (e) => { e.preventDefault(); pinched = 0; });
+
+  // The background with the left button, or anything with the middle one.
+  table.addEventListener("pointerdown", (e) => {
+    const background = e.target === table || e.target.classList.contains("spot");
+    if (e.pointerType === "touch" || !(e.button === 1 || (e.button === 0 && background))) return;
+    e.preventDefault();
+    table.setPointerCapture(e.pointerId);
+    table.classList.add("panning");
+    let last = e;
+    table.onpointermove = (now) => { pan(now.clientX - last.clientX, now.clientY - last.clientY); last = now; };
+    table.onlostpointercapture = () => { table.onpointermove = null; table.classList.remove("panning"); };
+  });
+
+  const near = (by) => zoomTo(width() * by, null, false);
+  $("zoom-in").onclick = () => near(1.25);
+  $("zoom-out").onclick = () => near(.8);
+  $("zoom-fit").onclick = () => look(null, false);
+  addEventListener("keydown", (e) => {
+    if (!(e.ctrlKey || e.metaKey) || table.closest("section").hidden || !state?.role) return;
+    const act = { "=": () => near(1.25), "+": () => near(1.25), "-": () => near(.8), 0: () => look(null, false) }[e.key];
+    if (act) { e.preventDefault(); act(); }
+  });
+}
+wireDesk();
+
+/** Turn a computer after the pointer while it is over it. */
+function turnWithPointer(tile) {
+  const { device } = tile;
+  tile.addEventListener("pointermove", (e) => {
+    if (dragging || still.matches || e.pointerType === "touch") return;
+    const r = tile.getBoundingClientRect(), way = (at, from, size) => Math.min(1, Math.max(-1, ((at - from) / size) * 2 - 1));
+    device.goal = { yaw: way(e.clientX, r.x, r.width) * .75, pitch: device.rest.pitch + way(e.clientY, r.y, r.height) * .22 };
+    device.move();
+  });
+  tile.addEventListener("pointerleave", () => { device.goal = null; device.move(); });
+}
+
+function wireTile(tile, d, status) {
+  tile.title = d.main ? d.name : `${d.name}. Drag it, or press the arrow keys, to move it.`;
+  tile.setAttribute("aria-label", [d.name, status, where(d)].filter(Boolean).join(", "));
+  tile.setAttribute("aria-pressed", d.id === selected);
+  tile.onclick = () => { selected = d.id; render(); };
+  acceptFiles(tile, reaches(d.id) ? d.id : null);
+  tile.onkeydown = tile.onpointerdown = null;
+  if (d.main) return; // the others are placed around it
+  tile.onkeydown = (e) => {
+    const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    let [x, y] = [d.x + step[0], d.y + step[1]];
+    if (!x && !y) [x, y] = step; // hop over this computer
+    if (Math.max(Math.abs(x), Math.abs(y)) <= 3) run("move_device", { id: d.id, x, y });
+  };
+  tile.onpointerdown = (e) => startDrag(e, d, tile);
+}
+
+function startDrag(start, d, tile) {
+  if (start.button) return;
+  tile.setPointerCapture(start.pointerId);
+  let target = null, last = [start.clientX, start.clientY];
+  tile.onpointermove = (e) => {
+    const [dx, dy] = [e.clientX - start.clientX, e.clientY - start.clientY];
+    if (!dragging && Math.hypot(dx, dy) < 5) return;
+    dragging = true;
+    selected = d.id;
+    $("desk").classList.add("dragging");
+    tile.classList.add("lifted");
+    tile.style.translate = `${dx}px ${dy}px`;
+    // It swings with the hand that moves it.
+    const { device } = tile, swing = (now, by) => Math.min(.7, Math.max(-.7, now + by * .012));
+    device.goal = null;
+    if (!still.matches) {
+      device.push = { yaw: swing(device.push.yaw, e.clientX - last[0]), pitch: swing(device.push.pitch, e.clientY - last[1]) * .7 };
+      device.move();
+    }
+    last = [e.clientX, e.clientY];
+    // The nearest place to the middle of the screen being dragged.
+    const r = tile.getBoundingClientRect();
+    const distance = (spot) => {
+      const s = spot.getBoundingClientRect();
+      return Math.hypot(s.x - r.x, s.y - r.y);
+    };
+    const near = [...$("desk").querySelectorAll(".spot")].reduce((a, b) => (distance(a) <= distance(b) ? a : b));
+    target?.classList.remove("target");
+    target = distance(near) < r.width * 0.7 ? near : null;
+    target?.classList.add("target");
+  };
+  tile.onpointerup = tile.onpointercancel = async (e) => {
+    tile.onpointermove = tile.onpointerup = tile.onpointercancel = null;
+    if (!dragging) return;
+    dragging = false;
+    shown = "";
+    $("desk").classList.remove("dragging");
+    const spot = e.type === "pointerup" && target?.dataset;
+    const from = tile.getBoundingClientRect();
+    if (spot) {
+      await run("move_device", { id: d.id, x: Number(spot.x), y: Number(spot.y) });
+    } else {
+      render();
+    }
+    // Glide from where it was let go to its new place.
+    tile.style.translate = "";
+    tile.style.transition = "none";
+    const to = tile.getBoundingClientRect();
+    tile.offsetWidth; // apply the new place before transitions come back
+    tile.style.transition = "";
+    const middle = (r) => [r.x + r.width / 2, r.y + r.height / 2];
+    const [a, b] = [middle(from), middle(to)];
+    if (!still.matches) tile.animate(
+      [{ translate: `${a[0] - b[0]}px ${a[1] - b[1]}px`, scale: "1.06" }, { translate: "0px 0px", scale: "1" }],
+      { duration: 500, easing: GLIDE });
+  };
+}
+
+function fill(range) {
+  range.style.setProperty("--fill", ((range.value - range.min) / (range.max - range.min)) * 100 + "%");
+}
+
+let panel; // the parts of the panel that change, for the computer it was built for
+
+const LOOKS = ["green", "ember", "pink", "amber", "sunset", "teal", "coral", "meadow"];
+
+/** The gradients to choose from for one computer. */
+function lookPicker(id) {
+  const node = el("div", { className: "looks", role: "group", ariaLabel: "Gradient" });
+  node.append(...LOOKS.map((look) => el("button", {
+    type: "button", id: `look-${look}-${id || "own"}`, className: "swatch " + look, onclick: () => run("set_look", { id, look }),
+  })));
+  return node;
+}
+
+/** Show which gradient is chosen, and who else uses the others. */
+function showLooks(node, chosen) {
+  LOOKS.forEach((look, i) => {
+    const button = node.children[i], owner = computers().find((c) => c.look === look);
+    button.setAttribute("aria-pressed", look === chosen);
+    button.title = look[0].toUpperCase() + look.slice(1) + (owner && look !== chosen ? `: trades with ${owner.name}` : "");
+    button.ariaLabel = button.title;
+  });
+}
+
+function renderPanel(d) {
+  const hidden = $("panel").hidden, width = $("desk").offsetWidth;
+  $("panel").hidden = !d;
+  $("page-desk").classList.toggle("alone", !d);
+  if (!d) {
+    // The desk grows into the space the panel leaves.
+    if (!hidden && entered && !still.matches) $("desk").animate(
+      [{ clipPath: `inset(0 ${$("desk").offsetWidth - width}px 0 0 round 33px)` }, { clipPath: "inset(0 0 0 0 round 33px)" }],
+      { duration: 420, easing: "cubic-bezier(.2, .8, .2, 1)" });
+    panel = null;
+    return;
+  }
+  if (panel?.id !== d.id || panel.main !== d.main || panel.here !== d.here) {
+    buildPanel(d);
+    if (entered) reveal($("panel").children);
+  }
+  const active = !d.main && hasCursor(d);
+  panel.hero.className = `hero aura ${d.look}`;
+  const arrived = active && panel.tag.hidden;
+  panel.tag.hidden = !active;
+  if (arrived) reveal([panel.tag], 10);
+  say(panel.name, d.name);
+  say(panel.about, d.here ? (OS[d.os] ? OS[d.os] + ", this computer" : "This computer")
+    : d.online ? (OS[d.os] ? OS[d.os] + ", connected" : "Connected") : "Offline. Open Sidestep there to reconnect.");
+  // The cursor can go to a computer that is connected, or back to the main one.
+  panel.jump.hidden = !desk.online || (d.main ? !desk.active : !d.online);
+  const main = desk.id === state.id ? "this computer" : desk.name;
+  say(panel.jumpText, active ? `Return to ${main}` : d.here ? "Bring the cursor here" : "Switch to it now");
+  panel.jump.onclick = () => run("switch", { id: active || d.main ? null : d.id });
+  panel.send.hidden = !reaches(d.id);
+  panel.see.hidden = d.here || !d.online || !desk.online;
+  panel.actions.hidden = panel.send.hidden && panel.see.hidden;
+  showLooks(panel.looks, d.look);
+  if (d.main) return;
+  if (document.activeElement !== panel.speed) panel.showSpeed(panel.speed.value = d.speed);
+  for (const [key, box] of Object.entries(panel.options)) box.checked = d[key];
+}
+
+/** How quickly the selected computer answers. The time between the main one and this one is the same from both ends. */
+function renderPace(d) {
+  if (d?.main || d?.here) {
+    const [one, other] = [find(state.id), find(desk.id)];
+    d = d.main && one.main ? null : { name: d.main ? other.name : one.name, delays: one.delays };
+  }
+  const delays = d?.delays || [], was = $("pace").hidden;
+  $("pace").hidden = !delays.length;
+  if (!delays.length) return;
+  const ms = (v) => (v < 10 ? Number(v.toFixed(1)) : Math.round(v));
+  $("pace-now").textContent = ms(delays.at(-1)) + " ms";
+  say($("pace-name"), d.name);
+  $("pace-range").textContent = `${ms(Math.min(...delays))} to ${ms(Math.max(...delays))} ms`;
+  drawTrend($("pace-graph"), delays, Math.max(12, delays.length));
+  if (was && entered) reveal([$("pace")]);
+}
+
+function buildPanel(d) {
+  const set = (key, value) => run("set_device", { id: d.id, key, value });
+  const option = (key) => el("input", { type: "checkbox", className: "switch", id: key, onchange: (e) => set(key, e.target.checked) });
+  if (d.main) return buildMainPanel(d);
+  const number = el("span", { className: "dots" });
+  const showSpeed = () => { drawDots(number, Math.round(speed.value * 100) + "%"); fill(speed); };
+  const speed = el("input", {
+    type: "range", id: "speed", min: 0.25, max: 3, step: 0.05, value: d.speed,
+    oninput: showSpeed, onchange: () => set("speed", Number(speed.value)),
+  });
+  showSpeed();
+  panel = {
+    ...panelTop(d), speed, showSpeed,
+    options: { swap_ctrl_meta: option("swap_ctrl_meta"), invert_scroll: option("invert_scroll") },
+  };
+  $("panel").replaceChildren(panel.hero, panel.jump, panel.actions,
+    el("div", { className: "card slider-card" },
+      el("div", { className: "row" }, el("label", { htmlFor: "speed", textContent: "Cursor speed" }), number), speed),
+    el("div", { className: "card slider-card" }, el("span", { textContent: "Gradient" }), panel.looks),
+    el("div", { className: "card rows" },
+      el("label", {}, "Swap Ctrl with Cmd or Windows key", panel.options.swap_ctrl_meta),
+      el("label", {}, "Reverse scroll direction", panel.options.invert_scroll)),
+    d.here ? "" : el("button", {
+      id: "forget", className: "plain danger", textContent: "Remove computer",
+      onclick: () => confirmAction(`Remove ${panel.name.textContent}?`,
+        "It will disconnect now. To use it again, you will need a new code.",
+        `Remove ${panel.name.textContent}`, () => run("forget_device", { id: d.id })),
+    }));
+}
+
+/** What the panel of every computer has. */
+function panelTop(d) {
+  const top = {
+    id: d.id, main: d.main, here: d.here, looks: lookPicker(d.id),
+    hero: el("div"), tag: badge("In control", true), name: el("b"), about: el("span"), jumpText: el("span"),
+    jump: el("button", { id: "switch", className: "dark" }),
+    send: el("button", { id: "send", className: "white", onclick: () => chooseFiles(d.id) }, icon("file"), "Send files"),
+    see: el("button", { id: "see", className: "white", onclick: () => seeScreen(d.id) }, icon("eye"), "See screen"),
+  };
+  top.actions = el("div", { className: "two" }, top.send, top.see);
+  top.tag.hidden = true;
+  top.hero.append(top.tag, el("div", { className: "label" }, top.name, top.about));
+  top.jump.append(top.jumpText, icon("right"));
+  return top;
+}
+
+/** The computer with the mouse and keyboard has nothing to set about its own cursor. */
+function buildMainPanel(d) {
+  panel = panelTop(d);
+  $("panel").replaceChildren(panel.hero, panel.jump, panel.actions,
+    el("div", { className: "card slider-card" }, el("span", { textContent: "Gradient" }), panel.looks),
+    d.here ? "" : el("button", { id: "forget", className: "plain danger", textContent: "Forget computer", onclick: () => forgetHost(d) }));
+}
+
+function forgetHost(h) {
+  confirmAction(`Forget ${h.name}?`, "It will no longer be able to control this computer.",
+    `Forget ${h.name}`, () => run("forget_host", { id: h.id }));
+}
+
+/* Guest: connecting to a main computer */
+
+let adding = false; // whether the page is for connecting to another one
+
+const RINGS = () => el("div", { className: "rings", ariaHidden: "true" }, el("i"), el("i"), el("i"), el("b"));
+const SEARCHING = "Looking for this computer on the network.";
+
+function renderGuest() {
+  const paired = state.hosts.length > 0, form = adding || !paired;
+  $("hosts").hidden = $("main-title").hidden = form;
+  $("pair-page").hidden = !form;
+  const online = state.hosts.some((h) => h.online);
+  $("main-title").firstElementChild.textContent = state.hosts.length > 1 ? "Your main computers" : "Your main computer";
+  say($("main-hint"), online ? "Move its cursor off the edge of its screen to use this one."
+    : "Open Sidestep on it, and the two connect by themselves.");
+  keep($("hosts"), state.hosts, () => state.hosts.map((h) => {
+    const looking = !h.online && (!h.status || h.status === SEARCHING);
+    const tile = el("div", { className: `tile aura ${h.online || looking ? h.look : "offline"}` },
+      looking ? RINGS() : null,
+      el("div", { className: "label" }, el("b", { textContent: looking ? `Looking for ${h.name}` : h.name }),
+        looking ? null : el("span", { textContent: h.online ? "Connected" : h.status })),
+        el("div", { className: "actions" },
+          h.online ? el("button", { id: "send-" + h.id, className: "solid", textContent: "Send files", onclick: () => chooseFiles(h.id) }) : null,
+          el("button", {
+            id: "forget-" + h.id, className: "plain", textContent: "Forget computer",
+            onclick: () => forgetHost(h),
+          })));
+    tile.dataset.id = h.id;
+    acceptFiles(tile, h.online ? h.id : null);
+    return tile;
+  }));
+  for (const tile of $("hosts").children) tile.classList.toggle("selected", state.hosts.length > 1 && tile.dataset.id === selected);
+  $("stop-adding").hidden = !paired;
+  $("pair-title").textContent = paired ? "Connect to another computer" : "Connect to your main computer";
+  $("found").hidden = !state.found.length;
+  say($("searching-text"), state.found.length ? `Found ${state.found[0].name}` : "Looking for a computer to connect to");
+  keep($("found-list"), state.found, () => state.found.map((f) => {
+    const found = el("button", {
+      type: "button", id: "use-" + f.id, className: "pill",
+      onclick: () => { $("address").value = f.address; $("code").focus(); },
+    }, icon("screen"), el("span", { className: "name", textContent: f.name }), el("span", { className: "soft", textContent: f.address }));
+    found.dataset.id = f.id;
+    return found;
+  }));
+}
+
+$("pair").onsubmit = async (e) => {
+  e.preventDefault();
+  const button = e.submitter || e.target.querySelector(".dark");
+  $("pair-error").textContent = "";
+  button.disabled = true;
+  button.textContent = "Connecting";
+  try {
+    await send("pair", { address: $("address").value, code: $("code").value });
+    e.target.reset();
+    adding = false;
+  } catch (error) {
+    $("pair-error").textContent = error.message;
+  }
+  button.disabled = false;
+  button.textContent = "Connect";
+  refresh();
+};
+$("pair").oninput = () => ($("pair-error").textContent = "");
+
+/* Files */
+
+let pickFor = null;
+
+function chooseFiles(id) {
+  pickFor = id;
+  $("picker").value = "";
+  $("picker").click();
+}
+
+/** Send files, and folders as { name, files: [path inside it, File or null for an empty folder] }. */
+async function sendFiles(id, items) {
+  if (items.length) show("files");
+  for (const item of items) {
+    const query = new URLSearchParams({ to: id, name: item.name });
+    let body = item;
+    if (item.files) {
+      query.set("folder", 1);
+      const list = new Blob([JSON.stringify(item.files.map(([path, file]) => [path, file ? file.size : 0]))]);
+      const length = new DataView(new ArrayBuffer(4));
+      length.setUint32(0, list.size);
+      body = new Blob([length, list, ...item.files.map(([, file]) => file).filter(Boolean)]);
+    }
+    try {
+      await request("send?" + query, { method: "POST", body });
+    } catch (e) {
+      // A send that fails midway also shows in the list with its reason.
+      if (!state.transfers.some((t) => t.name === item.name && t.status === "failed")) toast(e.message);
+    }
+  }
+  refresh();
+}
+
+async function chooseFolder(id) {
+  try {
+    const { browser } = await request("folder?" + new URLSearchParams({ to: id }), { method: "POST" });
+    if (!browser) return refresh();
+  } catch (e) {
+    return toast(e.message);
+  }
+  pickFor = id;
+  $("folder-picker").value = "";
+  $("folder-picker").click();
+}
+
+const MAX_FILES = 20000; // in one folder
+
+/** Everything inside a dropped folder. */
+async function readFolder(folder) {
+  const files = [];
+  const read = async (entry, at) => {
+    if (!entry.isDirectory) {
+      if (entry.name !== ".DS_Store") files.push([at + entry.name, await new Promise((yes, no) => entry.file(yes, no))]);
+      if (files.length > MAX_FILES) throw new Error("That folder has too many files. Compress it first.");
+      return;
+    }
+    const inside = entry === folder ? "" : at + entry.name + "/", reader = entry.createReader();
+    let empty = true;
+    for (;;) { // it hands out a hundred at a time
+      const some = await new Promise((yes, no) => reader.readEntries(yes, no));
+      if (!some.length) break;
+      empty = false;
+      for (const child of some) await read(child, inside);
+    }
+    if (empty && inside) files.push([inside, null]);
+  };
+  await read(folder, "");
+  return { name: folder.name, files };
+}
+
+/** Let files be dropped on node to send them to computer id, or to nobody. */
+function acceptFiles(node, id) {
+  if (!id) {
+    node.ondragover = node.ondragleave = node.ondrop = null;
+    return;
+  }
+  node.ondragover = (e) => { e.preventDefault(); node.classList.add("drop"); };
+  node.ondragleave = (e) => { if (!node.contains(e.relatedTarget)) node.classList.remove("drop"); };
+  node.ondrop = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    node.classList.remove("drop");
+    // Both have to be read now; they are gone once this returns.
+    const items = [...e.dataTransfer.items].filter((item) => item.kind === "file")
+      .map((item) => [item.webkitGetAsEntry?.(), item.getAsFile()]);
+    Promise.all(items.map(([entry, file]) => (entry?.isDirectory ? readFolder(entry) : file)))
+      .then((all) => sendFiles(id, all.filter(Boolean)))
+      .catch((error) => toast(error instanceof DOMException ? "That folder could not be read." : error.message));
+  };
+}
+
+const flows = new Map(); // transfer id -> { moved, time, speeds }
+let flowing; // the transfer whose graphs are shown
+
+/** Follow the newest running transfer, and keep its graphs once it has finished. */
+function renderFlow() {
+  const now = performance.now();
+  for (const t of state.transfers) {
+    const seen = flows.get(t.id);
+    if (!seen) {
+      if (t.status === "active") flows.set(t.id, { moved: t.moved, time: now, speeds: [] });
+    } else if (now - seen.time > 400 && t.moved > seen.moved) {
+      seen.speeds.push(((t.moved - seen.moved) / (now - seen.time)) * 1000);
+      if (seen.speeds.length > 40) seen.speeds.shift();
+      Object.assign(seen, { moved: t.moved, time: now });
+    }
+  }
+  const find = (id) => state.transfers.find((t) => t.id === id);
+  if (find(flowing)?.status !== "active") {
+    flowing = (state.transfers.find((t) => t.status === "active") || find(flowing))?.id;
+  }
+  const t = find(flowing), seen = flows.get(flowing), was = $("flow").hidden;
+  $("flow").hidden = !t || !seen;
+  if (!t || !seen) return;
+  const done = t.status === "done" ? 1 : t.size ? t.moved / t.size : 0, speeds = seen.speeds;
+  const speed = t.status === "active" ? speeds.at(-1) || 0 : speeds.reduce((a, b) => a + b, 0) / (speeds.length || 1);
+  const [amount, unit] = fileSize(speed).split(" ");
+  drawDots($("flow-done"), Math.floor(done * 100) + "%");
+  drawDots($("flow-speed"), String(Math.round(amount)));
+  $("flow-left").textContent = t.status === "failed" ? "Stopped" : t.status === "done" ? "Finished"
+    : speed ? timeLeft((t.size - t.moved) / speed) : "Starting";
+  $("flow-unit").textContent = `${unit} a second${t.status === "active" ? "" : ", on average"}`;
+  say($("flow-name"), t.name);
+  say($("flow-status"), t.status === "active" ? `${t.incoming ? "From" : "To"} ${t.peer}` : t.status === "done" ? "Done" : "Failed");
+  $("flow-status").classList.toggle("on", t.status === "active");
+  drawBurst($("burst"), done);
+  drawSteps($("steps"), speeds);
+  if (was && entered) reveal([$("flow")]);
+}
+
+function timeLeft(seconds) {
+  return seconds < 60 ? `${Math.max(1, Math.round(seconds))} s left` : `${Math.round(seconds / 60)} min left`;
+}
+
+function fileSize(bytes) {
+  const units = ["bytes", "KB", "MB", "GB", "TB"];
+  let n = 0;
+  while (bytes >= 1000 && n < units.length - 1) { bytes /= 1000; n++; }
+  return `${n && bytes < 10 ? bytes.toFixed(1) : Math.round(bytes)} ${units[n]}`;
+}
+
+function renderFiles() {
+  const online = peers().filter((p) => p.online);
+  keep($("drops"), online.map((p) => [p.id, p.name, p.look]), () => online.length ? online.map((p) => {
+    const tile = el("div", { className: `tile opens aura ${p.look}`, onclick: () => chooseFiles(p.id) },
+      el("div", { className: "label" }, el("b", { textContent: p.name })),
+      el("div", { className: "more" }, el("div", {},
+        el("button", { id: "choose-" + p.id, className: "solid", textContent: "Choose files", ariaLabel: `Choose files for ${p.name}` }),
+        el("button", { id: "folder-" + p.id, className: "solid", textContent: "Choose a folder", ariaLabel: `Choose a folder for ${p.name}`,
+          onclick: (e) => { e.stopPropagation(); chooseFolder(p.id); } }))));
+    tile.dataset.id = p.id;
+    acceptFiles(tile, p.id);
+    return tile;
+  }) : [el("p", { className: "soft", textContent: "Connect a computer first. It will show up here." })]);
+
+  renderFlow();
+  const list = state.transfers;
+  $("transfers").hidden = $("clear-transfers").hidden = !list.length;
+  $("no-transfers").hidden = Boolean(list.length);
+  keep($("transfers"), list.map((t) => [t.id, t.status]), () => list.map((t) => {
+    const item = el("li", {}, icon(t.files === null ? "file" : "folder"),
+      el("div", {}, el("b", { textContent: t.name, title: t.name }), el("span", { className: "soft" }),
+        t.status === "active" ? el("progress", { max: t.size || 1, ariaLabel: t.name }) : null),
+      t.incoming && t.status === "done"
+        ? el("button", { id: "reveal-" + t.id, className: "plain", onclick: () => run("reveal", { id: t.id }) }, t.files === null ? "Show file" : "Show folder", icon("out"))
+        : badge({ active: t.incoming ? "Receiving" : "Sending", done: "Sent", failed: "Failed" }[t.status], t.status === "active"));
+    item.dataset.id = t.id;
+    if (t.status !== "active") reveal([item.lastChild], 10);
+    return item;
+  }));
+  list.forEach((t, i) => {
+    const item = $("transfers").children[i];
+    const detail = t.status === "failed" ? t.error : t.status === "active"
+      ? `${fileSize(t.moved)} of ${fileSize(t.size)}` : fileSize(t.size);
+    const count = t.files === null ? "" : t.files === 1 ? "1 file, " : `${t.files.toLocaleString()} files, `;
+    item.querySelector(".soft").textContent = `${t.incoming ? "From" : "To"} ${t.peer}. ${t.status === "failed" ? "" : count}${detail}`;
+    if (t.status === "active") item.querySelector("progress").value = t.moved;
+  });
+}
+
+/* Sound */
+
+const ROUTES = {
+  sound: { title: "Listen", from: "Playing on", to: "Heard on",
+    hint: "Everything the first computer plays, through whatever the second one uses: earphones or speakers." },
+  mic: { title: "Microphone", from: "Microphone on", to: "Used on",
+    hint: "Speak into the first computer and use it in calls and recordings on the second." },
+};
+const cards = {};
+
+const WAVES_EVERY = 60; // milliseconds between looks at the sound
+const heard = { sound: new Sound(), mic: new Sound() };
+let drawing = false;
+
+/** Draw both routes. Goes on by itself for as long as sound is live and this page is open. */
+function drawSound(time = performance.now()) {
+  for (const [name, sound] of Object.entries(heard)) {
+    const card = cards[name];
+    if (!card) continue;
+    sound.ease();
+    (name === "mic" ? drawPulse : drawBars)(card.graph, sound, time, WAVES_EVERY);
+  }
+}
+
+async function followSound() {
+  if (drawing) return;
+  drawing = true;
+  let asked = 0, asking = false;
+  const listen = async () => {
+    asking = true;
+    try {
+      const waves = await request("waves");
+      for (const name of Object.keys(heard)) if (heard[name].playing) heard[name].hear(waves[name]);
+    } catch { /* refresh() reports it */ }
+    asking = false;
+  };
+  const frame = (time) => {
+    drawing = !lowPower() && page === "sound" && Object.values(heard).some((sound) => sound.playing);
+    if (!asking && drawing && time - asked >= WAVES_EVERY) { asked = time; listen(); }
+    drawSound(time);
+    if (drawing) requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+
+/** One route: a tile for each end, a button between them that swaps them, and its settings. */
+function routeCard(name) {
+  const text = ROUTES[name];
+  const change = (changes) => run("set_sound", { name, changes });
+  const end = (side) => {
+    const label = el("b"), pick = el("select", { ariaLabel: text[side], onchange: (e) => change({ [side]: e.target.value }) });
+    const tile = el("div", { className: "tile end" },
+      el("div", { className: "label" }, el("span", { textContent: text[side] }), label), icon("down"), pick);
+    return { tile, label, pick };
+  };
+  const card = { from: end("from"), to: end("to"), status: badge(""), number: el("span", { className: "dots" }) };
+  card.on = el("input", { type: "checkbox", className: "switch", id: name + "-on", onchange: (e) => change({ on: e.target.checked }) });
+  card.keep = el("input", { type: "checkbox", className: "switch", id: name + "-keep", onchange: (e) => change({ keep: e.target.checked }) });
+  card.volume = el("input", { type: "range", id: name + "-volume", min: 0, max: 1, step: 0.01,
+    oninput: () => card.showVolume(), onchange: () => change({ volume: Number(card.volume.value) }) });
+  card.showVolume = () => { drawDots(card.number, Math.round(card.volume.value * 100) + "%"); fill(card.volume); };
+  card.swap = el("button", { className: "swap", id: name + "-swap", ariaLabel: "Swap the two computers", title: "Swap",
+    onclick: () => { card.turns = (card.turns || 0) + 1; card.swap.firstChild.style.rotate = card.turns * 180 + "deg"; change({ from: card.route.to }); } },
+    icon("swap"));
+  card.graph = el("canvas", { ariaHidden: "true" });
+  card.note = el("p", { className: "soft" });
+  card.help = el("button", { className: "dark", id: name + "-help" });
+  card.output = el("select", { id: name + "-output", ariaLabel: "Play its sound through" });
+  card.outputBox = el("span", { className: "select" }, card.output, icon("down"));
+  card.trouble = el("div", { className: "trouble" }, card.note, card.outputBox, card.help);
+  card.device = el("select", { id: name + "-device", onchange: (e) => change({ device: e.target.value }) });
+  card.keepRow = el("label", {}, el("span"), card.keep);
+  card.node = el("section", { className: "card route" },
+    el("div", { className: "row" }, el("h2", { textContent: text.title }), card.status),
+    el("p", { className: "soft", textContent: text.hint }),
+    el("div", { className: "ends" }, card.from.tile, card.swap, card.to.tile),
+    el("div", { className: "graph" }, card.graph),
+    card.trouble,
+    el("div", { className: "rows" },
+      el("label", {}, name === "mic" ? "Share the microphone" : "Play the sound there", card.on),
+      name === "mic"
+        ? el("label", {}, "Device", el("span", { className: "select" }, card.device, icon("down")))
+        : card.keepRow),
+    el("div", { className: "volume" },
+      el("div", { className: "row" }, el("label", { htmlFor: name + "-volume", textContent: "Volume" }), card.number), card.volume));
+  return card;
+}
+
+function renderSound() {
+  const view = state.sound, ready = Boolean(view && view.computers.length > 1);
+  $("sound-none").hidden = ready;
+  $("routes").hidden = !ready;
+  if (!ready) return;
+  for (const name of Object.keys(ROUTES)) {
+    if (!cards[name]) {
+      cards[name] = routeCard(name);
+      $("routes").append(cards[name].node);
+    }
+    const card = cards[name], route = card.route = view[name];
+    const find = (id) => view.computers.find((c) => c.id === id);
+    const [from, to] = [find(route.from), find(route.to)];
+    for (const [end, computer] of [[card.from, from], [card.to, to]]) {
+      end.tile.className = `tile end aura ${computer.online ? computer.look : "offline"}`;
+      say(end.label, computer.name);
+      keepOptions(end.pick, view.computers, computer.id);
+    }
+    const live = route.status === "live";
+    say(card.status, { off: "Off", waiting: "Offline", starting: "Connecting", live: "Live" }[route.status] || "Needs attention");
+    card.status.classList.toggle("on", live);
+    card.on.checked = route.on;
+    card.keep.checked = route.keep;
+    say(card.keepRow.firstChild, `Keep playing on ${from.name} too`);
+    if (name === "mic") {
+      const names = from.microphones || [], chosen = route.device || "";
+      const choices = [{ id: "", name: "Automatic" }, ...names.map((n) => ({ id: n, name: n }))];
+      if (chosen && !names.includes(chosen)) choices.push({ id: chosen, name: chosen + " (not connected)" });
+      keepOptions(card.device, choices, chosen);
+    }
+    if (document.activeElement !== card.volume) card.volume.value = route.volume;
+    card.showVolume();
+    renderTrouble(card, name, route, from, to);
+    if (heard[name].playing !== live) {
+      heard[name] = new Sound();
+      heard[name].playing = live;
+    }
+  }
+  if (lowPower()) return;
+  if (Object.values(heard).some((sound) => sound.playing)) followSound();
+  else drawSound();
+}
+
+/* Camera */
+
+let cam; // its card, once built
+let seeing = { number: 0, status: "" }; // how the picture on the page goes
+
+function cameraCard() {
+  const change = (changes) => run("set_camera", { changes });
+  const end = (side, text) => {
+    const label = el("b"), pick = el("select", { ariaLabel: text, onchange: (e) => change({ [side]: e.target.value }) });
+    const tile = el("div", { className: "tile end" }, el("div", { className: "label" }, el("span", { textContent: text }), label), icon("down"), pick);
+    return { tile, label, pick };
+  };
+  cam = { from: end("from", "Camera on"), to: end("to", "Used on"), status: badge(""), help: el("p", { className: "soft" }) };
+  cam.on = el("input", { type: "checkbox", className: "switch", id: "camera-on", onchange: (e) => change({ on: e.target.checked }) });
+  cam.device = el("select", { id: "camera-device", onchange: (e) => change({ device: e.target.value }) });
+  $("camera-side").append(
+    el("div", { className: "row" }, cam.status),
+    el("div", { className: "ends" }, cam.from.tile, cam.to.tile),
+    el("div", { className: "rows" },
+      el("label", {}, "Share the camera", cam.on),
+      el("label", {}, "Device", el("span", { className: "select" }, cam.device, icon("down")))),
+    cam.help);
+  followPictures($("camera-picture"), () => (page === "camera" && !lowPower() && desk?.online && desk.camera?.on && desk.camera.status !== "waiting"
+    ? { of: desk.camera.from, what: "camera", width: 1280 } : null), (now) => { seeing = { ...now }; renderCamera(); });
+}
+
+function renderCamera() {
+  const view = desk?.online ? desk.camera : null;
+  $("camera").hidden = !view;
+  $("camera-none").hidden = Boolean(view);
+  say($("camera-none"), desk?.online && desk.devices.length ? "This works from a Mac to a Windows PC. Connect one of each, with the newest Sidestep on both."
+    : "Connect a computer first. Its camera will show up here.");
+  if (!view) return;
+  if (!cam) cameraCard();
+  const [from, to] = [find(view.from), find(view.to)];
+  for (const [end, computer, able] of [[cam.from, from, view.givers], [cam.to, to, view.takers]]) {
+    const choices = able.map(find).filter(Boolean);
+    end.tile.className = `tile end aura ${computer.lit ? computer.look : "offline"}${choices.length > 1 ? "" : " only"}`;
+    say(end.label, computer.name);
+    end.pick.disabled = choices.length < 2;
+    keepOptions(end.pick, choices, computer.id);
+  }
+  if (!view.on || lowPower()) seeing = { number: 0, status: "" };
+  const names = view.names, chosen = view.device;
+  const devices = [{ id: "", name: "Automatic" }, ...names.map((n) => ({ id: n, name: n }))];
+  if (chosen && !names.includes(chosen)) devices.push({ id: chosen, name: chosen + (names.length ? " (not connected)" : "") });
+  keepOptions(cam.device, devices, chosen);
+  cam.on.checked = view.on;
+
+  const live = view.on && seeing.status === "live" && seeing.number > 0;
+  const trouble = view.status === "failed" ? view.detail : view.on && seeing.status === "failed" ? seeing.detail : "";
+  say(cam.status, trouble ? "Needs attention" : { off: "Off", waiting: "Offline", starting: "Connecting", ready: "Ready", live: `Live on ${to.name}` }[view.status]);
+  cam.status.classList.toggle("on", !trouble && view.status === "live");
+  say(cam.help, trouble || (view.status === "live" ? `A program on ${to.name} is using it.`
+    : `Choose Sidestep Camera in a call on ${to.name}. It is only on while used there${lowPower() ? "" : ", or while this page is open"}.`));
+  cam.help.classList.toggle("error", Boolean(trouble));
+  $("camera-view").className = `view aura ${from.lit ? from.look : "offline"}`;
+  say($("camera-why"), !view.on ? "The camera is off" : view.status === "waiting" ? "Not connected" : lowPower() ? "No preview in low power mode" : trouble ? "No picture" : "Connecting to its camera");
+  const was = $("camera-picture").hidden;
+  $("camera-picture").hidden = !live;
+  $("camera-picture").ariaLabel = `What the camera of ${from.name} sees`;
+  if (live && was) reveal([$("camera-picture")]);
+}
+
+function keepOptions(pick, computers, chosen) {
+  const shows = JSON.stringify(computers.map((c) => [c.id, c.name]));
+  if (pick.dataset.drawn !== shows) {
+    pick.dataset.drawn = shows;
+    pick.replaceChildren(...computers.map((c) => el("option", { value: c.id, textContent: c.name })));
+  }
+  pick.value = chosen;
+}
+
+function renderTrouble(card, name, route, from, to) {
+  let note = "", help = null, others = [];
+  const cable = state.cable[{ windows: "win32", macos: "darwin" }[to.os]];
+  if (route.status === "driver" && cable) {
+    note = `${to.name} needs ${cable[0]}, a free add-on that lets other programs use a shared microphone. `
+      + `Install it on ${to.name} and restart it. If its sound stops afterwards, choose your speakers again in its sound settings.`;
+    help = [`Get ${cable[0]}`, () => run("get_cable", { os: to.os })];
+  } else if (name === "mic" && route.on && to.online && to.outputs?.leaks) {
+    others = to.outputs.others;
+    note = `People also hear everything ${to.name} plays, because its main sound output is the virtual cable. `
+      + (others.length ? "Choose where its sound should come out instead:"
+        : `It has no other output. Connect speakers, headphones or a screen with sound to ${to.name}, then choose them here.`);
+    if (others.length) help = ["Use this output", () => run("set_output", { id: to.id, name: card.output.value })];
+  } else if (route.detail) {
+    note = route.detail;
+  } else if (route.status === "waiting") {
+    note = `Starts as soon as ${from.online ? to.name : from.name} is connected.`;
+  } else if (route.status === "live" && name === "mic" && cable) {
+    note = `In your call or recording program on ${to.name}, choose ${cable[3]} as the microphone.`;
+  } else if (route.status === "live" && from.os === "macos") {
+    note = `Hearing nothing? On ${from.name}, allow Sidestep under System Settings, Privacy & Security, Screen & System Audio Recording.`;
+  }
+  const appears = note && card.trouble.hidden;
+  card.trouble.hidden = !note;
+  card.note.textContent = note;
+  card.outputBox.hidden = !others.length;
+  if (others.length) keepOptions(card.output, others.map((n) => ({ id: n, name: n })),
+    others.includes(card.output.value) ? card.output.value : others[0]);
+  card.help.hidden = !help;
+  if (help) [card.help.textContent, card.help.onclick] = help;
+  if (appears) reveal([card.trouble]);
+}
+
+/* Scenes */
+
+let editing; // the scene in the panel at the side
+let parts; // the controls of that panel, and the scene they are for
+
+const said = (value) => JSON.stringify(value ?? null);
+
+/** Every way sound can go between two computers. */
+const ways = (say, short) => computers().flatMap((from) => computers().filter((to) => to.id !== from.id)
+  .map((to) => [{ on: true, from: from.id, to: to.id }, (computers().length > 2 ? say : short)(from.name, to.name)]));
+
+/** What a part of a scene can be set to. The first choice leaves it out of the scene. */
+const CHOICES = {
+  sound: ["Listen", () => [[{ on: false }, "Off"], ...ways((from, to) => `${from} on ${to}`, (from, to) => `Heard on ${to}`)]],
+  mic: ["Microphone", () => [[{ on: false }, "Off"], ...ways((from, to) => `${from}, used on ${to}`, (from) => `From ${from}`)]],
+};
+
+/** A part of a scene, written as the list above writes it. */
+function choice(value) {
+  if (!value) return "";
+  return said(value.on ? { on: true, from: value.from, to: value.to } : { on: false });
+}
+
+/** What a scene does, in a few words. */
+function describe({ sets }) {
+  const name = (id) => find(id)?.name || "a removed computer", facts = [];
+  if (sets.sound?.on) facts.push(`${name(sets.sound.from)} heard on ${name(sets.sound.to)}`);
+  if (sets.mic?.on) facts.push(`${name(sets.mic.from)} microphone`);
+  return facts.join(". ") || (sets.sound || sets.mic ? "Sharing off" : "Changes nothing yet");
+}
+
+function renderScenes() {
+  const list = desk?.scenes || [], ready = Boolean(desk?.devices.length);
+  $("scenes-none").hidden = ready;
+  $("scenes").hidden = !ready;
+  if (!list.some((s) => s.id === editing)) editing = (list.find((s) => s.id === desk?.scene) || list[0])?.id;
+  if (ready) {
+    keep($("scenes"), [list.map((s) => [s.id, s.name, s.look, describe(s)]), desk.scene, desk.online], () => [
+      ...list.map(sceneTile),
+      el("button", { id: "add-scene", className: "tile new", disabled: !desk.online, onclick: addScene }, icon("plus"),
+        el("b", { textContent: "New scene" }), el("span", { className: "soft", textContent: "Starts with the sound as it is now" })),
+    ]);
+  }
+  renderScene(ready ? list.find((s) => s.id === editing) : null);
+}
+
+function sceneTile(s) {
+  const on = s.id === desk.scene, use = () => useScene(on ? null : s.id);
+  const tile = el("div", { className: `tile opens aura ${s.look}${on ? " selected" : ""}`, onclick: use },
+    el("div", { className: "label" }, el("b", { textContent: s.name }), el("span", { textContent: on ? "On" : describe(s) })),
+    el("div", { className: "more" }, el("div", {},
+      el("button", { id: "use-" + s.id, className: "solid", textContent: on ? "Turn off" : "Turn on", ariaLabel: `Turn ${on ? "off" : "on"} ${s.name}`,
+        onclick: (e) => { e.stopPropagation(); use(); } }),
+      el("button", { id: "edit-" + s.id, className: "solid", textContent: "Edit", ariaLabel: `Edit ${s.name}`,
+        onclick: (e) => { e.stopPropagation(); editing = s.id; renderScenes(); } }))));
+  tile.dataset.id = s.id;
+  return tile;
+}
+
+function useScene(id) {
+  if (id) editing = id;
+  return run("use_scene", { id });
+}
+
+async function addScene() {
+  const id = "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  editing = id;
+  await run("add_scene", { id });
+  if (parts?.id === id) parts.name.select();
+}
+
+function renderScene(s) {
+  const was = parts?.id;
+  $("scene").hidden = !s;
+  if (!s) return (parts = null);
+  if (was !== s.id) {
+    buildScene(s);
+    if (entered) reveal($("scene").children);
+  }
+  const on = s.id === desk.scene, { sets } = s;
+  if (document.activeElement !== parts.name) parts.name.value = s.name;
+  say(parts.title, s.name);
+  parts.tag.hidden = !on;
+  LOOKS.forEach((look, i) => parts.looks.children[i].setAttribute("aria-pressed", look === s.look));
+  for (const [part, [, choices]] of Object.entries(CHOICES)) {
+    const options = [["", "Leave as it is"], ...choices().map(([value, text]) => [said(value), text])], chosen = choice(sets[part]);
+    if (!options.some(([value]) => value === chosen)) options.push([chosen, "A removed computer"]);
+    keepOptions(parts.picks[part], options.map(([id, name]) => ({ id, name })), chosen);
+  }
+  parts.use.textContent = on ? "Turn off and go back" : "Turn on";
+  parts.use.className = on ? "white" : "dark";
+  parts.use.onclick = () => useScene(on ? null : s.id);
+  for (const control of $("scene").querySelectorAll("button, input, select")) control.disabled = !desk.online;
+}
+
+function buildScene({ id }) {
+  const change = (changes) => run("change_scene", { id, changes }), now = () => desk.scenes.find((s) => s.id === id);
+  const looks = el("div", { className: "looks", role: "group", ariaLabel: "Gradient" });
+  looks.append(...LOOKS.map((look) => el("button", { type: "button", id: "scene-" + look, className: "swatch " + look,
+    title: look[0].toUpperCase() + look.slice(1), ariaLabel: look[0].toUpperCase() + look.slice(1), onclick: () => change({ look }) })));
+  const pick = (part) => el("select", { id: "scene-" + part, onchange: (e) => change({ [part]: JSON.parse(e.target.value || "null") }) });
+  parts = {
+    id, looks, title: el("h2"), tag: badge("On", true), use: el("button", { id: "scene-use" }),
+    name: el("input", { id: "scene-name", maxLength: 40, onchange: (e) => change({ name: e.target.value }) }),
+    picks: Object.fromEntries(Object.keys(CHOICES).map((part) => [part, pick(part)])),
+  };
+  const row = (part) => el("label", {}, CHOICES[part][0], el("span", { className: "select" }, parts.picks[part], icon("down")));
+  $("scene").replaceChildren(
+    el("div", { className: "row" }, parts.title, parts.tag),
+    parts.use,
+    el("div", { className: "card slider-card" }, el("label", { className: "naming" }, "Name", parts.name), looks),
+    el("div", { className: "card rows" }, ...Object.keys(CHOICES).map(row)),
+    el("button", { id: "scene-remove", className: "plain danger", textContent: "Remove scene",
+      onclick: () => confirmAction(`Remove ${now().name}?`, "This cannot be undone.", `Remove ${now().name}`,
+        () => run("remove_scene", { id })) }));
+}
+
+/* Copied */
+
+const ago = (at) => {
+  const minutes = Math.floor((Date.now() / 1000 - at) / 60);
+  return minutes < 1 ? "just now" : minutes < 60 ? `${minutes} min ago` : minutes < 1440 ? `${Math.floor(minutes / 60)} h ago`
+    : new Date(at * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+};
+
+function renderCopied() {
+  const list = state.copied;
+  $("clear-copied").hidden = !list.length;
+  $("clips").hidden = !list.length;
+  $("no-clips").hidden = Boolean(list.length);
+  $("no-clips").textContent = state.clipboard
+    ? "Copy some text or an image on any of your computers and it shows up here. The list is emptied when Sidestep closes."
+    : "Turn on Share copied text and images in Settings to see what you copy here.";
+  keep($("clips"), list.map((c) => [c.id, find(c.from)?.look, find(c.from)?.name]), () => list.map((c) => {
+    const from = find(c.from);
+    const node = el("button", { id: "clip-" + c.id, className: "clip card", onclick: () => copyAgain(c.id) },
+      c.text === null ? el("img", { src: "copied/" + c.id, alt: "Copied image", loading: "lazy" })
+        : el("span", { className: "words" + (c.text.length < 40 ? " short" : ""), textContent: c.text.trim() }),
+      el("span", { className: "origin" }, el("i", { className: "swatch " + (from?.look || "") }),
+        el("span", { className: "soft" }), el("span", { className: "again", textContent: "Copy" })));
+    node.dataset.id = c.id;
+    return node;
+  }));
+  if (!$("page-copied").hidden) tellTime();
+}
+
+/** How long ago each was copied. Changes by itself, unlike the rest. */
+function tellTime() {
+  for (const node of $("clips").children) {
+    const clip = state.copied.find((c) => c.id === Number(node.dataset.id));
+    if (!clip) continue;
+    const from = find(clip.from)?.name;
+    node.querySelector(".soft").textContent = [from, ago(clip.at)].filter(Boolean).join(", ");
+  }
+}
+setInterval(() => state && page === "copied" && tellTime(), 20000);
+
+async function copyAgain(id) {
+  try {
+    await send("copy_again", { id });
+    toast(peers().some((p) => p.online) ? "Copied. Paste it on any of your computers." : "Copied.");
+  } catch (e) {
+    toast(e.message);
+  }
+  refresh();
+}
+
+/* Settings */
+
+const OWN = ["clipboard", "share_screen", "auto_update"]; // up to each computer
+const SWITCHES = [...OWN, "keep_awake", "lock_together", "stay_full_screen", "ignore_corners", "edge_light"];
+
+function renderShortcuts() {
+  const keys = desk.os === "macos" ? ["Ctrl", "Option"] : ["Ctrl", "Alt"];
+  const lines = [[desk.name, "1"], ...desk.devices.slice(0, 8).map((d, i) => [d.name, String(i + 2)]),
+    ["Bring the cursor back", "Esc"], ["Lock the cursor where it is", "0"]];
+  keep($("shortcuts"), [keys, lines], () => lines.map(([name, key]) => el("div", { className: "line-row" },
+    el("span", { textContent: name }), el("span", { className: "keys" }, ...[...keys, key].map((k) => el("kbd", { textContent: k }))))));
+}
+
+function renderUpdate() {
+  const u = state.update, others = peers().filter((p) => p.online), busy = u.status !== "idle";
+  const names = others.map((p) => p.name).join(" and ");
+  const behind = others.filter((p) => p.version !== u.version);
+  document.querySelector("[data-page=settings]").classList.toggle("news", Boolean(u.latest));
+  say($("update-title"), { downloading: `Getting version ${u.latest}`, installing: `Installing version ${u.latest}` }[u.status]
+    || (u.latest ? `Version ${u.latest} is ready` : `Version ${u.version}`));
+  say($("update-more"), u.status === "installing" ? "Sidestep restarts in a moment."
+    : u.status === "downloading" ? "You can keep working."
+    : u.error ? u.error
+    : u.latest ? (names ? `Also updates ${names}. Sidestep restarts by itself.` : "Sidestep restarts by itself.")
+    : behind.length ? `${behind[0].name} has ${behind[0].version ? "version " + behind[0].version : "an older version"}. Use the same one everywhere.`
+    : u.checked ? "This is the newest version." : u.able ? "Sidestep looks for a new one every day." : "");
+  $("update-more").classList.toggle("error", Boolean(u.error) && !busy);
+  const ready = Boolean(u.latest) && u.able;
+  $("update-go").textContent = ready ? "Update now" : u.status === "checking" ? "Checking" : "Check now";
+  $("update-go").className = ready ? "dark" : "white";
+  $("update-go").disabled = u.status === "checking";
+  $("update-go").hidden = u.status === "downloading" || u.status === "installing";
+  $("update-go").onclick = () => run(ready ? "update" : "check_updates");
+  $("auto-row").hidden = !u.able;
+  $("update-progress").hidden = u.status !== "downloading";
+  $("update-progress").value = u.progress;
+}
+
+let tab = "general"; // of the settings
+
+/** Low power mode, in both tabs. */
+function renderPower() {
+  const p = state.power, clock = (time) => new Date("2000-01-01T" + time).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  for (const name of ["general", "power"]) {
+    $("set-" + name).hidden = tab !== name;
+    $("tab-" + name).setAttribute("aria-selected", tab === name);
+    $("tab-" + name).tabIndex = tab === name ? 0 : -1;
+  }
+  $("power-hint").hidden = tab !== "power";
+  const has = Boolean(state.battery), comes = [p.battery && has && `at ${p.below}% battery`, p.schedule && `at ${clock(p.from)}`].filter(Boolean);
+  const why = p.why === "hand" ? "Until you turn it off" : p.why === "battery" ? "Until this computer is charging" : p.why === "schedule" ? `Until ${clock(p.to)}`
+    : p.refused ? "You turned it off for now" : comes.length ? "Turns on " + comes.join(" or ") : "";
+  say($("power-note"), why || "No animations or live graphs");
+  $("power-on").checked = p.low;
+  $("power-tile").className = `aura ${state.look}`;
+  say($("power-title"), p.low ? "Low power is on" : "Low power is off");
+  say($("power-why"), why || (has ? `Battery at ${state.battery.percent}%` : "Turn it on whenever you like"));
+  $("power-go").textContent = p.low ? "Turn off" : "Turn on now";
+  $("power-go").className = p.low ? "white" : "dark";
+  $("power-battery-card").hidden = !has;
+  for (const key of ["battery", "schedule"]) $("power-" + key).checked = p[key];
+  for (const key of ["below", "from", "to"]) if (document.activeElement !== $("power-" + key)) $("power-" + key).value = p[key];
+  say($("light-note"), p.low ? "Off here in low power mode" : "Glows on the side where the cursor crosses");
+  drawBelow();
+}
+
+function drawBelow() {
+  fill($("power-below"));
+  drawDots($("power-below-value"), $("power-below").value + "%");
+}
+
+function renderSettings() {
+  renderPower();
+  if (document.activeElement !== $("name")) $("name").value = state.name;
+  $("appearance").value = state.appearance;
+  if (!$("own-look").firstChild) $("own-look").append(lookPicker(null));
+  const guest = state.role === "guest", main = guest ? desk?.name : "this one";
+  for (const node of document.querySelectorAll(".for-desk")) node.hidden = !desk;
+  $("main-row").hidden = !guest || !state.hosts.length;
+  say($("main-name"), state.hosts?.map((h) => h.name).join(", ") || "");
+  $("look-row").hidden = !desk;
+  say($("lock-label"), `Lock them all when I lock ${main}`);
+  say($("full-label"), guest ? `Stay on ${main} in full screen apps` : "Stay here in full screen apps");
+  showLooks($("own-look").firstChild, state.look);
+  $("autostart").checked = state.autostart;
+  // Those are up to each computer. The rest is the same for all of them.
+  for (const key of OWN) $(key).checked = state[key];
+  if (desk) {
+    for (const key of SWITCHES.slice(OWN.length)) $(key).checked = desk[key];
+    renderShortcuts();
+  }
+  renderUpdate();
+  if (desk && document.activeElement !== $("delay")) $("delay").value = desk.edge_delay_ms;
+  drawDelay();
+}
+
+function drawDelay() {
+  fill($("delay"));
+  drawDots($("delay-value"), $("delay").value, $("delay").value + " milliseconds");
+}
+
+const power = (key, value) => run("set_power", { changes: { [key]: value } });
+$("power-on").onchange = (e) => power("on", e.target.checked);
+$("power-go").onclick = () => power("on", !state.power.low);
+for (const key of ["battery", "schedule"]) $("power-" + key).onchange = (e) => power(key, e.target.checked);
+$("power-below").oninput = drawBelow;
+$("power-below").onchange = (e) => power("below", Number(e.target.value));
+for (const key of ["from", "to"]) {
+  const field = $("power-" + key);
+  let typing;
+  const save = async () => {
+    clearTimeout(typing);
+    if (field.value && field.value !== state.power[key]) await power(key, field.value);
+  };
+  // Typing a time passes through others, so wait until it is done.
+  field.oninput = () => { clearTimeout(typing); typing = setTimeout(save, 1200); };
+  field.onblur = async () => { await save(); field.value = state.power[key]; };
+  field.onkeydown = (e) => e.key === "Enter" && field.blur();
+}
+for (const name of ["general", "power"]) {
+  $("tab-" + name).onclick = () => { if (tab !== name) { tab = name; renderPower(); reveal($("set-" + name).children); } };
+  $("tab-" + name).onkeydown = (e) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    const other = $("tab-" + (name === "power" ? "general" : "power"));
+    other.focus();
+    other.click();
+  };
+}
+const setting = (key, value) => run("set_setting", { key, value });
+$("name").onchange = (e) => run("set_name", { name: e.target.value });
+$("appearance").onchange = (e) => setting("appearance", e.target.value);
+$("autostart").onchange = (e) => setting("autostart", e.target.checked);
+for (const key of SWITCHES) $(key).onchange = (e) => setting(key, e.target.checked);
+$("edge_light").onchange = async (e) => {
+  const on = e.target.checked;
+  await setting("edge_light", on);
+  if (on) send("show_light").catch(() => {}); // here, to see what it is
+};
+$("delay").oninput = drawDelay;
+$("delay").onchange = (e) => setting("edge_delay_ms", Number(e.target.value));
+$("change-role").onclick = () => {
+  const role = state.role === "host" ? "guest" : "host";
+  const title = role === "host" ? "Use this computer's mouse and keyboard?" : "Control this computer from another one?";
+  confirmAction(title, "Connections in the current role will stop. Paired computers are remembered.",
+    "Change role", () => { page = "desk"; run("set_role", { role }); });
+};
+$("quit").onclick = async () => {
+  await fetch("quit", { method: "POST" }).catch(() => {});
+  toast("Sidestep has stopped. You can close this window.");
+};
+
+/* Everything else */
+
+for (const button of document.querySelectorAll("[data-role]")) {
+  button.onclick = () => run("set_role", { role: button.dataset.role });
+}
+for (const button of document.querySelectorAll("[data-page]")) {
+  button.onclick = () => { adding = false; show(button.dataset.page); };
+}
+$("another").onclick = () => { adding = true; show("desk"); };
+$("stop-adding").onclick = () => { adding = false; show("desk"); };
+$("stop-pairing").onclick = () => run("cancel_pairing");
+$("pairing").oncancel = () => run("cancel_pairing");
+$("confirm-no").onclick = () => closeDialog($("confirm"));
+$("fix-problem").onclick = () => run("fix_problem");
+$("clear-transfers").onclick = () => run("clear_transfers");
+$("clear-copied").onclick = () => run("clear_copied");
+$("picker").onchange = (e) => sendFiles(pickFor, [...e.target.files]);
+$("folder-picker").onchange = (e) => {
+  const files = [...e.target.files].filter((f) => f.name !== ".DS_Store");
+  if (files.length > MAX_FILES) return toast("That folder has too many files. Compress it first.");
+  const inside = (f) => f.webkitRelativePath.split("/");
+  if (files.length) sendFiles(pickFor, [{ name: inside(files[0])[0], files: files.map((f) => [inside(f).slice(1).join("/"), f]) }]);
+};
+// A file dropped anywhere else must not replace the window with its contents.
+addEventListener("dragover", (e) => e.preventDefault());
+addEventListener("drop", (e) => e.preventDefault());
+addEventListener("resize", () => state && render());
+new ResizeObserver(() => state?.role && desk && !$("page-desk").hidden && !dragging && drawDesk()).observe($("desk"));
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => state && render());
+
+refresh();
+keepRefreshing();
+document.addEventListener("visibilitychange", refresh);

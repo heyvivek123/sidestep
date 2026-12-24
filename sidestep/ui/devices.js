@@ -200,7 +200,10 @@ class Device {
       return [width / 2 + u * scale, height / 2 - v * scale - this.kind.lift * (width / SPAN)];
     };
     const { offsetWidth: w, offsetHeight: h } = this.face;
-    this.face.style.transform = overlay(w, h, [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([x, y]) => shown(this.kind.display(x, y))));
+    const [a, b, c, e] = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([x, y]) => shown(this.kind.display(x, y)));
+    this.face.style.transform = overlay(w, h, [a, b, c, e]);
+    // From behind, there is no display to see.
+    this.face.style.visibility = (b[0] - a[0]) * (e[1] - a[1]) - (b[1] - a[1]) * (e[0] - a[0]) > 1 ? "" : "hidden";
 
     if (studio === undefined) studio = openStudio();
     if (!studio) return;

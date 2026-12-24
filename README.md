@@ -116,6 +116,9 @@ Settings and pairing keys are stored in `%APPDATA%\Sidestep`,
 The camera that programs on Windows see is built from [Softcam](https://github.com/tshino/softcam) (MIT licence) by
 `packaging/build_camera.py`.
 
+The front page of the website runs the real window with made-up computers (`docs/demo/demo.js`). After a change to
+`sidestep/ui/`, run `python packaging/website.py` to bring it over.
+
 Run the tests on Linux with `pip install -e .[test]` and `pytest`. They need `xvfb xdotool xclip xterm`.
 
 Every push to `main` builds and tests the apps on GitHub. Pushing a tag such as `v0.2.0` publishes them as a release.

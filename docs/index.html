@@ -13,8 +13,17 @@
 <meta name="theme-color" content="#eceef0">
 <link rel="icon" href="icon.png">
 <link rel="preload" href="urbanist.woff2" as="font" type="font/woff2" crossorigin>
+<script>
+  // Before anything is drawn: the look chosen here, or else the system's.
+  let look;
+  try { look = localStorage.look; } catch { /* storage may be off */ }
+  document.documentElement.dataset.theme = look || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+</script>
 <link rel="stylesheet" href="site.css">
 <script src="site.js" defer></script>
+<script src="demo/graphs.js" defer></script>
+<script src="demo/devices.js" defer></script>
+<script src="home.js" defer></script>
 </head>
 <body>
 <a class="skip" href="#top">Skip to content</a>
@@ -22,10 +31,10 @@
   <a class="mark" href="./">sidestep.</a>
   <nav aria-label="Main">
     <a href="#features">Features</a>
-    <a href="#screenshots">Screenshots</a>
     <a href="guide.html">Guide</a>
     <a href="https://github.com/heyvivek123/sidestep">GitHub</a>
   </nav>
+  <button class="theme" id="theme" type="button" aria-label="Dark mode" aria-pressed="false"><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.2A8 8 0 0 1 9.8 4.5a8 8 0 1 0 9.7 9.7z"/></svg><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.8"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/></svg></button>
   <a class="button dark" href="download.html">Download</a>
 </header>
 
@@ -36,85 +45,70 @@
     <p class="lead">Move the cursor off the edge of one screen and it carries on to the next computer. Copied text, files, sound and the camera cross over too.</p>
     <p class="buttons"><a class="button dark" data-download href="download.html">Download Sidestep</a><a class="button white" href="guide.html">Read the guide</a></p>
   </div>
-  <div id="crossing" class="crossing" role="group" aria-label="A Windows PC and a MacBook side by side. Move your mouse from one screen to the other." data-in>
-    <div class="pc"><div class="screen teal" id="pc"><canvas></canvas><p><b>Windows PC</b><span></span></p></div><i class="stand"></i><i class="foot"></i></div>
-    <div class="mac"><div class="screen sunset" id="mac"><canvas></canvas><p><b>MacBook</b><span></span></p></div><i class="base"></i></div>
-    <svg id="arrow" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M5 2.6v16.6l4.4-4 2.8 6.3 2.9-1.3-2.8-6.2h6z"/></svg>
-  </div>
-</section>
-
-<section class="wrap sound" id="features">
-  <div class="words">
-    <h2>Hear your PC through the MacBook’s earphones</h2>
-    <p>Choose which computer plays and which one you listen on. It works in both directions, and the first computer goes quiet meanwhile.</p>
-    <p>The microphone has a route of its own. Speak into the MacBook and use it in a call on the PC. The microphone needs a free virtual cable, and <a href="guide.html#microphone">the guide shows how to add it</a>.</p>
-  </div>
-  <img src="img/listen.webp" width="880" height="1294" loading="lazy" alt="The Listen card in Sidestep: a Windows PC playing, heard on a MacBook, with a live dot graph of the sound.">
-  <img src="img/mic.webp" width="880" height="1444" loading="lazy" alt="The Microphone card in Sidestep: the MacBook microphone used on a Windows PC, with a live waveform.">
-</section>
-
-<section class="wrap pair">
-  <article>
-    <h2>Use the MacBook’s camera on the PC</h2>
-    <p>Pick Sidestep Camera in your call on Windows. The camera is only on while a program uses it, or while its page in Sidestep is open.</p>
-    <img src="img/camera.webp" width="1790" height="848" loading="lazy" alt="The Camera page in Sidestep, showing a drawn person as the picture, with the camera on the MacBook and used on the Windows PC.">
-  </article>
-  <article>
-    <h2>See the other screen live</h2>
-    <p>It opens in a small window that stays in front while you work, and can fill the whole screen. One press takes the cursor over there.</p>
-    <div class="window"><img src="img/peek.webp" width="1360" height="996" loading="lazy" alt="A small Sidestep window with a live view of a MacBook’s screen and the buttons Fill the screen and Go there."></div>
-  </article>
-</section>
-
-<section class="wrap scenes">
-  <div class="words">
-    <h2>Set up scenes for calls, work and films</h2>
-    <p>A scene sets where sound and the microphone go, in one press. Turn it off and everything goes back to how it was.</p>
-  </div>
-  <div class="tiles">
-    <div class="tile ember"><b>Call</b><span>Windows PC heard on MacBook.<br>MacBook microphone</span></div>
-    <div class="tile green"><b>Work</b><span>Windows PC heard on MacBook</span></div>
-    <div class="tile pink"><b>Movie night</b><span>MacBook heard on Windows PC</span></div>
-  </div>
-  <div class="quick">
-    <img src="img/quick.webp" width="744" height="876" loading="lazy" alt="Sidestep’s quick panel, with both computers, three scenes, sound and microphone switches, and buttons to send files, see the screen and lock the cursor.">
-    <div class="words">
-      <h3>The quick panel sits in the menu bar</h3>
-      <p>Click the icon at the top of a Mac, or by the clock on Windows. Scenes, sound, files and the cursor lock are all there, also after you close the window.</p>
+  <div id="stage" class="stage flat" role="group" aria-label="A Windows PC and a MacBook that can be turned and moved" data-in>
+    <div class="computer" id="pc">
+      <div class="body" tabindex="0" role="img" aria-label="Windows PC. Drag it, or press the left and right arrow keys, to turn it."><div class="face teal"><canvas></canvas><i class="beacon"></i><svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 2.6v16.6l4.4-4 2.8 6.3 2.9-1.3-2.8-6.2h6z"/></svg></div></div>
+      <button class="name" type="button" aria-label="Move the Windows PC. Drag it, or press the arrow keys."><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="12" rx="3"/><path d="M12 16.5v3M8.5 19.5h7"/></svg></i><b>Windows PC</b><span>Connected</span></button>
     </div>
+    <div class="computer" id="mac">
+      <div class="body" tabindex="0" role="img" aria-label="MacBook. Drag it, or press the left and right arrow keys, to turn it."><div class="face sunset"><canvas></canvas><i class="beacon"></i><svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 2.6v16.6l4.4-4 2.8 6.3 2.9-1.3-2.8-6.2h6z"/></svg></div></div>
+      <button class="name" type="button" aria-label="Move the MacBook. Drag it, or press the arrow keys."><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="5" width="15" height="10.5" rx="2.5"/><path d="M2.5 19h19"/></svg></i><b>MacBook</b><span>Connected</span></button>
+    </div>
+    <p class="hint"><span>Drag a computer to turn it, or its name to move it.</span><button id="back" type="button" hidden>Put them back</button></p>
   </div>
 </section>
 
-<section class="wrap more">
-  <h2>Everything else that crosses over</h2>
-  <dl>
-    <div><dt>Files and folders</dt><dd>Drop them on a computer in the window. They arrive in its Downloads folder.</dd></div>
-    <div><dt>Copied text and images</dt><dd>Copy on one computer and paste on the other.</dd></div>
-    <div><dt>What you copied lately</dt><dd>A short list from every computer. It is empty again once Sidestep closes, and leaves out what password managers mark as private.</dd></div>
-    <div><dt>Light at the edge</dt><dd>It runs along the side where the cursor crosses. One switch turns it off.</dd></div>
-    <div><dt>Cursor lock</dt><dd>Keep the cursor on one computer while you play. <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Esc</kbd> always brings it back.</dd></div>
-    <div><dt>Updates</dt><dd>New versions install by themselves on your computers while nothing is in use. You can turn that off.</dd></div>
-    <div><dt>Low power mode</dt><dd>Turns off animations, the light and live graphs. Set it to start on low battery or at a time of day.</dd></div>
-  </dl>
+<section class="tour" id="features">
+  <div class="tour-pin wrap">
+    <div class="tour-side">
+      <h2><span class="wide">Try the whole app here</span><span class="narrow">Five pages in one window</span></h2>
+      <ol id="chapters">
+        <li class="now"><button type="button" data-page="desk" aria-expanded="true">Desk</button><div><p>Place each screen as it stands on your desk. Move the laptop to the other side, and the cursor crosses there.</p></div><img src="img/desk.webp" data-dark="img/desk-dark.webp" width="2000" height="1344" loading="lazy" alt="The Desk page of Sidestep, with a Windows PC and a MacBook side by side."></li>
+        <li><button type="button" data-page="files" aria-expanded="false">Files</button><div><p>Drop files or a whole folder on a computer. They arrive in its Downloads folder.</p></div><img src="img/files.webp" data-dark="img/files-dark.webp" width="2000" height="1344" loading="lazy" alt="The Files page of Sidestep, with a folder on its way."></li>
+        <li><button type="button" data-page="sound" aria-expanded="false">Sound</button><div><p>Hear your PC through the MacBook’s earphones, or the other way round. The microphone has a route of its own. It needs a free virtual cable, and <a href="guide.html#microphone">the guide shows how to add it</a>.</p></div><img src="img/listen.webp" data-dark="img/listen-dark.webp" width="880" height="1294" loading="lazy" alt="The Listen card in Sidestep: a Windows PC playing, heard on a MacBook, with a live dot graph of the sound."></li>
+        <li><button type="button" data-page="camera" aria-expanded="false">Camera</button><div><p>Pick Sidestep Camera in a call on Windows to use the MacBook’s camera there. It is only on while a program uses it, or while this page is open.</p></div><img src="img/camera.webp" data-dark="img/camera-dark.webp" width="1790" height="848" loading="lazy" alt="The Camera page in Sidestep, showing a drawn person as the picture."></li>
+        <li><button type="button" data-page="scenes" aria-expanded="false">Scenes</button><div><p>Set where sound and the microphone go for calls, work and films, in one press. Turn a scene off and everything goes back to how it was.</p></div><img src="img/scenes.webp" data-dark="img/scenes-dark.webp" width="2000" height="1344" loading="lazy" alt="The Scenes page of Sidestep, with the scenes Call, Work and Movie night."></li>
+      </ol>
+    </div>
+    <div class="window" id="app"><iframe title="Sidestep, running on this page with two made-up computers" data-src="demo/index.html"></iframe></div>
+  </div>
 </section>
 
-<section class="wrap shots" id="screenshots">
-  <h2>Screenshots</h2>
-  <div class="tabs" role="tablist" aria-label="Pages of the app">
-    <button role="tab" data-shot="desk" aria-selected="true">Desk</button>
-    <button role="tab" data-shot="files" aria-selected="false" tabindex="-1">Files</button>
-    <button role="tab" data-shot="sound" aria-selected="false" tabindex="-1">Sound</button>
-    <button role="tab" data-shot="camera-page" aria-selected="false" tabindex="-1">Camera</button>
-    <button role="tab" data-shot="scenes" aria-selected="false" tabindex="-1">Scenes</button>
-    <button role="tab" data-shot="dark" aria-selected="false" tabindex="-1">Dark</button>
+<section class="wrap more" id="more">
+  <h2>Also in Sidestep</h2>
+  <div class="cards">
+    <article class="card panel-card">
+      <div><h3>Quick panel</h3><p>One click in the menu bar of a Mac, or by the clock on Windows. It is there after you close the window too.</p></div>
+      <div class="quick"><iframe title="The quick panel, running on this page" data-src="demo/quick.html"></iframe><img src="img/quick.webp" data-dark="img/quick-dark.webp" width="744" height="876" loading="lazy" alt="The quick panel, with both computers, three scenes, and switches for sound and microphone."></div>
+    </article>
+    <article class="card peek-card">
+      <div><h3>See the other screen</h3><p>A small window that stays in front while you work. One press takes the cursor over there.</p></div>
+      <img src="img/peek.webp" data-dark="img/peek-dark.webp" width="1360" height="996" loading="lazy" alt="A small Sidestep window with a live view of a MacBook’s screen and the buttons Fill the screen and Go there.">
+    </article>
+    <article class="card lock-card" data-plays>
+      <div><h3>Cursor lock</h3><p>Keeps the cursor on one computer while you play. Ctrl Alt Esc always brings it back.</p></div>
+      <div class="rings" aria-hidden="true"><i></i><i></i><i></i><b></b></div>
+    </article>
+    <article class="card copy-card" data-plays>
+      <div><h3>Copy and paste</h3><p>Text and images copied on one computer paste on the other.</p></div>
+      <div class="papers" aria-hidden="true"><div class="paper teal"></div><div class="paper"><span>Copied on MacBook</span><p>Dinner on Saturday, table for four</p></div></div>
+    </article>
+    <article class="card power-card" id="power" data-plays>
+      <div><h3>Low power mode</h3><p>Turns off animations, the light and live graphs. Set it to start on low battery or at a time of day.</p></div>
+      <p class="figure"><span class="dots" id="charge"></span><span class="note">of battery left</span><span class="state">Low power is off</span></p>
+      <div class="gauge" aria-hidden="true"><canvas></canvas></div>
+    </article>
+    <article class="card update-card" id="updates" data-plays>
+      <div><h3>Updates by themselves</h3><p>New versions install once nothing has been in use for 5 minutes. You can turn that off.</p></div>
+      <div class="dial"><canvas aria-hidden="true"></canvas><p><span class="dots" id="minutes"></span><span class="note">minutes</span></p></div>
+    </article>
   </div>
-  <div class="window" role="tabpanel" aria-label="Desk"><img id="shot" src="img/desk.webp" width="2560" height="1720" loading="lazy" alt="The Desk page of Sidestep"></div>
 </section>
 
 <section class="wrap">
   <div class="private teal">
     <h2>What you share stays on your network</h2>
-    <p>There is no account and no cloud service. Your computers talk to each other directly, encrypted with TLS 1.3, and only to the ones you paired with a 6&#8209;digit code.</p>
+    <div><p id="code" class="dots" aria-label="A pairing code of six digits"></p><p>There is no account and no cloud service. Your computers talk to each other directly, encrypted with TLS 1.3, and only to the ones you paired with a 6&#8209;digit code.</p></div>
   </div>
 </section>
 

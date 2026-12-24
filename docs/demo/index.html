@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Sidestep</title>
+<link rel="icon" href="../icon.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<svg hidden>
+  <symbol id="i-screen" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="3"/><path d="M12 16.5v3M8.5 19.5h7"/></symbol>
+  <symbol id="i-laptop" viewBox="0 0 24 24"><rect x="4.5" y="5" width="15" height="10.5" rx="2.5"/><path d="M2.5 19h19"/></symbol>
+  <symbol id="i-scenes" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="2.4"/><rect x="13" y="4" width="7" height="7" rx="2.4"/><rect x="4" y="13" width="7" height="7" rx="2.4"/><rect x="13" y="13" width="7" height="7" rx="2.4"/></symbol>
+  <symbol id="i-copied" viewBox="0 0 24 24"><rect x="5.5" y="5" width="13" height="15.5" rx="3"/><path d="M9.5 3.5h5v3h-5zM9 11.5h6M9 15.5h4"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 16.5v-9a2.5 2.5 0 0 1 2.5-2.5h3l2.5 2.5H18A2.5 2.5 0 0 1 20.5 10v6.5A2.5 2.5 0 0 1 18 19H6a2.5 2.5 0 0 1-2.5-2.5z"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5.5 12h13"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><path d="M7.5 16.5l9-9M9 7.5h7.5V15"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M4.5 12h15M14 6.5l5.5 5.5-5.5 5.5"/></symbol>
+  <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 24 24"><path d="M4.5 8.5h14M14.5 4.5l4 4-4 4M19.5 15.5h-14M9.5 11.5l-4 4 4 4"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 7.5h9M18 7.5h2M4 16.5h2M11 16.5h9"/><circle cx="15.5" cy="7.5" r="2.5"/><circle cx="8.5" cy="16.5" r="2.5"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M6.5 9.5l5.5 5.5 5.5-5.5"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M3 12s3.2-6 9-6 9 6 9 6-3.2 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.6"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M13.5 3.5h-5a3 3 0 0 0-3 3v11a3 3 0 0 0 3 3h7a3 3 0 0 0 3-3v-9zM13.5 3.5v5h5"/></symbol>
+</svg>
+
+<main id="choose" class="choose" hidden>
+  <strong class="brand">sidestep.</strong>
+  <h1>Which computer is this?</h1>
+  <p class="soft">Install Sidestep on each computer. Start with the one your mouse and keyboard are plugged into.</p>
+  <div class="choices">
+    <button data-role="host" class="aura ember">
+      <span class="label"><b>It has my mouse and keyboard</b>
+      <span>Move the cursor off the edge of this screen to control the others.</span></span>
+    </button>
+    <button data-role="guest" class="aura teal">
+      <span class="label"><b>I want to control it from another computer</b>
+      <span>Connect it using a code shown on the computer with the mouse and keyboard.</span></span>
+    </button>
+  </div>
+</main>
+
+<div id="app" class="app" hidden>
+  <aside class="side">
+    <div class="row">
+      <strong class="brand">sidestep.</strong>
+      <div class="tools">
+        <button data-page="scenes" class="gear" aria-label="Scenes" title="Scenes"><svg aria-hidden="true"><use href="#i-scenes"/></svg></button>
+        <button data-page="copied" class="gear" aria-label="Copied" title="Copied"><svg aria-hidden="true"><use href="#i-copied"/></svg></button>
+        <button data-page="settings" class="gear" aria-label="Settings" title="Settings"><svg aria-hidden="true"><use href="#i-gear"/></svg></button>
+      </div>
+    </div>
+    <nav aria-label="Pages">
+      <button data-page="desk">Desk</button>
+      <button data-page="files">Files</button>
+      <button data-page="sound">Sound</button>
+      <button data-page="camera">Camera</button>
+    </nav>
+    <div id="computers" class="pills"></div>
+    <section class="dock" aria-label="Status">
+      <span id="live" class="badge"></span>
+      <div>
+        <b id="summary" role="status"></b>
+        <p id="summary-more" class="soft"></p>
+      </div>
+      <button id="dock-action" class="white"></button>
+    </section>
+  </aside>
+
+  <main class="page">
+    <div id="problem" class="card notice" hidden>
+      <p id="problem-text" role="alert"></p>
+      <button id="fix-problem" class="dark">Open System Settings</button>
+    </div>
+
+    <section id="page-desk" class="desk-page">
+      <div class="desk-main">
+        <header>
+          <h1>Your desk</h1>
+          <p class="soft" id="desk-hint"></p>
+        </header>
+        <div id="desk" class="desk card">
+          <div class="zoom" role="group" aria-label="Zoom">
+            <button id="zoom-fit" class="plain" title="Show every computer" hidden>Fit</button>
+            <button id="zoom-out" aria-label="Zoom out" title="Zoom out"><svg><use href="#i-minus"/></svg></button>
+            <span id="zoom-now"></span>
+            <button id="zoom-in" aria-label="Zoom in" title="Zoom in"><svg><use href="#i-plus"/></svg></button>
+          </div>
+        </div>
+        <div id="pace" class="card pace">
+          <div class="stat"><svg><use href="#i-pulse"/></svg><div><b>Response time</b><span id="pace-now"></span></div></div>
+          <canvas id="pace-graph" role="img" aria-label="Response time over the last minute"></canvas>
+          <div class="ends-text"><b id="pace-name"></b><span id="pace-range"></span></div>
+        </div>
+      </div>
+      <aside id="panel" class="panel" aria-label="Selected computer"></aside>
+    </section>
+
+    <section id="page-link" class="link-page">
+      <header id="main-title">
+        <h1></h1>
+        <p class="soft" id="main-hint"></p>
+      </header>
+      <div id="hosts" class="tiles"></div>
+      <div id="pair-page" class="pair-page">
+        <div class="row">
+          <header>
+            <h1 id="pair-title"></h1>
+            <p class="soft">On the computer with the mouse and keyboard, choose Add computer. Then enter the code it shows.</p>
+          </header>
+          <button id="stop-adding" class="white">Back to the desk</button>
+        </div>
+        <div id="searching" class="aura pink searching">
+          <div class="rings" aria-hidden="true"><i></i><i></i><i></i><b></b></div>
+          <span id="searching-text"></span>
+        </div>
+        <form id="pair" class="card pair" novalidate>
+          <div id="found" hidden>
+            <h2>Found nearby</h2>
+            <div id="found-list" class="pills"></div>
+          </div>
+          <div class="fields">
+            <label>Address <input id="address" autocomplete="off" spellcheck="false" placeholder="192.168.1.20"></label>
+            <label>6-digit code <input id="code" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="000 000"></label>
+            <button class="dark">Connect</button>
+          </div>
+          <p id="pair-error" class="error" role="alert"></p>
+        </form>
+      </div>
+    </section>
+
+    <section id="page-files">
+      <header>
+        <h1>Send files</h1>
+        <p class="soft">Drop files or folders on a computer, or point at it to choose some. They arrive in its Downloads folder.</p>
+      </header>
+      <div id="drops" class="tiles"></div>
+      <div id="flow" class="flow">
+        <div class="card burst"><canvas id="burst"></canvas><div><span id="flow-done" class="dots"></span><span id="flow-left" class="soft"></span></div></div>
+        <div class="card speed">
+          <div class="row"><h2 id="flow-name"></h2><span id="flow-status" class="badge"></span></div>
+          <div class="amount"><span id="flow-speed" class="dots"></span><span id="flow-unit" class="soft"></span></div>
+          <canvas id="steps" role="img" aria-label="Speed of this transfer"></canvas>
+        </div>
+      </div>
+      <div class="row">
+        <h2>Recent files</h2>
+        <button id="clear-transfers" class="plain">Clear list</button>
+      </div>
+      <ul id="transfers" class="card list"></ul>
+      <p id="no-transfers" class="card soft">Files you send or receive will be listed here.</p>
+    </section>
+
+    <section id="page-scenes" class="scenes-page">
+      <div class="scenes-main">
+        <header>
+          <h1>Scenes</h1>
+          <p class="soft">Switch sound and microphone for what you are doing, in one press.</p>
+        </header>
+        <p id="scenes-none" class="card soft">Connect a computer first. Your scenes will show up here.</p>
+        <div id="scenes" class="tiles"></div>
+      </div>
+      <aside id="scene" class="panel" aria-label="Scene"></aside>
+    </section>
+
+    <section id="page-sound">
+      <header>
+        <h1>Sound</h1>
+        <p class="soft">Hear one computer on another, or use its microphone there.</p>
+      </header>
+      <p id="sound-none" class="card soft">Connect a computer first. Its sound will show up here.</p>
+      <div id="routes" class="routes"></div>
+    </section>
+
+    <section id="page-camera">
+      <header>
+        <h1>Camera</h1>
+        <p class="soft">Use one computer's camera in calls and recordings on another.</p>
+      </header>
+      <p id="camera-none" class="card soft"></p>
+      <div id="camera" class="card camera">
+        <div id="camera-view" class="view">
+          <div class="label"><b id="camera-why"></b></div>
+          <canvas id="camera-picture" role="img" hidden></canvas>
+        </div>
+        <div id="camera-side"></div>
+      </div>
+    </section>
+
+    <section id="page-copied">
+      <div class="row">
+        <header>
+          <h1>Copied</h1>
+          <p class="soft">The last things you copied on any of your computers. Choose one to copy it again.</p>
+        </header>
+        <button id="clear-copied" class="white">Clear all</button>
+      </div>
+      <div id="clips" class="clips"></div>
+      <p id="no-clips" class="card soft"></p>
+    </section>
+
+    <section id="page-settings">
+      <header>
+        <h1 class="heads" role="tablist" aria-label="Settings">
+          <button role="tab" id="tab-general" aria-controls="set-general">Settings</button>
+          <button role="tab" id="tab-power" aria-controls="set-power">Low power</button>
+        </h1>
+        <p id="power-hint" class="soft">Turns off animations, the edge light, live graphs and the camera preview.</p>
+      </header>
+      <div class="set" id="set-general" role="tabpanel" aria-labelledby="tab-general">
+        <div class="card rows">
+          <h2>This computer</h2>
+          <label>Name <input id="name" maxlength="40"></label>
+          <label>Appearance
+            <span class="select"><select id="appearance">
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+              <option value="system">Match system</option>
+            </select><svg><use href="#i-down"/></svg></span>
+          </label>
+          <div class="line-row" id="look-row"><span>Gradient</span><div id="own-look"></div></div>
+          <div class="line-row" id="main-row"><span>Main computer<span id="main-name" class="soft"></span></span>
+            <button id="another" class="white">Connect another</button></div>
+          <label><span>Low power mode<span id="power-note" class="soft"></span></span>
+            <input type="checkbox" class="switch" id="power-on"></label>
+          <label>Start when I log in <input type="checkbox" class="switch" id="autostart"></label>
+        </div>
+        <div class="card rows">
+          <h2>Together</h2>
+          <label>Share copied text and images <input type="checkbox" class="switch" id="clipboard"></label>
+          <label>Let the others see this screen <input type="checkbox" class="switch" id="share_screen"></label>
+          <label class="for-desk"><span>Keep my computers awake<span class="soft">While they are connected</span></span>
+            <input type="checkbox" class="switch" id="keep_awake"></label>
+          <label class="for-desk"><span id="lock-label"></span> <input type="checkbox" class="switch" id="lock_together"></label>
+        </div>
+        <div class="row start">
+          <button id="change-role" class="white">Change role</button>
+          <button id="quit" class="white">Quit Sidestep</button>
+        </div>
+        <div class="card rows for-desk">
+          <h2>Crossing the edge</h2>
+          <label><span>Edge light<span id="light-note" class="soft"></span></span>
+            <input type="checkbox" class="switch" id="edge_light"></label>
+          <div class="volume">
+            <div class="row"><label for="delay">Time at the edge before switching</label><span class="unit"><span id="delay-value" class="dots"></span><span class="soft">ms</span></span></div>
+            <input type="range" id="delay" min="0" max="500" step="10">
+          </div>
+          <label><span><span id="full-label"></span><span class="soft">Games and videos keep the cursor</span></span>
+            <input type="checkbox" class="switch" id="stay_full_screen"></label>
+          <label>Ignore the corners <input type="checkbox" class="switch" id="ignore_corners"></label>
+        </div>
+        <div class="card rows for-desk">
+          <h2>Shortcuts</h2>
+          <div id="shortcuts"></div>
+        </div>
+        <div class="card rows" id="update">
+          <h2>Updates</h2>
+          <div class="line-row">
+            <span><span id="update-title"></span><span id="update-more" class="soft" role="status"></span></span>
+            <button id="update-go"></button>
+          </div>
+          <label id="auto-row"><span>Update automatically<span class="soft">Once nothing has been in use for 5 minutes</span></span>
+            <input type="checkbox" class="switch" id="auto_update"></label>
+          <progress id="update-progress" max="1" aria-label="Download" hidden></progress>
+        </div>
+      </div>
+      <div class="set" id="set-power" role="tabpanel" aria-labelledby="tab-power">
+        <div class="card saver">
+          <div id="power-tile"><div class="label"><b id="power-title"></b><span id="power-why"></span></div></div>
+          <button id="power-go"></button>
+        </div>
+        <div class="card rows" id="power-battery-card">
+          <h2>On low battery</h2>
+          <label><span>Turn on by itself<span class="soft">Until it is charging again</span></span>
+            <input type="checkbox" class="switch" id="power-battery"></label>
+          <div class="volume">
+            <div class="row"><label for="power-below">When the battery is down to</label><span id="power-below-value" class="dots"></span></div>
+            <input type="range" id="power-below" min="5" max="95" step="5">
+          </div>
+        </div>
+        <div class="card rows">
+          <h2>On a schedule</h2>
+          <label>Turn on every day <input type="checkbox" class="switch" id="power-schedule"></label>
+          <label>From <input type="time" id="power-from" required></label>
+          <label>Until <input type="time" id="power-to" required></label>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<input id="picker" type="file" multiple hidden>
+<input id="folder-picker" type="file" webkitdirectory hidden>
+
+<dialog id="pairing" aria-labelledby="pairing-title">
+  <h2 id="pairing-title">Add a computer</h2>
+  <div class="aura teal code-card">
+    <span id="pairing-code" class="dots"></span>
+    <span id="pairing-address"></span>
+  </div>
+  <ol>
+    <li>Open Sidestep on the other computer.</li>
+    <li>Choose <b>I want to control it from another computer</b>.</li>
+    <li>Pick <b id="pairing-where"></b>, or enter its address, then enter the code.</li>
+  </ol>
+  <p class="soft">The code works once and expires after 5 minutes.</p>
+  <button id="stop-pairing" class="white">Stop adding</button>
+</dialog>
+
+<dialog id="confirm" aria-labelledby="confirm-title">
+  <h2 id="confirm-title"></h2>
+  <p id="confirm-text" class="soft"></p>
+  <div class="row end">
+    <button id="confirm-no" class="white">Cancel</button>
+    <button id="confirm-yes" class="dark"></button>
+  </div>
+</dialog>
+
+<p id="toast" role="alert" hidden></p>
+<script>const VERSION = "0.12.0";</script>
+<script src="demo.js"></script>
+<script src="common.js"></script>
+<script src="graphs.js"></script>
+<script src="devices.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
