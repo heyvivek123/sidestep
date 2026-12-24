@@ -52,8 +52,7 @@ CONCEALED = "org.nspasteboard.ConcealedType"
 
 
 def _version():
-    v = NSProcessInfo.processInfo().operatingSystemVersion()
-    return v.majorVersion, v.minorVersion
+    return tuple(NSProcessInfo.processInfo().operatingSystemVersion())[:2]
 
 
 def permission_name(version):
