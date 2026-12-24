@@ -89,6 +89,14 @@ def ask(script):
 for codec in films:
     now[0] = codec
     view.loadRequest_(NSURLRequest.requestWithURL_(NSURL.URLWithString_(url + "peek?id=b")))
+    wait(1)
+    ask("""window.found = []; for (const c of ["hev1.1.6.L156.B0", "hvc1.1.6.L156.B0", "avc1.640033", "avc1.42E01F"]) {
+        const begun = performance.now(), note = (what) => found.push([c, Math.round(performance.now() - begun), what]);
+        try { VideoDecoder.isConfigSupported({ codec: c, codedWidth: 1920, codedHeight: 1080, optimizeForLatency: true }).then((r) => note(r.supported), (e) => note(String(e))); }
+        catch (e) { note(String(e)); } }; 1""")
+    wait(2)
+    print("what it plays:", ask("JSON.stringify([found, document.hidden, document.visibilityState, String(playable)])"))
+    view.loadRequest_(NSURLRequest.requestWithURL_(NSURL.URLWithString_(url + "peek?id=b")))
     best = ""
     for _ in range(9):
         wait(.5)
@@ -98,7 +106,7 @@ for codec in films:
             print("not yet:", said[:200])
             continue
         best = said if json.loads(said)[4] else best or said
-    print(codec, best, "asked for", asked[-1])
+    print(codec, best, "asked for", asked[-1:])
     found = json.loads(best)
     # The last picture, small, is the one that was sent last.
     shown = json.loads(ask("""(() => { const c = document.createElement("canvas"), b = c.getContext("2d"); [c.width, c.height] = [16, 12];

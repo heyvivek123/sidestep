@@ -25,7 +25,8 @@ class Encoder:
         bits = bitrate(*size)
         for key, value in ((VT.kVTCompressionPropertyKey_RealTime, True), (VT.kVTCompressionPropertyKey_AllowFrameReordering, False),
                            (VT.kVTCompressionPropertyKey_ProfileLevel, PROFILE[codec]), (VT.kVTCompressionPropertyKey_ExpectedFrameRate, RATE),
-                           (VT.kVTCompressionPropertyKey_AverageBitRate, bits), (VT.kVTCompressionPropertyKey_MaxKeyFrameInterval, 1 << 30),
+                           (VT.kVTCompressionPropertyKey_AverageBitRate, bits), (VT.kVTCompressionPropertyKey_MaxKeyFrameInterval, 1_000_000),
+                           (VT.kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration, 86400),
                            (VT.kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality, True)):
             VT.VTSessionSetProperty(self._session, key, value)  # one that this Mac does not know makes no difference
         VT.VTCompressionSessionPrepareToEncodeFrames(self._session)

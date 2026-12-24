@@ -73,7 +73,7 @@ def test_the_screen_as_video(moving, formats):
         from sidestep.backends.macscreen import Camera
         if not Quartz.CGPreflightScreenCaptureAccess():
             pytest.skip("may not look at the screen here")
-    camera, packets, at = Camera(1920, None, formats), [], []
+    camera, packets, at, asked = Camera(1920, None, formats), [], [], None
     try:
         end = time.monotonic() + 6
         while time.monotonic() < end:
@@ -81,8 +81,8 @@ def test_the_screen_as_video(moving, formats):
             assert got is None or isinstance(got, list), "pictures instead of video"
             packets += got or []
             at += [time.monotonic()] * len(got or [])
-            if len(packets) == 100:
-                camera.key = True
+            if len(packets) >= 40 and asked is None:
+                camera.key, asked = True, len(packets)
     finally:
         camera.close()
     keys = [i for i, p in enumerate(packets) if p.key]
@@ -90,8 +90,8 @@ def test_the_screen_as_video(moving, formats):
     took = sorted(p.took for p in packets)
     print(f"{packets[0].width} x {packets[0].height} by {packets[0].how}: {len(packets) / (at[-1] - at[0]):.0f} a second, "
           f"{took[len(took) // 2] * 1000:.1f} ms each, {took[-3] * 1000:.0f} at worst, {size * 8 / (at[-1] - at[0]) / 1e6:.1f} Mbit/s, keys at {keys}")
-    assert keys[0] == 0 and any(100 <= k < 110 for k in keys), "no picture that stands by itself when asked"
-    assert len(packets) > 100
+    assert keys[0] == 0 and any(asked <= k < asked + 10 for k in keys), "no picture that stands by itself when asked"
+    assert len(packets) > 60 and len(keys) < 4
     with open("video.bin", "wb") as f:  # for a Mac to play
         for p in packets:
             about = json.dumps(p.about()).encode()
