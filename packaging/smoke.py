@@ -12,6 +12,8 @@ import time
 import urllib.request
 from pathlib import Path
 
+from PIL import Image, ImageChops
+
 program = sys.argv[1]
 root = Path(tempfile.mkdtemp())
 
@@ -31,6 +33,15 @@ def address(home):
         except OSError:
             time.sleep(0.1)
     raise SystemExit(f"{home.name} did not start")
+
+
+def screen():
+    """What the Mac shows now, or None. Windows has a test of its own for this."""
+    if sys.platform != "darwin":
+        return None
+    path = Path(tempfile.gettempdir()) / "screen.png"
+    subprocess.run(["screencapture", "-x", path], check=False)
+    return Image.open(path).convert("RGB") if path.exists() else None
 
 
 def call(url, path, body=None, **args):
@@ -111,9 +122,18 @@ try:
         raise SystemExit("the quick panel did not open")
 
     # The light at the edge, as when the cursor crosses.
+    before = screen()
     for url in (host, guest):
         call(url, "do/show_light")
+    time.sleep(.3)
+    during = screen()
     time.sleep(3)
+    if before and during:
+        change = ImageChops.difference(before, during).convert("L")
+        width, height = change.size
+        print("Light on the screen:", {name: change.crop(box).getextrema()[1] for name, box in {
+            "left": (0, 0, 4, height), "top": (0, 0, width, 4), "bottom": (0, height - 4, width, height), "right": (width - 4, 0, width, height),
+            "middle": (width // 3, height // 3, width * 2 // 3, height * 2 // 3)}.items()})
     for home, _, _ in copies:
         said = [line for line in (home / "sidestep.log").read_text("utf-8").splitlines() if line.startswith("Edge light")]
         print(home.name, said)
