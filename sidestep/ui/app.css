@@ -218,10 +218,6 @@ input[type="range"]::-moz-range-thumb {
 button.pill:hover { background: var(--card); }
 .pill[aria-pressed="true"], .pill[aria-pressed="true"]:hover { background: var(--raised); }
 .pill .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* As high as the strip of the response time next to it */
-.dock { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: 76px; padding: var(--s3) var(--s5); border-radius: var(--round-card); background: var(--card); line-height: 1.25; }
-.dock b { display: block; font-weight: 400; }
-.dock .soft { display: block; font-size: var(--text-small); overflow-wrap: anywhere; }
 
 .page { min-width: 0; padding: var(--s6); overflow: hidden auto; display: flex; flex-direction: column; gap: var(--s5); }
 .page > section { display: grid; gap: var(--s4); align-content: start; }
@@ -232,16 +228,35 @@ button.pill:hover { background: var(--card); }
 .notice button { flex: none; }
 
 /* Desk */
-.page > .desk-page { flex: 1; grid-template: auto minmax(0, 1fr) / 248px minmax(0, 1fr) 304px; align-content: stretch; gap: var(--s4); }
-.page > .desk-page.alone { grid-template-columns: 248px minmax(0, 1fr); }
-.page > .link-page { flex: 1; grid-template: auto auto minmax(0, 1fr) / 248px minmax(0, 1fr); align-content: stretch; gap: var(--s4); }
-.link-page > header, .pair-page > .row { grid-column: 1 / -1; }
-.link-page .mates { grid-area: 2 / 1 / span 2; }
+/* The desk, with the computers on it as layers, and beside it what the selected one has */
+.page > .desk-page { flex: 1; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) 304px; align-content: stretch; gap: var(--s4); }
+.page > .desk-page.alone { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
+.desk-page > :is(.desk, .layers) { grid-area: 2 / 1; }
+.desk-page > .panel { grid-area: 2 / 2 / -1; }
+.app .layers { flex: none; gap: var(--s1); min-height: 0; margin: 0; padding: 0; overflow: visible; }
+.layers :is(.pill, .round) { min-height: var(--control); background: none; }
+.layers .pill { gap: var(--s2); padding: 0 var(--s3); font-size: var(--text-button); }
+.layers .round { width: var(--control); }
+.layers .picked .slot { width: calc(var(--control) + var(--s1)); }
+.layers :is(.pill, .round):hover { background: var(--ground); }
+.layers :is(.pill[aria-pressed="true"], .picked .round) { background: var(--raised); }
+@media (min-width: 761px) {
+  .app .layers { align-self: start; justify-self: start; z-index: 5; width: 184px; margin: var(--s4); }
+  .layers .badge { display: none; } /* the desk says it under each */
+  .desk-page > .desk { min-height: 0; }
+  /* Only the panel scrolls when a window is too low for it, so that the desk stays where it is. */
+  .page > .desk-page { min-height: 0; }
+  .desk-page > .panel { min-height: 0; overflow: hidden auto; scrollbar-width: none; }
+  .desk-page > .panel > * { flex-shrink: 0; }
+}
+/* In a low window the layers stand in a line. */
+@media (min-width: 761px) and (max-height: 720px) {
+  .app .layers { display: flex; flex-wrap: wrap; width: auto; margin-right: var(--s4); }
+  .layers .pill { width: auto; }
+  .layers .name { max-width: 14ch; }
+}
+.page > .link-page { flex: 1; align-content: start; gap: var(--s4); }
 .pair-page:not([hidden]) { display: contents; }
-.pair-page > .pair-form { grid-column: 2; align-self: start; }
-#hosts { align-content: start; }
-.mates { display: flex; flex-direction: column; gap: var(--s4); min-height: 0; min-width: 0; }
-.desk-main { display: flex; flex-direction: column; gap: var(--s4); min-height: 0; }
 .desk { flex: 1; min-height: 280px; position: relative; overflow: hidden; }
 .desk { cursor: grab; }
 .desk.dragging, .desk.panning, .desk.panning * { cursor: grabbing; }
@@ -250,7 +265,9 @@ button.pill:hover { background: var(--card); }
 .zoom button { min-height: 32px; min-width: 32px; padding: 0; }
 .zoom button:hover { background: var(--ground); }
 .zoom .plain { padding: 0 var(--s3); }
-.zoom span { min-width: 5ch; text-align: center; font-size: var(--text-button); font-variant-numeric: tabular-nums; }
+#lock { gap: var(--s1); margin-right: var(--s1); padding: 0 var(--s3) 0 var(--s2); color: inherit; font-size: var(--text-button); }
+#lock[aria-pressed="true"], #lock[aria-pressed="true"]:hover { background: var(--lime); color: var(--on-lime); }
+#zoom-now { min-width: 5ch; text-align: center; font-size: var(--text-button); font-variant-numeric: tabular-nums; }
 .spot, .screen { position: absolute; border-radius: var(--round-tile); }
 .spot { border: 1.5px dashed var(--line); opacity: 0; transition: opacity .15s; }
 .dragging .spot { opacity: 1; }
@@ -438,7 +455,6 @@ button.screen.lifted { z-index: 3; scale: 1.08; cursor: grabbing; transition: sc
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--s4); }
 .tiles:empty { display: none; }
 .tile { min-height: 220px; padding: var(--s4) var(--s5); display: flex; flex-direction: column; justify-content: center; gap: var(--s3); }
-.tile.selected { box-shadow: 0 0 0 3px var(--ground), 0 0 0 5px var(--ink); }
 .tile.offline { min-height: 0; }
 .tile .actions { display: flex; justify-content: center; flex-wrap: wrap; gap: var(--s1); }
 .tile .solid { background: var(--white); color: var(--on-lime); }
@@ -550,13 +566,6 @@ dialog ol { padding-left: var(--s5); display: grid; gap: var(--s1); }
 .code-card .dots { height: 42px; gap: var(--s2); }
 #toast { position: fixed; left: 16px; right: 16px; bottom: 24px; width: fit-content; margin: 0 auto; padding: var(--s3) var(--s5); border-radius: var(--round-tile); background: var(--strong); color: var(--on-strong); z-index: 10; }
 
-@media (max-width: 1080px) {
-  .page > .desk-page { grid-template: none / 248px minmax(0, 1fr); }
-  .desk-page > .panel { grid-column: 1 / -1; }
-  .desk { flex: none; height: 340px; }
-  .panel { display: grid; grid-template-columns: 1fr 1fr; align-items: start; }
-  .panel .hero { grid-row: span 3; }
-}
 @media (max-width: 1120px) {
   #scene { min-height: 0; }
   .page > .scenes-page { grid-template: none / minmax(0, 1fr); align-content: start; }
@@ -570,19 +579,17 @@ dialog ol { padding-left: var(--s5); display: grid; gap: var(--s1); }
   .top .brand { grid-row: 1; }
   .top .tools { grid-area: 1 / 2; display: flex; gap: var(--s2); margin: calc(-1 * var(--s2)) 0; }
   .top nav { grid-column: 1 / -1; display: flex; justify-content: space-between; max-width: 309px; margin-bottom: var(--s1); }
-  .top nav .icon, .top .tools .icon + span, #note { display: none; }
+  .top nav .icon, .top .tools .icon + span { display: none; }
+  #note { grid-area: 1 / 1; justify-self: start; min-height: 0; margin-left: 76px; }
   .top nav button { min-height: var(--control); padding: 0; border-radius: var(--round-key); color: var(--soft); font-size: var(--text-tab); line-height: 1.12; font-weight: 400; letter-spacing: -.025em; }
   .top .tools button { min-height: 0; padding: 0; color: var(--faint); }
   .top button:is(:hover, [aria-current]) { color: var(--ink); }
-  .page > :is(.desk-page, .desk-page.alone, .link-page) { grid-template: none / minmax(0, 1fr); }
-  .link-page .mates, .pair-page > .pair-form { grid-area: auto; }
-  .away:not(.telling) > .dock { display: none; }
-  .mates .pills { flex: none; gap: var(--s2); min-height: 0; margin: 0; padding: 0; overflow: visible; }
-  .app > .dock { margin: 0 var(--s4) var(--s5); }
+  .page > :is(.desk-page, .desk-page.alone) { grid-template: none / minmax(0, 1fr); }
+  .desk-page > :is(.desk, .layers, .panel) { grid-area: auto; }
   .page { padding: var(--s5) var(--s4); overflow: clip visible; flex: none; }
-  .choices, .panel, .fields { grid-template-columns: minmax(0, 1fr); }
+  .choices, .fields { grid-template-columns: minmax(0, 1fr); }
   .choices button { height: 200px; }
-  .desk { height: 260px; min-height: 0; }
+  .desk { flex: none; height: 260px; min-height: 0; }
   .routes { grid-template-columns: minmax(0, 1fr); }
   .flow { grid-template-columns: minmax(0, 1fr); }
   .line-row { flex-wrap: wrap; padding: var(--s3) 0; }
@@ -657,7 +664,7 @@ dialog ol { padding-left: var(--s5); display: grid; gap: var(--s1); }
 
 /* A contrast theme of Windows, see shared.css. */
 @media (forced-colors: active) {
-  :is(.card, .panel, .dock, .pill, .zoom, .stat, .trouble, dialog, #toast, .swap) { border: 1px solid; }
+  :is(.card, .panel, .pill, .zoom, .stat, .trouble, dialog, #toast, .swap) { border: 1px solid; }
   :is(.top, .heads) button, button.screen, .face { border: 0; }
   :is(.top nav, .heads) :is([aria-current], [aria-selected="true"]) { text-decoration: underline 2px; text-underline-offset: 5px; }
   .icon { border: 1px solid; }
