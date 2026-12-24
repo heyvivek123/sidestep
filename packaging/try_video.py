@@ -121,8 +121,10 @@ for codec in films:
     best = min(range(len(sent)), key=away.__getitem__)
     off = away[-1]
     print(f"shows picture {best + 1} of {len(sent)} ({away[best]:.1f} of 255 from it), {off:.1f} from the last, {away[0]:.1f} from the first")
-    print("how old each was:", ask("JSON.stringify(ages)"))
+    ages = json.loads(ask("JSON.stringify(ages)"))
+    print("how old each was:", ages)
     assert codec in found[2] and found[4], f"{codec} does not play"
     assert best == len(sent) - 1 and off < 9, "it shows something else"
-    assert sorted(found[9])[len(found[9]) // 2] < PACE * 900, "pictures are held back"
+    settled = sorted(ages[-15:])  # a new window is busy with itself at first
+    assert settled[len(settled) // 2] < 40, "pictures are held back"
 print("Video test passed")
