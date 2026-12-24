@@ -3,9 +3,8 @@
 /* The balls of soft colour on the Sound page, one for each end of a route. They hold the colours of a computer's gradient,
    which drift all the time. While sound goes through, every drum, note and syllable pushes them about like thick glass
    moving over them, and makes them glow. A press does the same, from under the finger. Each scene has one too, which only
-   drifts, each computer on the Files page has one that takes in what is dropped on it, and the Camera page has two that join
-   while the camera is used. The graphics card draws them, and only while someone can see them. Where it cannot, the plain
-   gradient underneath shows. */
+   drifts, and the Camera page has two that join while the camera is used. The graphics card draws them, and only
+   while someone can see them. Where it cannot, the plain gradient underneath shows. */
 
 const ORBS = { // from top to bottom, then its light and its shade
   green: ["#f0c488", "#86d55a", "#27a43a", "#3dbb86", "#ecfab4", "#06482c"],
