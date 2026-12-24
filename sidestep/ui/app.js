@@ -121,11 +121,14 @@ function render() {
     renderCopied();
     renderSettings();
   }
+  const slim = page !== "desk"; // the side closes to a strip of pages
   const now = state.role ? `${state.role} ${page} ${!desk || adding}` : "choose";
   if (now !== entered) {
     if (!entered || entered === "choose") reveal(document.querySelectorAll(".choose:not([hidden]) > *, .side:not([hidden]) > *"));
     const section = document.querySelector(".page > section:not([hidden])");
     if (state.role) reveal(section.children);
+    if (state.role && slim !== $("app").classList.contains("slim") && entered) reveal(slim ? document.querySelectorAll(".side [data-page]") : $("computers").parentNode.children);
+    $("app").classList.toggle("slim", slim);
     entered = now;
   }
   if (focus && document.activeElement?.id !== focus) $(focus)?.focus();
@@ -140,14 +143,12 @@ function show(name) {
   scrollTo(0, 0);
 }
 
-/** In a narrow window there is no side. The page comes first there, except on the desk, which begins with its computers. */
+/** In a narrow window there is no side, and the desk begins with its computers. */
 const narrow = matchMedia("(max-width: 760px)");
 function arrange() {
-  const [side, app] = [document.querySelector(".side"), $("app")], [list, dock] = [$("computers"), $("dock")];
-  const first = !narrow.matches || page === "desk", put = (node, where) => node.parentNode !== where && where.append(node);
-  put(list, first ? side : app);
+  const [side, app, dock] = [document.querySelector(".side"), $("app"), $("dock")];
+  const put = (node, where) => node.parentNode !== where && where.append(node);
   put(dock, narrow.matches ? app : side);
-  if (list.nextElementSibling !== dock && list.parentNode === dock.parentNode) list.after(dock);
 }
 
 /** Whether files can go straight there from here. */
@@ -215,6 +216,15 @@ function renderSide() {
       : state.hosts.length ? "Open Sidestep on your main computer." : "Connect to your main computer to begin."));
   }
   live.classList.toggle("on", Boolean(desk?.active));
+
+  // What the strip still tells on the other pages.
+  const note = $("note"), told = desk?.active ? "Live" : watchers ? "Seen" : desk?.online && desk.locked ? "Locked" : "";
+  $("app").classList.toggle("telling", Boolean(told));
+  note.hidden = !told;
+  say(note, told);
+  note.title = note.ariaLabel = [$("summary").textContent, watchers].filter(Boolean).join(". ");
+  note.classList.toggle("on", Boolean(desk?.active));
+  note.onclick = () => show("desk");
 }
 
 /* The desk */

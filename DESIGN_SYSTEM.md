@@ -86,6 +86,10 @@ The website is larger because it is read on phones and from further away. Number
 on every control, and nothing moves when pressed. Selected: `--raised`, or a ring in `--ink`. The icon of the open page is `--ink`
 on `--raised`, the others `--faint`.
 
+**The side.** Open on Desk only, with the computers and the state of the cursor. On every other page it closes to a strip of 112 px:
+the seven pages, each an icon with its name. A badge below them tells when the cursor is locked or on another computer, or when
+somebody can see this screen. In a window under 760 px the pages stand above the content, as on Desk, without the computers.
+
 **Contrast themes of Windows.** The colour tokens become the colours of the theme (`forced-colors` in `shared.css`). Every shape gets
 a border, what is on or chosen gets the highlight colour, and gradients stay only on the small ones to choose from and on the drawn
 computers. Check a new control there too.
