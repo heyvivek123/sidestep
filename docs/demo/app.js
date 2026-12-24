@@ -62,7 +62,7 @@ async function refresh() {
 
 let gone = false;
 
-const rest = (on) => { for (const part of document.querySelectorAll("#choose, .side, .app > .pills, .app > .dock, .page > section")) part.inert = on; };
+const rest = (on) => { for (const part of document.querySelectorAll("#choose, .side, .app > .dock, .page > section")) part.inert = on; };
 
 /** Rybbon itself has stopped: say so where it cannot be missed. Nothing in the window works until it is back. */
 function stopped(why) {
@@ -208,14 +208,12 @@ function render() {
     renderSettings();
     renderWait();
   }
-  const slim = page !== "desk"; // the side closes to a strip of pages
   const now = state.role ? `${state.role} ${page} ${!desk || adding}` : "choose";
   if (now !== entered) {
-    if (!entered || entered === "choose") reveal(document.querySelectorAll(".choose:not([hidden]) > *, .side:not([hidden]) > *"));
+    if (!entered || entered === "choose") reveal(document.querySelectorAll(".choose:not([hidden]) > *, .top > *"));
     const section = document.querySelector(".page > section:not([hidden])");
     if (state.role) reveal(section.children);
-    if (state.role && slim !== $("app").classList.contains("slim") && entered) reveal(slim ? document.querySelectorAll(".side [data-page]") : $("computers").parentNode.children);
-    $("app").classList.toggle("slim", slim);
+    $("app").classList.toggle("away", page !== "desk");
     entered = now;
   }
   if (focus && document.activeElement?.id !== focus) $(focus)?.focus();
@@ -230,12 +228,13 @@ function show(name) {
   scrollTo(0, 0);
 }
 
-/** In a narrow window there is no side, and the desk begins with its computers. */
+/** The computers and the state of the cursor stand on the page for them. In a narrow window that state comes last, on every page. */
 const narrow = matchMedia("(max-width: 760px)");
 function arrange() {
-  const [side, app, dock] = [document.querySelector(".side"), $("app"), $("dock")];
+  const list = $("list"), section = $(!desk || adding ? "page-link" : "page-desk");
   const put = (node, where) => node.parentNode !== where && where.append(node);
-  put(dock, narrow.matches ? app : side);
+  if (list.parentNode !== section) section.firstElementChild.after(list);
+  put($("dock"), narrow.matches ? $("app") : list);
 }
 
 /** Whether files can go straight there from here. */
@@ -307,7 +306,7 @@ function renderSide() {
   // What the strip still tells on the other pages.
   const note = $("note"), told = desk?.active ? "Live" : watchers ? "Seen" : desk?.online && desk.locked ? "Locked" : "";
   $("app").classList.toggle("telling", Boolean(told));
-  note.hidden = !told;
+  note.hidden = !told || page === "desk"; // where the state itself is
   say(note, told);
   note.title = note.ariaLabel = [$("summary").textContent, watchers].filter(Boolean).join(". ");
   note.classList.toggle("on", Boolean(desk?.active));

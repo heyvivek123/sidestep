@@ -58,22 +58,13 @@
         <button data-page="sound"><span class="icon"><svg aria-hidden="true"><use href="#i-sound"/></svg></span><span>Sound</span></button>
         <button data-page="camera"><span class="icon"><svg aria-hidden="true"><use href="#i-camera"/></svg></span><span>Camera</span></button>
       </nav>
+      <button id="note" class="badge" hidden></button>
       <div class="tools">
         <button data-page="scenes" aria-label="Scenes" title="Scenes"><span class="icon"><svg aria-hidden="true"><use href="#i-scenes"/></svg></span><span>Scenes</span></button>
         <button data-page="copied" aria-label="Copied" title="Copied"><span class="icon"><svg aria-hidden="true"><use href="#i-copied"/></svg></span><span>Copied</span></button>
         <button data-page="settings" aria-label="Settings" title="Settings"><span class="icon"><svg aria-hidden="true"><use href="#i-gear"/></svg></span><span>Settings</span></button>
       </div>
     </div>
-    <button id="note" class="badge" hidden></button>
-    <div id="computers" class="pills"></div>
-    <section id="dock" class="dock" aria-label="Status">
-      <span id="live" class="badge"></span>
-      <div>
-        <b id="summary" role="status"></b>
-        <p id="summary-more" class="soft"></p>
-      </div>
-      <button id="dock-action" class="white"></button>
-    </section>
   </aside>
 
   <main class="page">
@@ -87,6 +78,17 @@
         <h1>Your desk</h1>
         <p class="soft" id="desk-hint"></p>
       </header>
+      <div id="list" class="mates">
+        <div id="computers" class="pills"></div>
+        <section id="dock" class="dock" aria-label="Status">
+          <span id="live" class="badge"></span>
+          <div>
+            <b id="summary" role="status"></b>
+            <p id="summary-more" class="soft"></p>
+          </div>
+          <button id="dock-action" class="white"></button>
+        </section>
+      </div>
       <div class="desk-main">
         <div id="desk" class="desk card">
           <div class="zoom" role="group" aria-label="Zoom">
@@ -115,7 +117,7 @@
         <div class="row">
           <header>
             <h1 id="pair-title"></h1>
-            <p class="soft">On the computer with the mouse and keyboard, choose Add computer. Then enter the code it shows here.</p>
+            <p class="soft">On your main computer, choose Add computer. Then enter the code it shows here.</p>
           </header>
           <button id="stop-adding" class="white">Back to the desk</button>
         </div>
@@ -123,7 +125,7 @@
           <div class="rings" aria-hidden="true"><i></i><i></i><i></i><b></b></div>
           <span id="searching-text"></span>
         </div>
-        <form id="pair" class="card pair" novalidate>
+        <form id="pair" class="card pair-form" novalidate>
           <div id="found" hidden>
             <h2>Found nearby</h2>
             <div id="found-list" class="pills"></div>

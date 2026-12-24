@@ -175,8 +175,8 @@ window.demo = (() => {
   addEventListener("DOMContentLoaded", () => {
     const rules = document.createElement("style");
     rules.textContent = ".ball select { top: auto; height: 52px; } .orb { cursor: pointer; }"
-      // On a phone the page scrolls only a little, so what a scene sets comes right after the one that is on.
-      + "@media (max-width: 560px) { .scenes-main, #scenes { display: contents; } #scenes .tile { order: 2; height: 332px; } #scenes .selected { order: 0; } #scene { order: 1; } }";
+      // On a phone the page scrolls only a little: it begins with the desk, and what a scene sets comes right after the one that is on.
+      + "@media (max-width: 560px) { .scenes-main, #scenes { display: contents; } #scenes .tile { order: 2; height: 332px; } #scenes .selected { order: 0; } #scene { order: 1; } .mates { display: none; } }";
     document.head.append(rules);
   });
 
