@@ -269,6 +269,9 @@ if (!still.matches) {
 
 /* The app itself, in a frame. It is fetched shortly before it is needed, and rests while out of sight. */
 
+/** What answers in a frame, once all of it is there. */
+const inFrame = (frame) => (frame.contentDocument?.readyState === "complete" ? frame.contentWindow.demo : undefined);
+
 function frame(node, wide, ready = () => {}) {
   const inside = node.querySelector("iframe");
   let near = false; // whether any of it can be seen
@@ -277,10 +280,10 @@ function frame(node, wide, ready = () => {}) {
     const scale = node.clientWidth / wide;
     Object.assign(inside.style, { width: wide + "px", height: node.clientHeight / scale + "px", scale: String(scale) });
   };
-  addEventListener("look", () => inside.contentWindow.demo?.look(document.documentElement.dataset.theme));
-  const seen = () => inside.contentWindow.demo?.seen(near);
+  addEventListener("look", () => inFrame(inside)?.look(document.documentElement.dataset.theme));
+  const seen = () => inFrame(inside)?.seen(near);
   new ResizeObserver(fit).observe(node);
-  inside.onload = () => { seen(); if (inside.contentWindow.demo) ready(); };
+  inside.onload = () => { seen(); if (inFrame(inside)) ready(); };
   new IntersectionObserver(([s]) => {
     if (s.isIntersecting && inside.offsetWidth && !inside.src) inside.src = inside.dataset.src;
   }, { rootMargin: "60% 0px" }).observe(node);
@@ -293,7 +296,7 @@ frame(document.querySelector(".quick"));
 
 const tour = document.querySelector(".tour"), chapters = [...document.querySelectorAll("#chapters li")];
 let chapter = 0;
-const app = frame($("app"), 1280, () => app.contentWindow.demo.go(chapters[chapter].querySelector("button").dataset.page));
+const app = frame($("app"), 1280, () => inFrame(app).go(chapters[chapter].querySelector("button").dataset.page));
 const pinned = () => getComputedStyle(document.querySelector(".tour-pin")).position === "sticky";
 const step = () => (tour.offsetHeight - innerHeight) / chapters.length;
 
@@ -307,7 +310,7 @@ function follow() {
     li.firstElementChild.setAttribute("aria-expanded", i === now);
   });
   reveal([chapters[now].querySelector("p")], 24, 120);
-  app.contentWindow.demo?.go(chapters[now].querySelector("button").dataset.page);
+  inFrame(app)?.go(chapters[now].querySelector("button").dataset.page);
 }
 addEventListener("scroll", follow, { passive: true });
 follow();
