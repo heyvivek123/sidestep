@@ -296,7 +296,7 @@ button.screen.lifted { z-index: 3; scale: 1.08; cursor: grabbing; transition: sc
 .small .screen .label b { font-size: var(--text-small); }
 .small .screen .label span { display: none; }
 .small .screen canvas { height: calc(100% - 14px); }
-/* Marks the screen that has the cursor. */
+/* Marks the screen that has the cursor. It only pulses at first: an animation without an end keeps the computer busy. */
 .beacon { position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 0 1px var(--rim); }
 .beacon::before, .beacon::after {
   content: "";
@@ -305,7 +305,7 @@ button.screen.lifted { z-index: 3; scale: 1.08; cursor: grabbing; transition: sc
   border: 1.5px solid var(--glow);
   border-radius: 50%;
 }
-.beacon::after { inset: -18px; opacity: .45; animation: pulse 2.4s ease-out infinite; }
+.beacon::after { inset: -18px; opacity: .45; animation: pulse 2.4s ease-out 3 both; }
 @keyframes pulse { from { scale: .55; opacity: .8; } to { scale: 1.25; opacity: 0; } }
 
 .panel { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; padding: var(--s5); border-radius: var(--round-card); background: var(--card); }
