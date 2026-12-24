@@ -259,3 +259,57 @@ def test_sizes_and_speed_of_the_encoder(source, width):
     red, ground = shown[0].to_image().getpixel((int(300 * k), int(250 * k))), shown[0].to_image().getpixel((int(750 * k), int(250 * k)))
     print(red, ground, shown[0].colorspace)
     assert all(abs(a - b) < 12 for a, b in zip(red, (0xc0, 0x10, 0x20))) and all(abs(a - b) < 8 for a, b in zip(ground, (0xec, 0xee, 0xf0)))
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="for Windows")
+def test_what_the_encoder_listens_to(monkeypatch):
+    """To find out, for now."""
+    import random
+    from PIL import Image, ImageDraw
+    from sidestep.backends import winvideo as v
+    size, rnd = (1920, 1080), random.Random(2)
+
+    def buffers(hard):
+        made = []
+        tall = Image.new("RGB", (1920, 1080 * 3), "#ECEEF0")
+        d = ImageDraw.Draw(tall)
+        for y in range(0, tall.height, 16):
+            d.text((20, y), f"{y} The quick brown fox jumps over the lazy dog. " * 6, fill="#111215")
+        for x in range(0, 1920, 8):
+            d.rectangle((x, 400, x + 8, 700), fill=(x % 255, x * 7 % 255, 90))
+        for n in range(12):
+            at = rnd.randrange(0, 2100) if hard else n * 24
+            made.append(ctypes.create_string_buffer(tall.crop((0, at, 1920, at + 1080)).convert("RGBX").tobytes("raw", "BGRX"), 1920 * 1080 * 4))
+        return made
+    usual_set = v.Encoder._set
+    codes = {}
+    names = {v.MEAN: "mean", v.MOST: "most", v.BUFFER: "buffer", v.RATE_CONTROL: "control", v.LOW_LATENCY: "latency", v.BETWEEN: "between", v.KEY_EVERY: "keys", v.KEY_NOW: "now"}
+    for hard in (True, False):
+        raw = buffers(hard)
+        for control, buffer, start, later in ((1, True, None, 3e6), (1, False, None, 3e6), (1, True, 3e6, 3e6), (0, True, None, 3e6), (0, False, None, 3e6), (0, True, 3e6, 3e6), (2, False, None, 3e6)):
+            def setting(self, key, value):
+                if key == v.BUFFER and not buffer:
+                    return 0
+                if key == v.RATE_CONTROL:
+                    value = control
+                code = usual_set(self, key, value)
+                codes[names.get(key)] = hex(code & 0xFFFFFFFF)
+                return code
+            monkeypatch.setattr(v.Encoder, "_set", setting)
+            monkeypatch.setattr(v, "bitrate", lambda *_: int(start or 11.2e6))
+            codes.clear()
+            e = v.Encoder(size, 1920, "h264", False)
+            first, out = dict(codes), []
+            codes.clear()
+            try:
+                for part in range(2):
+                    if part:
+                        e.limit(int(later))
+                    sizes, begun = [], time.monotonic()
+                    for n in range(75):
+                        sizes += [len(p.data) for p in e.add(ctypes.addressof(raw[n % 12]), 1920 * 4)]
+                        time.sleep(max(0, begun + (n + 1) / 30 - time.monotonic()))
+                    out.append(f"{sum(sizes[25:]) * 8 / (time.monotonic() - begun) * 1.5 / 1e6:.1f} Mbit/s, {max(sizes[25:]) / 1000:.0f} KB at most")
+            finally:
+                e.close()
+            print(f"asked, hard={hard} control={control} buffer={buffer} start={start}: {out} {first} later {codes}")
