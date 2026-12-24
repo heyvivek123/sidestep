@@ -12,6 +12,7 @@ on:
       - sidestep/ui/peek.js
       - packaging/try_video.py
       - tests/test_video.py
+      - tests/test_measure.py
       - tests/test_memory.py
       - .github/workflows/video.yml
 
@@ -36,6 +37,16 @@ jobs:
             video.bin
             video.png
             screen.png
+
+  measure:
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install -q -e .[test]
+      - run: pytest -q -rP tests/test_measure.py
 
   mac:
     needs: windows
