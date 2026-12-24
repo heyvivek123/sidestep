@@ -55,6 +55,14 @@ Windows, [BlackHole](https://existential.audio/blackhole/) on a Mac. **Automatic
 whichever microphone that computer has selected; pick one by name to always use it. Then choose **CABLE Output** or **BlackHole**
 as the microphone in your call or recording program.
 
+**See the screen of another computer** with **See screen** on the desk or in the quick panel. It opens in a small
+window that stays in front and can fill the screen. A Mac has to allow it once, under **Screen & System Audio Recording**.
+Under **Settings**, each computer can keep its screen to itself.
+
+**Use a Mac's camera on a Windows PC** from the **Camera** page. Then choose **Sidestep Camera** in your call or recording
+program. The Mac asks for permission once. Its camera is only on while a program on the PC uses it, or while the
+Camera page is open. There is nothing else to install.
+
 **Ctrl+Alt+Esc** always brings the mouse and keyboard back (Ctrl+Option+Esc on a Mac keyboard).
 Ctrl+Alt+1 is the computer with the mouse and keyboard, 2 and up are the others, and 0 locks the cursor where it is.
 These are left out on keyboards where AltGr types something with that digit.
@@ -64,6 +72,8 @@ These are left out on keyboards where AltGr types something with that digit.
 - Linux on Wayland is not supported; use an X11 session.
 - Copy and paste covers text up to 1 MB and images up to 64 MB. Send files from the window instead.
 - Sound goes one way at a time, plus one microphone. It cannot be shared from or to Linux.
+- The camera works from a Mac to a Windows PC only: macOS accepts such a camera only from apps signed with a paid Apple
+  developer account. The Camera app of Windows, and 32-bit programs, do not list it.
 - A folder can hold up to 20,000 files. Links and file permissions inside it are not kept, so compress Mac apps first.
 - Keeping computers awake, and noticing that this one was locked, do not work on Linux yet.
 - Each computer applies its own keyboard layout, so set the same one everywhere.
@@ -92,9 +102,13 @@ Settings and pairing keys are stored in `%APPDATA%\Sidestep`,
 | `sidestep/transfers.py` | Files and clipboard images, on a connection of their own |
 | `sidestep/sound.py`, `audio.py` | Carrying sound between computers; recording and playing it |
 | `sidestep/scenes.py`, `light.py` | Scenes; the light at the edge of the screen |
+| `sidestep/screens.py`, `webcam.py` | Seeing the screen of another computer; using its camera |
 | `sidestep/ui/graphs.js` | The live waveforms and graphs |
 | `sidestep/ui/` | The window, in plain HTML, CSS and JavaScript. The typeface is Urbanist (SIL Open Font License) |
-| `packaging/` | Icon, app and installer recipes, and a test of the built app |
+| `packaging/` | Icon, app and installer recipes, and tests of the built app and the camera |
+
+The camera that programs on Windows see is built from [Softcam](https://github.com/tshino/softcam) (MIT licence) by
+`packaging/build_camera.py`.
 
 Run the tests on Linux with `pip install -e .[test]` and `pytest`. They need `xvfb xdotool xclip xterm`.
 
