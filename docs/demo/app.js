@@ -87,6 +87,7 @@ function render() {
     $("page-scenes").hidden = page !== "scenes";
     $("page-copied").hidden = page !== "copied";
     $("page-settings").hidden = page !== "settings";
+    arrange();
     renderSide();
     if (desk) renderDesk();
     if (state.role === "guest") renderGuest();
@@ -108,8 +109,22 @@ function render() {
 }
 
 function show(name) {
+  const same = page === name;
   page = name;
   render();
+  if (same) return;
+  document.querySelector(".page").scrollTop = 0;
+  scrollTo(0, 0);
+}
+
+/** In a narrow window there is no side. The page comes first there, except on the desk, which begins with its computers. */
+const narrow = matchMedia("(max-width: 760px)");
+function arrange() {
+  const [side, app] = [document.querySelector(".side"), $("app")], [list, dock] = [$("computers"), $("dock")];
+  const first = !narrow.matches || page === "desk", put = (node, where) => node.parentNode !== where && where.append(node);
+  put(list, first ? side : app);
+  put(dock, narrow.matches ? app : side);
+  if (list.nextElementSibling !== dock && list.parentNode === dock.parentNode) list.after(dock);
 }
 
 /** Whether files can go straight there from here. */
@@ -190,11 +205,9 @@ let view = null; // the part of the desk being looked at, { w, x, y }, or null f
 function wholeDesk() {
   const xs = [0, ...desk.devices.map((d) => d.x)], ys = [0, ...desk.devices.map((d) => d.y)];
   const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-  const { clientWidth, clientHeight } = $("desk");
-  return {
-    w: Math.min(280, clientWidth / (right - left + 1.35), (clientHeight / (bottom - top + 1.3)) * SHAPE),
-    x: (left + right) / 2, y: (top + bottom) / 2, left, right, top, bottom,
-  };
+  const { clientWidth, clientHeight } = $("desk"), free = clientHeight < 400 ? 48 : 0; // for the zoom control
+  const w = Math.min(280, clientWidth / (right - left + 1.35), ((clientHeight - free) / (bottom - top + 1.3)) * SHAPE);
+  return { w, x: (left + right) / 2, y: (top + bottom) / 2 + (free / 2 / w) * SHAPE, left, right, top, bottom };
 }
 
 /** Tile size and origin for the view, and the places around the computers where one can be dropped. */

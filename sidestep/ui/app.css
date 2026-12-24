@@ -149,7 +149,7 @@ input[type="range"]::-moz-range-thumb {
 /* A new version is ready. */
 .news::after { content: ""; position: absolute; top: 1px; right: 1px; width: 9px; height: 9px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 0 1px var(--rim); }
 .pills { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); }
-.side .pills { gap: var(--s3); overflow: auto; align-content: start; flex: 1; min-height: 64px; margin: calc(-1 * var(--s1)); padding: var(--s1); }
+.app .pills { gap: var(--s3); overflow: auto; align-content: start; flex: 1; min-height: 64px; margin: calc(-1 * var(--s1)); padding: var(--s1); }
 .pill {
   display: flex;
   align-items: center;
@@ -492,6 +492,7 @@ dialog ol { padding-left: var(--s5); display: grid; gap: var(--s1); }
   .page > .desk-page { grid-template-columns: minmax(0, 1fr); }
   .desk { flex: none; height: 340px; }
   .panel { display: grid; grid-template-columns: 1fr 1fr; align-items: start; }
+  .panel .hero { grid-row: span 3; }
 }
 @media (max-width: 1120px) {
   .page > .scenes-page { grid-template-columns: minmax(0, 1fr); align-content: start; }
@@ -500,8 +501,10 @@ dialog ol { padding-left: var(--s5); display: grid; gap: var(--s1); }
 @media (max-width: 760px) {
   .app { display: flex; flex-direction: column; height: auto; }
   .side { padding: var(--s5) var(--s4) 0; }
-  .side .pills { flex: none; overflow: visible; }
-  .page { padding: var(--s5) var(--s4); overflow: clip visible; }
+  .app > .pills, .side .pills { flex: none; gap: var(--s2); min-height: 0; margin: 0; padding: 0; overflow: visible; }
+  .app > .pills { margin: 0 var(--s4) var(--s4); }
+  .app > .dock { margin: 0 var(--s4) var(--s5); }
+  .page { padding: var(--s5) var(--s4); overflow: clip visible; flex: none; }
   .choices, .panel, .fields { grid-template-columns: minmax(0, 1fr); }
   .choices button { height: 200px; }
   .desk { height: 260px; min-height: 0; }
