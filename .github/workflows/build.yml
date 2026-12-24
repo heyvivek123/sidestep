@@ -47,7 +47,7 @@ jobs:
           codesign --display --requirements - dist/Sidestep.app
       - name: The Finder shows the new name
         run: |
-          python - <<'END'
+          cat > "$RUNNER_TEMP/name.py" <<'END'
           import os
           from Foundation import NSBundle, NSFileManager
           app = os.path.abspath("dist/Sidestep.app")
@@ -56,6 +56,13 @@ jobs:
           print(shown, names)
           assert shown.removesuffix(".app") == "Rybbon" and names["CFBundleName"] == "Rybbon"
           END
+          # A new app can take the system a moment to look into; every look is a new process, as names are kept.
+          /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f dist/Sidestep.app || true
+          for i in $(seq 15); do
+            python "$RUNNER_TEMP/name.py" && exit 0
+            sleep 2
+          done
+          exit 1
       - name: Try the built app
         env:
           SCREENSHOT: '["screencapture", "-x", "dist/screenshot.png"]'
