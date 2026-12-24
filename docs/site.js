@@ -87,12 +87,13 @@ if (topics.length) {
 const SECONDS = 1.4;
 const strength = (t) => (t < .12 ? t / .12 * (2 - t / .12) : t < .4 ? 1 : (1 - (t - .4) / .6) ** 1.5);
 
-/* On the background of every page a fine streak of light follows the mouse, in the colours of the green gradient. It lies behind
+/* On the background of every page a fine glowing line follows the mouse, in the colours of the green gradient. It lies behind
    everything, narrows as it fades, and once the mouse rests nothing is drawn. */
 const FINELY = { colorType: "float16" }; // fine steps between shades, in browsers that have them
 class Glow {
-  static STEP = 5; // between two spots of light
-  static REACH = 34;
+  static STEP = 2.5; // between two spots of light
+  static REACH = 22; // of the faint glow
+  static CORE = 2.6; // of the bright line in its middle
   static SECONDS = 1;
   static COLOURS = ["#e5b882", "#70c254", "#30a63b", "#59ad70"]; // .green in shared.css
 
@@ -114,46 +115,56 @@ class Glow {
       this.at ||= [...this.mouse];
       if (!this.running) { this.running = true; this.last = performance.now(); requestAnimationFrame((time) => this.frame(time)); }
     }, { passive: true });
-    document.documentElement.addEventListener("pointerleave", () => (this.mouse = this.at = null));
+    document.documentElement.addEventListener("pointerleave", () => (this.mouse = this.at = this.end = null));
   }
 
-  size() { this.canvas.width = innerWidth; this.canvas.height = innerHeight; }
+  size() {
+    this.scale = Math.min(devicePixelRatio, 2);
+    this.canvas.width = innerWidth * this.scale; this.canvas.height = innerHeight * this.scale;
+  }
 
   /** One spot in every shade it goes through as it fades. */
   paint(colours) {
-    const parts = colours.map((c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16))), size = Glow.REACH * 2;
+    const parts = colours.map((c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16))), size = Glow.REACH * 4;
     return Array.from({ length: 24 }, (_, n) => {
       const place = n / 23 * 3, i = Math.min(2, Math.floor(place)), colour = parts[i].map((v, k) => Math.round(v + (parts[i + 1][k] - v) * (place - i)));
       const image = document.createElement("canvas");
       image.width = image.height = size;
       const g = image.getContext("2d", FINELY), light = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-      for (let r = 0; r <= 12; r++) light.addColorStop(r / 12, `rgb(${colour.join(" ")} / ${(1 - (r / 12) ** 2) ** 3})`);
+      for (let r = 0; r <= 40; r++) {
+        const far = r / 40, bright = .5 * Math.exp(-((far * Glow.REACH / Glow.CORE) ** 2)) + .085 * (1 - far * far) ** 3;
+        light.addColorStop(far, `rgb(${colour.join(" ")} / ${bright})`);
+      }
       g.fillStyle = light; g.fillRect(0, 0, size, size);
       return image;
     });
   }
 
-  /** The light glides after the mouse, so that its way is a curve. */
+  /** The light glides after the mouse in a curve: from the middle of the last step to the middle of this one. */
   follow(time, past) {
-    const before = this.at, glide = 1 - Math.exp(-past / 55), now = before.map((v, i) => v + (this.mouse[i] - v) * glide);
-    const far = Math.hypot(now[0] - before[0], now[1] - before[1]), count = Math.floor(far / Glow.STEP);
+    const glide = 1 - Math.exp(-past / 45), before = this.at, now = this.at = before.map((v, i) => v + (this.mouse[i] - v) * glide);
+    const from = this.end || before, to = this.end = before.map((v, i) => (v + now[i]) / 2);
+    const far = Math.hypot(before[0] - from[0], before[1] - from[1]) + Math.hypot(to[0] - before[0], to[1] - before[1]);
+    const count = Math.ceil(far / Glow.STEP);
+    if (far < .5) return false;
     for (let i = 1; i <= count; i++) {
-      const part = i * Glow.STEP / far, [x, y] = before.map((v, k) => v + (now[k] - v) * part);
-      this.spots.push({ x, y: y + scrollY, born: time - past * (1 - part) });
-      if (i === count) this.at = [x, y];
+      const part = i / count, [x, y] = from.map((v, k) => (1 - part) ** 2 * v + 2 * part * (1 - part) * before[k] + part * part * to[k]);
+      this.spots.push({ x, y: y + scrollY, born: time - past * (1 - part), light: Math.min(1, far / count / Glow.STEP) });
     }
-    return count > 0;
+    return true;
   }
 
   frame(time) {
     const { g, canvas } = this, moved = this.mouse && this.follow(time, Math.min(50, Math.max(1, time - this.last)));
     this.last = time;
+    g.setTransform(1, 0, 0, 1, 0, 0);
     g.globalAlpha = 1;
     g.clearRect(0, 0, canvas.width, canvas.height);
+    g.scale(this.scale, this.scale);
     this.spots = still.matches ? [] : this.spots.filter((s) => time - s.born < Glow.SECONDS * 1000);
     for (const spot of this.spots) {
       const t = Math.max(0, (time - spot.born) / 1000 / Glow.SECONDS), reach = Glow.REACH * (1 - .75 * t);
-      g.globalAlpha = .13 * strength(t);
+      g.globalAlpha = strength(t) * spot.light;
       g.drawImage(this.images[Math.min(23, Math.floor(t * 24))], spot.x - reach, spot.y - scrollY - reach, reach * 2, reach * 2);
     }
     if (moved || this.spots.length) requestAnimationFrame((next) => this.frame(next)); else this.running = false;
