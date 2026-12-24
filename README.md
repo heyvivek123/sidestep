@@ -64,7 +64,8 @@ whichever microphone that computer has selected; pick one by name to always use 
 as the microphone in your call or recording program.
 
 **See the screen of another computer** with **See screen** on the desk or in the quick panel. It opens in a small
-window that stays in front and can fill the screen. A Mac has to allow it once, under **Screen & System Audio Recording**.
+window that stays in front and can fill the screen. It is sent as video, at up to 60 pictures a second, and the window
+says how many arrive and how old they are. A Mac has to allow it once, under **Screen & System Audio Recording**.
 Under **Settings**, each computer can keep its screen to itself.
 
 **Use a Mac's camera on a Windows PC** from the **Camera** page. Then choose **Rybbon Camera** in your call or recording

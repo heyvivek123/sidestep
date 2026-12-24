@@ -32,8 +32,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.13" }
-      - run: pip install -q -e .[test] pyinstaller pillow
+      - run: pip install -q -e .[test] pyinstaller pillow av
       - run: pytest -q -rs -rP
+      - name: Play the video of the screen in a window
+        run: python -u packaging/try_video.py video.bin
       - run: pyinstaller --noconfirm packaging/sidestep.spec
       # macOS remembers the Accessibility permission by this rule. Without a paid certificate
       # it would otherwise name this exact build, and forget the permission after every update.

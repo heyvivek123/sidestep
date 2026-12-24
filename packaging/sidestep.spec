@@ -25,7 +25,7 @@ a = Analysis(
     hiddenimports=["_cffi_backend", "_miniaudio", *(
         ["sidestep.backends.macos", "sidestep.backends.mactap", "sidestep.backends.macscreen", "sidestep.backends.macwebcam"] if mac
         else ["sidestep.backends.windows", "sidestep.backends.volume", "sidestep.backends.winloop", "sidestep.backends.winscreen", "sidestep.backends.wincam", "pystray._win32"])],
-    excludes=["tkinter", "test"],
+    excludes=["tkinter", "test", "av"],
 )
 exe = EXE(
     PYZ(a.pure), a.scripts, exclude_binaries=True, name="Sidestep", console=False, version=None if mac else details,
