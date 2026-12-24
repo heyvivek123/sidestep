@@ -1044,6 +1044,20 @@ def test_the_guest_as_a_second_screen(pair):
     wait(lambda: status() == "off" and not extra.now)
     showing.join(5)
     assert windows == [True, False] and host.role._neighbour("right")
+    # Again at once, while the old connection may still be there.
+    for _ in range(3):
+        turn(True)
+        done.clear()
+        showing = threading.Thread(target=window, args=(done.is_set,))
+        showing.start()
+        wait(lambda: status() == "on")
+        time.sleep(1.1)
+        assert status() == "on"
+        done.set()
+        turn(False)
+        wait(lambda: not extra.now)
+        showing.join(5)
+    windows[:] = [True, False]
     # Turned on in the window of the guest. What it looks like is up to the person by now. Then the guest goes quiet.
     turn(True, guest)
     done.clear()

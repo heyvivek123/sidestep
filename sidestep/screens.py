@@ -275,7 +275,7 @@ class Screens:
         view = {"width": _width(width), "video": codecs(video), "camera": None}
         try:
             if second:
-                await second.open(id_, _width(width))
+                await second.open(connection, id_, _width(width))
                 opened = True
             elif what != "camera" and not self.engine.config["share_screen"]:
                 raise ScreenError(f"{self.engine.config['name']} does not let other computers see its screen. Turn that on in Settings there.")
@@ -298,7 +298,7 @@ class Screens:
             if view["camera"]:
                 await asyncio.shield(asyncio.to_thread(view["camera"].close))
             if opened:
-                second.closed()
+                second.closed(connection)
 
     async def _listen(self, connection, view, ready):
         while True:
@@ -340,7 +340,7 @@ class Screens:
             if (wait := taken + pause - time.monotonic()) > 0:
                 await asyncio.sleep(wait)
             camera = view["camera"]
-            at = (await second.place())[:2] if second else self._cursor()
+            at = (await second.place(connection))[:2] if second else self._cursor()
             wanted = view["width"], view["video"]
             moved = second.area != camera.area if second and camera else (
                 camera and at and not _within(at, camera.area) and _within(at, backend.screen()))

@@ -24,7 +24,7 @@ class SecondScreen:
         self.status = "off"  # or "installing", "opening", "on"
         self.area = None
         self._looked = 0.0
-        self._viewers = 0
+        self._viewers = set()  # the connections that show it
         self._lock = asyncio.Lock()
         self._giving_up = None
         self._side = "right"  # of the desktop
@@ -92,6 +92,9 @@ class SecondScreen:
             return
         self._tell(False)
         self.id, self.status = None, "off"
+        for connection in self._viewers:
+            connection.writer.close()  # or it would get in the way of the next one
+        self._viewers.clear()
         if why:
             self.host.notice = why
         self.host.engine.spawn(self._off())
@@ -116,14 +119,13 @@ class SecondScreen:
 
     # For the connection that shows it
 
-    async def open(self, id_, width):
+    async def open(self, connection, id_, width):
         """Make it part of the desktop, as sharp as that computer asks for."""
         async with self._lock:
             link = self.host.links.get(id_)
             if not link or self.id != id_ or self.status == "installing":
                 raise ScreenError("This is no longer a screen of the other computer.")
             self._keep()
-            self._viewers += 1
             try:
                 if not self.area:
                     size = width, round(width * link.height / link.width)
@@ -134,25 +136,32 @@ class SecondScreen:
                         self.host.config["screen_scaled"] = True
                 self.status, self._looked = "on", time.monotonic()
                 self.host._measured = 0.0  # the desktop has another size
-            except BaseException as e:
-                self._viewers -= 1
-                if isinstance(e, (ScreenError, OSError)):
-                    self.end(str(e))
+                self._viewers.add(connection)
+            except OSError as e:
+                self.end(str(e))
+                raise ScreenError(str(e)) from None
+            except ScreenError as e:
+                self.end(str(e))
                 raise
+            finally:
+                if self.id == id_ and not self._viewers:  # it went away in the meantime
+                    self._give_up_in(GRACE)
 
-    def closed(self):
-        self._viewers -= 1
-        if self.id and not self._viewers:
-            self._give_up_in(GRACE)
+    def closed(self, connection):
+        if connection in self._viewers:
+            self._viewers.discard(connection)
+            if not self._viewers:
+                self._give_up_in(GRACE)
 
-    async def place(self):
+    async def place(self, connection):
         """Where it is on the desktop. The person can move it, or give it another size, in the settings of the system."""
-        if time.monotonic() - self._looked > LOOK_EVERY:
+        if connection in self._viewers and time.monotonic() - self._looked > LOOK_EVERY:
             self._looked = time.monotonic()
-            self.area = await asyncio.to_thread(self.extra.area)
-            if not self.area:
-                self.end()
-                raise ScreenError("The extra screen was turned off.")
-        if not self.area:
+            area = await asyncio.to_thread(self.extra.area)
+            if connection in self._viewers:
+                self.area = area
+                if not area:
+                    self.end()
+        if connection not in self._viewers or not self.area:
             raise ScreenError("The extra screen was turned off.")
         return self.area
