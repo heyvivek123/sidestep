@@ -24,6 +24,7 @@ from .copied import Copied
 from .keymap import SWAP_CTRL_META
 from .protocol import Connection, ProtocolError
 from .scenes import SceneError, Scenes
+from .screens import ScreenError, Screens
 from .sound import ROUTES, GuestSound, HostSound
 from .transfers import MAX_IMAGE, Offer, Transfers, check_files
 from .updates import Updates, number
@@ -35,8 +36,9 @@ DIRECTIONS = {"left": (-1, 0), "right": (1, 0), "up": (0, -1), "down": (0, 1)}
 GRID = 3  # computers sit on a grid from -3 to 3 around this one
 MODIFIER_KEYS = {side + end for side in ("Control", "Shift", "Alt", "Meta") for end in ("Left", "Right")}
 CORNER = 48  # pixels
-SWITCHES = ("clipboard", "keep_awake", "lock_together", "stay_full_screen", "ignore_corners", "edge_light")
-DESK_SETTINGS = (*SWITCHES[1:], "edge_delay_ms")  # decided by the host for all of them
+OWN = ("clipboard", "share_screen")  # up to each computer
+SWITCHES = (*OWN, "keep_awake", "lock_together", "stay_full_screen", "ignore_corners", "edge_light")
+DESK_SETTINGS = (*SWITCHES[len(OWN):], "edge_delay_ms")  # decided by the host for all of them
 # What a computer may ask its host to do, so that both windows can do the same.
 SHARED = ("move_device", "set_device", "set_look", "switch", "set_locked", "forget_device",
           "start_pairing", "cancel_pairing", "set_setting",
@@ -82,6 +84,7 @@ class Engine:
         self.transfers = Transfers(self)
         self.updates = Updates(self)
         self.copied = Copied()
+        self.screens = Screens(self)
         self._awake = False
         self.battery = None  # {"percent", "charging"} where there is one
         self._last_clip = None  # ("text", str) or ("image", png bytes)
@@ -120,6 +123,11 @@ class Engine:
         result = handler(**args)
         return await result if asyncio.iscoroutine(result) else result
 
+    def name_of(self, id_):
+        """What a computer on the desk is called."""
+        desk = self.role.desk() if isinstance(self.role, Guest) else {"devices": [{**d, "id": i} for i, d in self.config["devices"].items()]}
+        return next((d["name"] for d in [desk or {}, *(desk or {}).get("devices", [])] if d.get("id") == id_), "Sidestep")
+
     def bring_back(self):
         """Return the cursor to the main computer, if it can be reached. Does not wait."""
         async def switch():
@@ -148,6 +156,7 @@ class Engine:
         for task in list(self._tasks):
             task.cancel()
         self._tasks = []
+        await self.screens.stop()
         if self.role:
             await self.role.stop()
         self.role = None
@@ -183,6 +192,7 @@ class Engine:
             "edge_delay_ms": self.config["edge_delay_ms"],
             "transfers": self.transfers.state(),
             "copied": self.copied.state(),
+            "watched_by": sorted(set(self.screens.watched_by.values())),
             "update": self.updates.state(),
             "cable": audio.CABLES,
             "sound": self.role.sound.view() if self.role else None,
@@ -236,6 +246,8 @@ class Engine:
             self.config[key] = bool(value)
             if key == "clipboard" and not value:
                 self.copied.clear()
+            if key == "share_screen" and not value:
+                self.screens.hide()
             if isinstance(self.role, Host):
                 self.role.settings_changed()
         elif key == "appearance":
@@ -425,6 +437,14 @@ class Link:
         self.sound = self.desk = None  # what its window last heard about sound and the desk
         self.battery = None
         self.delays = deque(maxlen=60)  # milliseconds there and back, newest last
+
+
+def _newer(version, wanted):
+    """Whether a version such as "0.11.0" is at least this one."""
+    try:
+        return tuple(map(int, version.split("."))) >= wanted
+    except (AttributeError, ValueError):
+        return False
 
 
 def read_battery(battery):
@@ -695,6 +715,8 @@ class Host:
             elif channel == "sound":
                 await self.engine.hurry(connection)
                 await self.sound.serve(connection, id_)
+            elif channel == "screen":
+                await self.engine.screens.serve(connection, id_)
             else:
                 await self.engine.hurry(connection)
                 link = await self._connect_link(connection, id_, version)
@@ -867,6 +889,16 @@ class Host:
             await offer.finished
         finally:
             del self.offers[transfer.id]
+
+    async def reach_screen(self, id_, width):
+        """A connection on which another computer shows its screen."""
+        link = self.links.get(id_)
+        if not link:
+            raise ScreenError("It is not connected.")
+        try:
+            return await self.engine.screens.summon(link, width)
+        except TimeoutError:
+            raise ScreenError(f"{link.options['name']} did not answer. It may need the newest Sidestep.") from None
 
     async def _serve_files(self, connection, id_):
         request = await connection.receive(10)
@@ -1448,6 +1480,30 @@ class Guest:
             raise
         return connection
 
+    async def reach_screen(self, id_, width):
+        """A connection on which another computer shows its screen, by way of the host if it is another guest."""
+        host = self._main()
+        if host not in self.sessions:
+            raise ScreenError("It is not connected.")
+        if not _newer(self.versions.get(host), (0, 11)):
+            raise ScreenError(f"{self.config['hosts'][host]['name']} needs the newest Sidestep first.")
+        connection = await self.open_channel(host, "screen")
+        connection.send("watch", of=id_, width=width)
+        return connection
+
+    async def _show_screen(self, id_, m):
+        """A host wants to see this screen."""
+        connection = None
+        try:
+            connection = await self.open_channel(id_, "screen")
+            connection.send("showing", id=m["id"])
+            await self.engine.screens.show(connection, m["width"], self.config["hosts"][id_]["name"])
+        except (*NETWORK_ERRORS, ProtocolError):
+            pass  # nobody looks any more, or the other side tries again
+        finally:
+            if connection:
+                await connection.close()
+
     async def deliver(self, transfer, target, read):
         connection = await self.open_channel(target, "files")
         try:
@@ -1498,6 +1554,8 @@ class Guest:
                 if kind == "sound":
                     self._take_looks(id_, m["view"]["computers"])
                 self.sound.handle(id_, connection, m)
+            elif kind == "show":
+                self.engine.spawn(self._show_screen(id_, m))
             elif kind == "desk":
                 self._take_desk(id_, m["desk"])
             elif kind == "done":

@@ -109,6 +109,16 @@ async function fetchState() {
   desk = state.role === "host" ? { ...state, online: true } : state.desk;
 }
 
+/** Open the small window that shows another computer's screen. */
+async function seeScreen(id) {
+  const query = "?" + new URLSearchParams({ id });
+  try {
+    if ((await request("watch" + query, { method: "POST" })).browser) open("peek" + query, "peek", "width=600,height=460");
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
 /** Follow the chosen appearance. */
 function applyTheme() {
   const dark = state.appearance === "system"

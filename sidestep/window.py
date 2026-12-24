@@ -24,6 +24,8 @@ FILES = {
     "common.js": ("common.js", "text/javascript"),
     "quick": ("quick.html", "text/html"),
     "quick.js": ("quick.js", "text/javascript"),
+    "peek": ("peek.html", "text/html"),
+    "peek.js": ("peek.js", "text/javascript"),
     "app.js": ("app.js", "text/javascript"),
     "icon.png": ("icon.png", "image/png"),
     "urbanist.woff2": ("urbanist.woff2", "font/woff2"),
@@ -39,12 +41,14 @@ class Server(ThreadingHTTPServer):
             super().handle_error(request, client_address)
 
 
-def serve(engine, on_show, on_hide, on_quit, choose_folder=None, choose_files=None, on_panel=None):
+def serve(engine, on_show, on_hide, on_quit, choose_folder=None, choose_files=None, on_panel=None, on_watch=None):
     """Return a server (not yet running) and the address to open.
 
     choose_folder shows the system's dialog and returns a path or None. It raises
     LookupError when there is no window that could show it. choose_files returns paths.
     on_panel gets what the quick panel asks for: "toggle", "close" or its height.
+    on_watch opens the window for looking at a computer, or with None has it fill the screen or stop that.
+    It returns False when there is no window system.
     """
     secret = secrets.token_urlsafe(24)
     prefix = f"/{secret}/"
@@ -55,11 +59,13 @@ def serve(engine, on_show, on_hide, on_quit, choose_folder=None, choose_files=No
         def log_message(self, *args):
             pass
 
-        def _reply(self, status, body, kind="application/json"):
+        def _reply(self, status, body, kind="application/json", more={}):
             self.send_response(status)
             self.send_header("Content-Type", kind if kind.startswith(("image/", "font/")) else kind + "; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
+            for key, value in more.items():
+                self.send_header(key, value)
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'")
             self.end_headers()
@@ -128,8 +134,23 @@ def serve(engine, on_show, on_hide, on_quit, choose_folder=None, choose_files=No
             except (OSError, KeyError):
                 self._reply(400, b'{"error": "That file could not be sent."}')
 
+        def _look(self, query):
+            """The newest picture of another computer's screen, once there is one."""
+            args = dict(urllib.parse.parse_qsl(query, keep_blank_values=True))
+            try:
+                about, picture = engine.screens.look(
+                    args["of"], float(args["after"]), args["cursor"], args["status"], int(args["width"]))
+                self._reply(200, picture, "image/jpeg", about)
+            except (KeyError, ValueError, TimeoutError):
+                self._reply(400, b"{}")
+
         def do_GET(self):
             name = self.path.removeprefix(prefix) if self.path.startswith(prefix) else None
+            if name and name.startswith("look?"):
+                self._look(name.partition("?")[2])
+                return
+            if name and name.startswith("peek?"):
+                name = "peek"
             if name == "state":
                 self._run("state", {})
             elif name == "waves":
@@ -166,6 +187,10 @@ def serve(engine, on_show, on_hide, on_quit, choose_folder=None, choose_files=No
                 height = what.removeprefix("height=")
                 if on_panel:
                     on_panel(int(height) if height.isdecimal() else "close" if what == "close" else "toggle")
+            elif self.path.partition("?")[0] == prefix + "watch":
+                id_ = dict(urllib.parse.parse_qsl(self.path.partition("?")[2])).get("id")
+                shown = on_watch(id_) if on_watch else False
+                self._reply(200, b"{}" if shown else b'{"browser": true}')
             elif self.path.startswith(prefix + "folder?"):
                 self._pick_folder(self.path.partition("?")[2])
             elif self.path.startswith(prefix + "do/"):

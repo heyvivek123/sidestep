@@ -16,6 +16,7 @@ dependencies = [
   "pystray>=0.19; sys_platform == 'win32'",
   "python-xlib>=0.33; sys_platform == 'linux'",
   "pyobjc-framework-Quartz>=10; sys_platform == 'darwin'",
+  "pyobjc-framework-ScreenCaptureKit>=10; sys_platform == 'darwin'",
   "pyobjc-framework-ApplicationServices>=10; sys_platform == 'darwin'",
 ]
 

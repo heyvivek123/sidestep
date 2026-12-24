@@ -12,8 +12,8 @@ a = Analysis(
     pathex=[str(root)],
     datas=[(str(root / "sidestep/ui"), "sidestep/ui")],
     hiddenimports=["_cffi_backend", "_miniaudio", *(
-        ["sidestep.backends.macos", "sidestep.backends.mactap"] if mac
-        else ["sidestep.backends.windows", "sidestep.backends.volume", "sidestep.backends.winloop", "pystray._win32"])],
+        ["sidestep.backends.macos", "sidestep.backends.mactap", "sidestep.backends.macscreen"] if mac
+        else ["sidestep.backends.windows", "sidestep.backends.volume", "sidestep.backends.winloop", "sidestep.backends.winscreen", "pystray._win32"])],
     excludes=["tkinter", "test"],
 )
 exe = EXE(

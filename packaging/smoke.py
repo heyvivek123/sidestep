@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -38,12 +39,29 @@ def address(home):
 
 
 def screen():
-    """What the Mac shows now, or None. Windows has a test of its own for this."""
-    if sys.platform != "darwin":
-        return None
+    """What this computer shows now, or None."""
+    if sys.platform == "win32":
+        from PIL import ImageGrab
+        return ImageGrab.grab(include_layered_windows=True).convert("RGB")
     path = Path(tempfile.gettempdir()) / "screen.png"
     subprocess.run(["screencapture", "-x", path], check=False)
     return Image.open(path).convert("RGB") if path.exists() else None
+
+
+def show(name, shots, columns=1, width=1000):
+    """Put pictures in the log, the one place where they can be looked at afterwards."""
+    shots = [shot.resize((width // columns, shot.height * width // columns // shot.width)) for shot in shots if shot]
+    if not shots:
+        return
+    w, h = shots[0].size
+    sheet = Image.new("RGB", (w * columns, h * -(-len(shots) // columns)))
+    for n, shot in enumerate(shots):
+        sheet.paste(shot, (n % columns * w, n // columns * h))
+    data = io.BytesIO()
+    sheet.save(data, "JPEG", quality=60)
+    text = base64.b64encode(data.getvalue()).decode()
+    for n in range(0, len(text), 4000):
+        print(f"SHOT {name} {text[n:n + 4000]}")
 
 
 def call(url, path, body=None, **args):
@@ -124,21 +142,13 @@ try:
         raise SystemExit("the quick panel did not open")
 
     # The light at the edge, as when the cursor crosses.
-    shots = [screen()]
+    shots = []
     for url in (host, guest):
         call(url, "do/show_light")
         begun = time.time()
         while time.time() - begun < 3:
-            shots.append(screen()) if len(shots) < 12 and shots[0] else time.sleep(.1)
-    if shots[0]:  # pictures can only be looked at in the log
-        sheet = Image.new("RGB", (400 * 4, 300 * 3))
-        for n, shot in enumerate(shots[:12]):
-            sheet.paste(shot.resize((400, 300)), (n % 4 * 400, n // 4 * 300))
-        data = io.BytesIO()
-        sheet.save(data, "JPEG", quality=60)
-        text = base64.b64encode(data.getvalue()).decode()
-        for n in range(0, len(text), 4000):
-            print("SHOT " + text[n:n + 4000])
+            shots.append(screen()) if len(shots) < 6 else time.sleep(.1)
+    show("light", shots, 3, 1200)
     for home, _, _ in copies:
         said = [line for line in (home / "sidestep.log").read_text("utf-8").splitlines() if line.startswith("Edge light")]
         print(home.name, said)
@@ -150,6 +160,36 @@ try:
     assert now["scene"] == "movie" and now["sound"]["sound"]["on"] and now["sound"]["sound"]["to"] == now["id"]
     call(guest, "do/use_scene", id=None)
     assert not call(host, "state")["sound"]["sound"]["on"]
+
+    # The screen of the other computer, live in a small window.
+    id_ = call(host, "state")["devices"][0]["id"]
+    call(host, "watch?id=" + id_, body=b"")
+    look = lambda after: urllib.request.urlopen(f"{host}look?of={id_}&after={after}&cursor=&status=&width=1280", timeout=10)
+    begun, number, sizes = time.time(), 0, []
+    while time.time() - begun < 25 and len(sizes) < 40:
+        with look(number) as answer:
+            data, about = answer.read(), answer.headers
+        if data:
+            if not sizes:
+                print(f"First picture after {time.time() - begun:.1f} s: {Image.open(io.BytesIO(data)).size}, cursor {about['X-Cursor']}")
+                first, begun = data, time.time()
+            sizes.append(len(data))
+            number = about["X-Number"]
+        elif about["X-Status"] == "failed":
+            print("Looking failed:", urllib.parse.unquote(about["X-Detail"]))
+            time.sleep(1)
+        if sizes and time.time() - begun > 6:
+            break
+    for home, _, _ in copies:
+        print(home.name, [line for line in (home / "sidestep.log").read_text("utf-8").splitlines() if "creen" in line or "rror" in line])
+    assert sizes, "the other screen was not seen"
+    print(f"{len(sizes)} pictures in {time.time() - begun:.1f} s, {sum(sizes) // len(sizes) // 1000} KB each")
+    show("peek", [screen(), Image.open(io.BytesIO(first))])
+    call(host, "watch", body=b"")
+    time.sleep(3)
+    show("full", [screen()])
+    call(host, "watch", body=b"")
+    time.sleep(2)
 
     panel(1)
     time.sleep(1)

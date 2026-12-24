@@ -729,3 +729,64 @@ def test_making_and_editing_scenes(pair):
     host.do("use_scene", {"id": "movie"})
     host.do("use_scene", {"id": None})
     assert routes(host) == [None, None]
+
+
+def test_seeing_the_other_screen_from_both_ends(pair):
+    from PIL import Image
+    host, guest = pair
+    pc, mac = host.config["id"], guest.config["id"]
+    wait(lambda: guest.do("state", {})["desk"])
+    text = lambda headers: (headers["X-Status"], headers["X-Cursor"])
+
+    def look(engine, of, seen, width=800):
+        about, picture = engine.screens.look(of, seen.get("n", 0), seen.get("cursor", ""), seen.get("status", ""), width)
+        seen.update(n=float(about["X-Number"]), cursor=about["X-Cursor"], status=about["X-Status"], detail=about["X-Detail"])
+        if picture:
+            seen["picture"] = Image.open(io.BytesIO(picture)).convert("RGB")
+        return seen
+
+    seen = {}
+    wait(lambda: look(host, mac, seen).get("picture"))
+    assert seen["picture"].size == (800, 600) and seen["status"] == "live"
+    assert guest.do("state", {})["watched_by"] == ["Host"]
+    # The cursor comes by itself, as a share of the screen.
+    host.do("switch", {"id": mac})
+    push(400, 300)
+    wait(lambda: look(host, mac, seen)["cursor"] == "0.75,0.75")
+    # A window that changes over there is seen here, at another size once that is asked for.
+    window = subprocess.Popen(["xterm", "-geometry", "80x30+100+100", "-bg", "#1060f0", "-e", "sleep 20"], env={**os.environ, "DISPLAY": GUEST})
+    try:
+        wait(lambda: look(host, mac, seen, 1280)["picture"].width == 1280)
+        wait(lambda: look(host, mac, seen, 1280)["picture"].getpixel((200, 200))[2] > 200)
+    finally:
+        window.terminate()
+    # The other way round, while the cursor of that computer is away.
+    other = {}
+    wait(lambda: look(guest, pc, other).get("picture"))
+    assert other["picture"].size == (800, 640) and other["cursor"] == ""
+    host.do("switch", {"id": None})
+    wait(lambda: look(guest, pc, other)["cursor"])
+    # Each computer may keep its screen to itself.
+    guest.do("set_setting", {"key": "share_screen", "value": False})
+    wait(lambda: look(host, mac, seen)["status"] == "failed")
+    assert "Guest%20does%20not%20let" in seen["detail"]
+    guest.do("set_setting", {"key": "share_screen", "value": True})
+    wait(lambda: look(host, mac, seen)["status"] == "live")
+    # Nobody looks any more.
+    wait(lambda: not host.do("state", {})["watched_by"] and not guest.do("state", {})["watched_by"], 9)
+    assert not host.screens.watches and not guest.screens.watches
+
+
+def test_one_guest_sees_another_through_the_host(pair, tmp_path, monkeypatch):
+    host, guest = pair
+    third = make_engine(tmp_path / "t", GUEST, monkeypatch, role="guest", port=24950, name="Third")
+    try:
+        host.do("start_pairing", {})
+        third.do("pair", {"address": "127.0.0.1", "code": host.do("state", {})["code"]})
+        wait(lambda: third.do("state", {})["desk"])
+        wait(lambda: third.screens.look(guest.config["id"], 0, "", "live", 800)[1])
+        assert guest.do("state", {})["watched_by"] == ["Host"]
+        with pytest.raises(Exception):
+            wait(lambda: third.screens.look("nobody", 0, "", "", 800)[1], 1.5)
+    finally:
+        third.stop()

@@ -5,6 +5,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 import urllib.request
 import webbrowser
 
@@ -65,7 +66,7 @@ def tell_running_copy(directory, command):
 class App:
     def __init__(self, config):
         self.config = config
-        self.window = self.panel = None
+        self.window = self.panel = self.peek = None
         self.page = threading.Lock()  # held while the page is freed or restored
         self.page_freed = self.hidden = False
         self.free_timer = None
@@ -74,7 +75,7 @@ class App:
         self.engine = Engine(config, backends.load())
         self.engine.start()
         self.server, self.url = window.serve(
-            self.engine, self.show, self.hide, self.quit, self.choose_folder, self.choose_files, self.on_panel)
+            self.engine, self.show, self.hide, self.quit, self.choose_folder, self.choose_files, self.on_panel, self.on_watch)
         self.engine.updates.quit = self.quit
         self.engine.updates.hidden = lambda: self.hidden or not self.window
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
@@ -127,6 +128,37 @@ class App:
         else:
             self.panel.set_height(what)
 
+    def on_watch(self, id_):
+        """Open the small window that shows another computer's screen, or switch it to the whole screen and back."""
+        if not self.window:
+            return False
+        with self.page:
+            if not id_:
+                if self.peek:
+                    self.peek.toggle_fullscreen()
+                return True
+            if self.panel:
+                self.panel.close()
+            name, url = self.engine.name_of(id_), self.url + "peek?" + urllib.parse.urlencode({"id": id_})
+            if self.peek:
+                self.peek.set_title(name)
+                self.peek.load_url(url)
+                self.peek.restore()
+                return True
+            import webview
+            width, height = 600, 460
+            screen, scale = webview.screens[0], tray.screen_scale()
+            self.peek = webview.create_window(
+                name, url, width=width, height=height, min_size=(380, 300), on_top=True,
+                x=int(screen.width / scale) - width - 24, y=int(screen.height / scale) - height - 72,
+                background_color="#111215" if self.config["appearance"] == "dark" else "#ECEEF0")
+            self.peek.events.closed += self._peek_closed
+            print("Looking at another screen")
+            return True
+
+    def _peek_closed(self):
+        self.peek = None
+
     def hide(self):
         """Close the window but keep running in the background."""
         if not self.window:
@@ -171,7 +203,12 @@ class App:
             self.free_timer.cancel()
         if self.window:
             # Off this thread, which may be the one that has to close the window.
-            threading.Timer(0.05, self.window.destroy).start()
+            threading.Timer(0.05, self._destroy).start()
+
+    def _destroy(self):
+        if self.peek:
+            self.peek.destroy()
+        self.window.destroy()
 
     def may_end(self, system):
         """macOS wants to end the app. Unless the whole system does, that only closes the window."""

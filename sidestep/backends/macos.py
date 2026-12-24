@@ -200,6 +200,10 @@ class MacBackend:
         found = re.search(r"(\d+)%", text)
         return {"percent": int(found[1]), "charging": "AC Power" in text} if found else None
 
+    def camera(self, width, near):
+        from .macscreen import Camera  # only when wanted: it takes memory
+        return Camera(width, near)
+
     def full_screen(self):
         windows = Q.CGWindowListCopyWindowInfo(
             Q.kCGWindowListOptionOnScreenOnly | Q.kCGWindowListExcludeDesktopElements, Q.kCGNullWindowID) or ()

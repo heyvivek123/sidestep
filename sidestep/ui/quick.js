@@ -55,7 +55,10 @@ function render() {
   }
   // With several computers the window is the place to choose one.
   $("quick-send").disabled = !others.length;
-  $("quick-send").onclick = () => (others.length === 1 ? sendTo(others[0].id) : open());
+  $("quick-send").onclick = () => (others.length === 1 ? sendTo(others[0].id) : show());
+  const seen = all.filter((c) => !c.here && c.online);
+  $("quick-see").disabled = !desk?.online || !seen.length;
+  $("quick-see").onclick = () => (seen.length === 1 ? seeScreen(seen[0].id) : show());
   $("quick-lock").disabled = !desk?.online;
   $("quick-lock").textContent = desk?.locked ? "Unlock cursor" : "Lock cursor";
   $("quick-lock").onclick = () => run("set_locked", { locked: !desk.locked });
@@ -79,7 +82,7 @@ function measure(again) {
 }
 
 const post = (path) => request(path, { method: "POST" });
-const open = () => post("show").catch((e) => toast(e.message));
+const show = () => post("show").catch((e) => toast(e.message));
 const sendTo = (id) => post("files?" + new URLSearchParams({ to: id })).catch((e) => toast(e.message));
 
 async function refresh() {
@@ -95,7 +98,7 @@ async function refresh() {
   render();
 }
 
-$("open").onclick = open;
+$("open").onclick = show;
 for (const name of ["sound", "mic"]) {
   $(name + "-on").onchange = (e) => run("set_sound", { name, changes: { on: e.target.checked } });
 }

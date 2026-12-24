@@ -119,6 +119,14 @@ def in_dock(on):
                             else AppKit.NSApplicationActivationPolicyAccessory)
 
 
+def screen_scale():
+    """How many pixels of the main screen the window system counts as one."""
+    if sys.platform != "win32":
+        return 1
+    import ctypes
+    return ctypes.windll.user32.GetDpiForSystem() / 96
+
+
 def to_front():
     """Let a dialog that is about to open come in front of other apps."""
     if sys.platform == "darwin":

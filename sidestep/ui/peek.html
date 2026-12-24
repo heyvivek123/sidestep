@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sidestep</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body class="peek">
+<main id="view">
+  <div id="waiting" class="aura"><div class="label"><b id="waiting-name"></b><span id="waiting-why"></span></div></div>
+  <div id="screen" hidden>
+    <canvas id="picture" role="img"></canvas>
+    <svg id="pointer" viewBox="0 0 20 24" aria-hidden="true"><path d="M3 2v17l4.6-4.1 3 6.6 3-1.4-3-6.4 6.2-.5z"/></svg>
+  </div>
+</main>
+<div id="bar">
+  <span id="live" class="badge">Connecting</span>
+  <button id="fill" class="white">Fill the screen</button>
+  <button id="go" class="dark"></button>
+</div>
+<p id="toast" role="alert" hidden></p>
+<script src="common.js"></script>
+<script src="peek.js"></script>
+</body>
+</html>

@@ -185,20 +185,21 @@ function renderSide() {
 
   const online = all.filter((c) => !c.here && c.online).length;
   const live = $("live"), action = $("dock-action");
+  const watchers = state.watched_by.length ? `This screen can be seen on ${state.watched_by.join(" and ")}` : "";
   action.hidden = !desk?.online || (!online && !desk.locked);
   if (desk?.online) {
     const { active, locked } = desk, at = all.find(hasCursor);
     say(live, active ? "Live" : locked ? "Locked" : online ? "Ready" : "Waiting");
     say($("summary"), `The cursor ${locked ? "stays" : "is"} ${at.here ? "here" : "on " + at.name}`);
-    say($("summary-more"), active ? "Press Ctrl+Alt+Esc to bring it back."
-      : online ? `${online} ${online === 1 ? "computer" : "computers"} connected` : "No other computers connected");
+    say($("summary-more"), watchers || (active ? "Press Ctrl+Alt+Esc to bring it back."
+      : online ? `${online} ${online === 1 ? "computer" : "computers"} connected` : "No other computers connected"));
     say(action, active ? (at.here ? "Send cursor back" : "Bring cursor back") : locked ? "Unlock cursor" : at.here ? "Lock cursor here" : "Lock cursor there");
     action.onclick = () => (active ? run("switch", { id: null }) : run("set_locked", { locked: !locked }));
   } else {
     say(live, online ? "Ready" : "Waiting");
     say($("summary"), online ? "Connected" : "Not connected");
-    say($("summary-more"), online ? "Move the cursor here from your main computer."
-      : state.hosts.length ? "Open Sidestep on your main computer." : "Connect to your main computer to begin.");
+    say($("summary-more"), watchers || (online ? "Move the cursor here from your main computer."
+      : state.hosts.length ? "Open Sidestep on your main computer." : "Connect to your main computer to begin."));
   }
   live.classList.toggle("on", Boolean(desk?.active));
 }
@@ -547,6 +548,8 @@ function renderPanel(d) {
   say(panel.jumpText, active ? `Return to ${main}` : d.here ? "Bring the cursor here" : "Switch to it now");
   panel.jump.onclick = () => run("switch", { id: active || d.main ? null : d.id });
   panel.send.hidden = !reaches(d.id);
+  panel.see.hidden = d.here || !d.online || !desk.online;
+  panel.actions.hidden = panel.send.hidden && panel.see.hidden;
   showLooks(panel.looks, d.look);
   if (d.main) return;
   if (document.activeElement !== panel.speed) panel.showSpeed(panel.speed.value = d.speed);
@@ -585,7 +588,7 @@ function buildPanel(d) {
     ...panelTop(d), speed, showSpeed,
     options: { swap_ctrl_meta: option("swap_ctrl_meta"), invert_scroll: option("invert_scroll") },
   };
-  $("panel").replaceChildren(panel.hero, panel.jump, panel.send,
+  $("panel").replaceChildren(panel.hero, panel.jump, panel.actions,
     el("div", { className: "card slider-card" },
       el("div", { className: "row" }, el("label", { htmlFor: "speed", textContent: "Cursor speed" }), number), speed),
     el("div", { className: "card slider-card" }, el("span", { textContent: "Gradient" }), panel.looks),
@@ -607,7 +610,9 @@ function panelTop(d) {
     hero: el("div"), tag: badge("In control", true), name: el("b"), about: el("span"), jumpText: el("span"),
     jump: el("button", { id: "switch", className: "dark" }),
     send: el("button", { id: "send", className: "white", onclick: () => chooseFiles(d.id) }, icon("file"), "Send files"),
+    see: el("button", { id: "see", className: "white", onclick: () => seeScreen(d.id) }, icon("eye"), "See screen"),
   };
+  top.actions = el("div", { className: "two" }, top.send, top.see);
   top.tag.hidden = true;
   top.hero.append(top.tag, el("div", { className: "label" }, top.name, top.about));
   top.jump.append(top.jumpText, icon("right"));
@@ -617,7 +622,7 @@ function panelTop(d) {
 /** The computer with the mouse and keyboard has nothing to set about its own cursor. */
 function buildMainPanel(d) {
   panel = panelTop(d);
-  $("panel").replaceChildren(panel.hero, panel.jump, panel.send,
+  $("panel").replaceChildren(panel.hero, panel.jump, panel.actions,
     el("div", { className: "card slider-card" }, el("span", { textContent: "Gradient" }), panel.looks),
     d.here ? "" : el("button", { id: "forget", className: "plain danger", textContent: "Forget computer", onclick: () => forgetHost(d) }));
 }
@@ -1213,7 +1218,8 @@ async function copyAgain(id) {
 
 /* Settings */
 
-const SWITCHES = ["clipboard", "keep_awake", "lock_together", "stay_full_screen", "ignore_corners", "edge_light"];
+const OWN = ["clipboard", "share_screen"]; // up to each computer
+const SWITCHES = [...OWN, "keep_awake", "lock_together", "stay_full_screen", "ignore_corners", "edge_light"];
 
 function renderShortcuts() {
   const keys = desk.os === "macos" ? ["Ctrl", "Option"] : ["Ctrl", "Alt"];
@@ -1260,10 +1266,10 @@ function renderSettings() {
   say($("full-label"), guest ? `Stay on ${main} in full screen apps` : "Stay here in full screen apps");
   showLooks($("own-look").firstChild, state.look);
   $("autostart").checked = state.autostart;
-  // Sharing what is copied is up to each computer. The rest is the same for all of them.
-  $("clipboard").checked = state.clipboard;
+  // Those are up to each computer. The rest is the same for all of them.
+  for (const key of OWN) $(key).checked = state[key];
   if (desk) {
-    for (const key of SWITCHES.slice(1)) $(key).checked = desk[key];
+    for (const key of SWITCHES.slice(OWN.length)) $(key).checked = desk[key];
     renderShortcuts();
   }
   renderUpdate();

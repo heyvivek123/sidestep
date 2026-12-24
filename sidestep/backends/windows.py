@@ -239,6 +239,10 @@ class WindowsBackend:
             return None
         return {"percent": power.percent, "charging": power.ac == 1}
 
+    def camera(self, width, near):
+        from .winscreen import Camera
+        return Camera(width, near)
+
     def full_screen(self):
         window = ForegroundWindow()
         name = ctypes.create_unicode_buffer(64)

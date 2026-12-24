@@ -87,6 +87,9 @@ class X11Backend:
                 pass
         return None
 
+    def camera(self, width, near):
+        return _Camera(width, self._display.get_display_name())
+
     def full_screen(self):
         atom = self._display.get_atom
         active = self._root.get_full_property(atom("_NET_ACTIVE_WINDOW"), X.AnyPropertyType)
@@ -323,3 +326,27 @@ class _Grabber:
             and following.detail == release.detail
             and following.time - release.time < 2
         )
+
+
+class _Camera:
+    """Looks at the whole screen, and hands over a picture when it is not the same as before."""
+
+    def __init__(self, width, name):
+        self._width, self._display, self._last = width, display.Display(name), None
+        g = self._display.screen().root.get_geometry()
+        self.area = 0, 0, g.width, g.height
+
+    def take(self, timeout):
+        from PIL import Image
+
+        from ..screens import shrink
+        size = self.area[2:]
+        data = self._display.screen().root.get_image(0, 0, *size, X.ZPixmap, 0xFFFFFFFF).data
+        if data == self._last:
+            time.sleep(min(timeout, .1))
+            return None
+        self._last = data
+        return shrink(Image.frombuffer("RGBX", size, data, "raw", "RGBX", 0, 1), self._width)
+
+    def close(self):
+        self._display.close()

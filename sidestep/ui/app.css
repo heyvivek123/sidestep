@@ -376,6 +376,8 @@ button.screen.lifted { z-index: 3; scale: 1.08; cursor: grabbing; transition: sc
 .panel .hero { border-radius: 25px; min-height: 180px; padding: 16px 18px; display: grid; place-items: center; position: relative; }
 .panel .hero .badge { position: absolute; top: 14px; right: 14px; }
 .panel > button { width: 100%; flex: none; }
+.panel .two { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
+.panel .two button { padding: 0 8px; }
 .slider-card { display: grid; gap: 8px; padding: 16px 20px; }
 .slider-card .dots { height: 16px; }
 .unit { display: flex; align-items: flex-end; gap: 8px; line-height: 1; }
@@ -634,10 +636,28 @@ dialog ol { padding-left: 20px; display: grid; gap: 4px; }
 #quick .rows { padding: 4px 18px; border-radius: 22px; }
 #quick .rows label > span { min-width: 0; }
 #quick .rows label > span > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#quick .foot { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+#quick .foot { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
+#quick .foot button { padding: 0 6px; }
 .quick-scenes { display: flex; flex-wrap: wrap; gap: 8px; }
 .quick-scenes button { flex: 1 1 30%; min-width: 0; padding: 0 12px; }
 .quick-scenes button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #quick-moving { text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #quick-none { padding: 20px; }
 #quick [hidden] { display: none; }
+
+/* The window that shows another computer's screen */
+.peek { height: 100%; display: flex; flex-direction: column; gap: 10px; padding: 10px; overflow: hidden; user-select: none; -webkit-user-select: none; }
+#view { flex: 1; min-height: 0; display: grid; place-items: center; }
+#waiting { width: 100%; height: 100%; display: grid; place-items: center; padding: 24px; border-radius: 20px; }
+#waiting .label span { max-width: 46ch; margin: 4px auto 0; line-height: 1.4; text-wrap: pretty; }
+#screen { position: relative; overflow: hidden; border-radius: 16px; background: var(--sunk); }
+#picture { display: block; width: 100%; height: 100%; }
+#pointer { position: absolute; left: -3px; top: -2px; width: 20px; height: 24px; fill: #16181c; stroke: #fff; stroke-width: 1.6; stroke-linejoin: round; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .35)); }
+#bar { display: flex; align-items: center; gap: 8px; }
+#bar .badge { margin: 0 auto 0 6px; }
+.peek.full { padding: 0; background: #000; }
+.peek.full #screen, .peek.full #waiting { border-radius: 0; }
+.peek.full:not(.moving) { cursor: none; }
+.peek.full #bar { position: fixed; left: 50%; bottom: 28px; translate: -50% 0; padding: 10px; border-radius: 34px; background: var(--ground); transition: opacity .3s; }
+.peek.full #bar .badge { margin: 0 12px 0 8px; }
+.peek.full:not(.moving) #bar { opacity: 0; pointer-events: none; }
