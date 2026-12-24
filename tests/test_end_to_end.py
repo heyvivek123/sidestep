@@ -714,6 +714,12 @@ def test_making_and_editing_scenes(pair):
     assert now["keep_awake"] and now["sound"]["sound"]["from"] == mac and now["sound"]["sound"]["volume"] == 1
     guest.do("change_scene", {"id": "mine", "changes": {"keep_awake": None}})
     assert not host.do("state", {})["keep_awake"]
+    # Renaming one that is on must not send the cursor off again.
+    guest.do("change_scene", {"id": "mine", "changes": {"cursor": {"at": host.config["id"], "locked": False}}})
+    host.do("switch", {"id": mac})
+    guest.do("change_scene", {"id": "mine", "changes": {"name": "Songs"}})
+    assert host.do("state", {})["active"] == mac
+    host.do("switch", {"id": None})
     guest.do("remove_scene", {"id": "mine"})
     now = host.do("state", {})
     assert now["scene"] is None and not scene("mine") and not now["sound"]["sound"]["on"]

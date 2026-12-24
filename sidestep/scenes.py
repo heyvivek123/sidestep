@@ -89,9 +89,10 @@ class Scenes:
         self._put({**self._find(id_), "sets": self._now()})
 
     def _put(self, scene):
+        was = self._find(scene["id"])["sets"]
         self.config["scenes"] = [scene if s["id"] == scene["id"] else s for s in self.list()]
         if self.config["scene"] and self.config["scene"]["id"] == scene["id"]:
-            self._apply(scene)
+            self._apply(scene, was)
 
     def remove(self, id_):
         self._find(id_)
@@ -143,7 +144,8 @@ class Scenes:
             sets["cursor"] = {"at": host.active.id if host.active else self.config["id"], "locked": True}
         return sets
 
-    def _apply(self, scene):
+    def _apply(self, scene, was=None):
+        """was: what this scene set before it was edited. Only what is different is set again."""
         now = self.config["scene"]
         kept, before = now["before"] if now else {}, {}
         sets = {part: scene["sets"][part] for part in PARTS if part in scene["sets"]} if scene else {}
@@ -154,7 +156,8 @@ class Scenes:
                 self._restore(part, kept[part])
         self.config["scene"] = {"id": scene["id"], "before": before} if scene else None
         for part, value in sets.items():
-            self._set(part, value)
+            if was is None or part not in was or was[part] != value:
+                self._set(part, value)
         self.host.settings_changed()
 
     def _read(self, part):

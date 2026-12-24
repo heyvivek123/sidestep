@@ -199,6 +199,9 @@ input[type="range"]::-moz-range-thumb {
 .coral, .meadow { outline: 1px solid var(--line); outline-offset: -1px; }
 .coral:focus-visible, .meadow:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .aura .solid, .aura .badge { text-shadow: none; }
+/* Text that can be cut short would cut its shadow short too, into a box. So the label casts it. */
+.aura .label { text-shadow: none; filter: drop-shadow(0 0 7px rgb(60 25 15 / .3)); }
+.aura.offline .label { filter: none; }
 .aura.offline { background: var(--sunk); color: var(--ink); text-shadow: none; }
 .label { display: block; width: 100%; min-width: 0; }
 .label b, .label span { display: block; overflow: hidden; text-overflow: ellipsis; }
