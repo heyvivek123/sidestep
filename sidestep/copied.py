@@ -4,7 +4,7 @@ import itertools
 import time
 
 KEEP = 30
-MAX_BYTES = 150 * 1024 * 1024
+MAX_BYTES = 50 * 1024 * 1024
 PREVIEW = 400  # characters sent to the window
 
 

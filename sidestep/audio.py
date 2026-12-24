@@ -264,13 +264,18 @@ def _device_class(kind, type_=None):
     return Device
 
 
+def _listed(ma):
+    """(name, id, whether it is the main one) of each playback device, and of each that records."""
+    devices, new = ma.Devices(), ma.ffi.new
+    kinds = [(new("ma_device_info**"), new("ma_uint32*")) for _ in range(2)]
+    if ma.lib.ma_context_get_devices(devices._context, *kinds[0], *kinds[1]):
+        return [], []
+    return [[(ma.ffi.string(d.name).decode(), bytes(ma.ffi.buffer(ma.ffi.addressof(d, "id"))), bool(d.isDefault))
+             for d in (found[0][i] for i in range(count[0]))] for found, count in kinds]
+
+
 def _outputs(ma):
-    """(name, id, whether it is the main one) of each playback device."""
-    devices, found, count = ma.Devices(), ma.ffi.new("ma_device_info**"), ma.ffi.new("ma_uint32*")
-    if ma.lib.ma_context_get_devices(devices._context, found, count, ma.ffi.NULL, ma.ffi.NULL):
-        return []
-    return [(ma.ffi.string(d.name).decode(), bytes(ma.ffi.buffer(ma.ffi.addressof(d, "id"))), bool(d.isDefault))
-            for d in (found[0][i] for i in range(count[0]))]
+    return _listed(ma)[0]
 
 
 def _plays_into_cable(ma):
@@ -278,15 +283,29 @@ def _plays_into_cable(ma):
     return bool(CABLE) and any(main and CABLE[1] in name for name, _, main in _outputs(ma))
 
 
-def outputs():
-    """What this computer can play through. When its main output is the cable ("leaks"), people
-    who hear a shared microphone also hear everything the computer plays."""
+def devices():
+    """Names of this computer's microphones, without the virtual ones, and what it can play through.
+
+    When its main output is the cable ("leaks"), people who hear a shared microphone also hear
+    everything the computer plays.
+    """
     try:
-        ma = _library()
-        real = [name for name, _, _ in _outputs(ma) if not CABLE or CABLE[1] not in name]
-        return {"leaks": _plays_into_cable(ma), "others": sorted(set(real))}
+        play, record = _listed(_library())  # both at once: this is asked all the time
     except Exception:  # no sound system at all
-        return {"leaks": False, "others": []}
+        play = record = []
+    cable = lambda name: bool(CABLE) and CABLE[1] in name
+    virtual = [cable[1] for cable in CABLES.values()] + ["Rybbon sound"]
+    return (sorted({name for name, _, _ in record if not any(v in name for v in virtual)}),
+            {"leaks": any(main and cable(name) for name, _, main in play),
+             "others": sorted({name for name, _, _ in play if not cable(name)})})
+
+
+def microphones():
+    return devices()[0]
+
+
+def outputs():
+    return devices()[1]
 
 
 def _keep_private():
@@ -327,17 +346,6 @@ def _cable(ma):
                 return d["id"]
         raise SoundError(f"{CABLE[0]} is not installed.", "driver")
     raise SoundError("Only Windows and macOS can receive a microphone.")
-
-
-def microphones():
-    """Names of this computer's microphones, without the virtual ones."""
-    try:
-        ma = _library()
-        names = [d["name"] for d in ma.Devices().get_captures()]
-    except Exception:  # no sound system at all
-        return []
-    virtual = [cable[1] for cable in CABLES.values()] + ["Rybbon sound"]
-    return sorted({n for n in names if not any(v in n for v in virtual)})
 
 
 def _microphone(ma, name):

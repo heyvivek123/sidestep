@@ -114,3 +114,20 @@ def test_an_encoder_is_let_go():
     left = core.CFGetRetainCount(session)
     core.CFRelease(session)
     assert left == 1, "somebody still has it, or it was let go twice"
+
+
+@mac
+def test_asking_macos_all_day():
+    from sidestep.backends.macos import MacBackend
+    from AppKit import NSPasteboard, NSPasteboardTypeString
+    NSPasteboard.generalPasteboard().clearContents()
+    NSPasteboard.generalPasteboard().setString_forType_("words " * 1000, NSPasteboardTypeString)
+
+    def ask(plain=False):
+        for name in ("clipboard_token", "clipboard_is_secret", "get_clipboard", "locked", "cursor", "full_screen"):
+            method = getattr(MacBackend, name)
+            (method.__wrapped__ if plain else method)(None)
+    print("without letting go:", growth(lambda: ask(True), 100, 600) * 1000, "KB each time")
+    each = growth(ask, 100, 600) * 1000
+    print("now:", each, "KB each time")
+    assert each < 1

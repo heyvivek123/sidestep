@@ -74,8 +74,7 @@ def devices(monkeypatch):
 
     monkeypatch.setattr(audio, "Player", Player)
     monkeypatch.setattr(audio, "Capture", Capture)
-    monkeypatch.setattr(audio, "microphones", lambda: ["Built-in", "Earphones"])
-    monkeypatch.setattr(audio, "outputs", lambda: {"leaks": False, "others": []})
+    monkeypatch.setattr(audio, "devices", lambda: (["Built-in", "Earphones"], {"leaks": False, "others": []}))
     opened_now = lambda kind: [d for d in opened if isinstance(d, kind) and not d.closed]
     return type("Devices", (), {"Player": Player, "Capture": Capture, "open": staticmethod(opened_now)})
 
@@ -213,7 +212,7 @@ def test_a_cable_as_main_output_is_noticed_and_changed(three, devices, monkeypat
         if name != "Speakers":
             raise SoundError(f"{name} is not connected.")
         through.append(name)
-    monkeypatch.setattr(audio, "outputs", lambda: {"leaks": not through, "others": ["Speakers"]})
+    monkeypatch.setattr(audio, "devices", lambda: (["Built-in"], {"leaks": not through, "others": ["Speakers"]}))
     monkeypatch.setattr(audio, "play_through", choose)
     monkeypatch.setattr(sound, "LOOK", 0.1)
     leaks = lambda e, of: {c["id"]: c["outputs"]["leaks"] for c in e.do("state", {})["sound"]["computers"]}[ident(of)]

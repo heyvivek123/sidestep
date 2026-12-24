@@ -14,11 +14,7 @@ import os
 import secrets
 import ssl
 
-from cryptography import x509
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import ec
-from cryptography.x509.oid import NameOID
-from spake2 import SPAKE2_A, SPAKE2_B
+# cryptography and spake2 are only needed the first time and for pairing, and take 12 MB. So they wait until then.
 
 _ID_A, _ID_B = b"sidestep-guest", b"sidestep-host"
 
@@ -26,6 +22,11 @@ _ID_A, _ID_B = b"sidestep-guest", b"sidestep-host"
 def ensure_certificate(directory):
     path = directory / "identity.pem"
     if not path.exists():
+        from cryptography import x509
+        from cryptography.hazmat.primitives import hashes, serialization
+        from cryptography.hazmat.primitives.asymmetric import ec
+        from cryptography.x509.oid import NameOID
+
         key = ec.generate_private_key(ec.SECP256R1())
         name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "sidestep")])
         now = datetime.datetime.now(datetime.timezone.utc)
@@ -51,8 +52,9 @@ def ensure_certificate(directory):
 
 
 def own_fingerprint(path):
-    cert = x509.load_pem_x509_certificate(path.read_bytes())
-    return cert.fingerprint(hashes.SHA256()).hex()
+    begin = "-----BEGIN CERTIFICATE-----"  # after the key, which is in there too
+    pem = begin + path.read_text("ascii").partition(begin)[2]
+    return hashlib.sha256(ssl.PEM_cert_to_DER_cert(pem.strip())).hexdigest()
 
 
 def server_context(path):
@@ -89,6 +91,7 @@ class Pairing:
     """One side of a pairing exchange."""
 
     def __init__(self, is_guest, code):
+        from spake2 import SPAKE2_A, SPAKE2_B
         side = SPAKE2_A if is_guest else SPAKE2_B
         self._spake = side(code.encode(), idA=_ID_A, idB=_ID_B)
         self.message = self._spake.start().hex()

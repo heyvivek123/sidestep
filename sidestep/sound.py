@@ -16,7 +16,7 @@ from .protocol import ProtocolError
 ROUTES = {"sound": "system", "mic": "mic"}
 MOST_QUEUED = 60 * audio.MS  # what is late is dropped rather than delaying the rest
 RETRY = 3
-LOOK = 4  # seconds between looks for devices
+LOOK, LOW_LOOK = 4, 20  # seconds between looks for devices, the second while saving energy
 
 
 def write(connection, data):
@@ -32,19 +32,15 @@ async def read(connection):
     return await connection.reader.readexactly(size)
 
 
-def _devices():
-    return audio.microphones(), audio.outputs()
-
-
-async def watch_devices(tell):
+async def watch_devices(tell, power):
     """Call tell(microphones, outputs) at first and whenever a device comes, goes or changes."""
     known = None
     while True:
-        found = await asyncio.to_thread(_devices)
+        found = await asyncio.to_thread(audio.devices)
         if found != known:
             known = found
             tell(*found)
-        await asyncio.sleep(LOOK)
+        await asyncio.sleep(LOW_LOOK if power.low else LOOK)
 
 
 def _scopes():
@@ -123,7 +119,7 @@ class HostSound:
         here = self.config["id"]
         self._tasks = [
             asyncio.create_task(self._publish()),
-            asyncio.create_task(watch_devices(lambda *found: self.heard_of(here, *found)))]
+            asyncio.create_task(watch_devices(lambda *found: self.heard_of(here, *found), self.host.engine.power))]
         self.update()
 
     async def stop(self):
@@ -152,7 +148,7 @@ class HostSound:
         name = str(name)[:200]
         if id_ == self.config["id"]:
             await asyncio.to_thread(audio.play_through, name)
-            self.heard_of(id_, *await asyncio.to_thread(_devices))
+            self.heard_of(id_, *await asyncio.to_thread(audio.devices))
         elif id_ in self.host.links:
             self.host.links[id_].connection.send("output", name=name)
         else:
@@ -358,13 +354,13 @@ class GuestSound:
             await asyncio.to_thread(audio.play_through, str(name))
         except SoundError:
             pass  # the list sent next shows that nothing changed
-        names, outputs = await asyncio.to_thread(_devices)
+        names, outputs = await asyncio.to_thread(audio.devices)
         connection.send("microphones", names=names, outputs=outputs)
 
     def opened(self, id_, connection):
         """A host has been reached."""
         task = asyncio.create_task(
-            watch_devices(lambda names, outputs: connection.send("microphones", names=names, outputs=outputs)))
+            watch_devices(lambda names, outputs: connection.send("microphones", names=names, outputs=outputs), self.guest.engine.power))
         self._tasks.setdefault(id_, set()).add(task)
 
     def handle(self, id_, connection, m):

@@ -1029,7 +1029,7 @@ class Host:
             self._cursor_was, self._moved = self._cursor, now
         low = self.engine.power.low
         if now - self._moved > 1:
-            return 0.1 if low else 0.03
+            return 0.1 if low else 0.03 if now - self._moved < 10 else 0.06
         return 0.008 if self._room < 200 and not low else 0.016
 
     def _check_capture(self):

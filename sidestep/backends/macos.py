@@ -1,4 +1,5 @@
 import ctypes
+import functools
 import os
 import re
 import subprocess
@@ -6,6 +7,7 @@ import sys
 import threading
 import time
 
+import objc
 import Quartz as Q
 from AppKit import (
     NSEvent,
@@ -62,6 +64,22 @@ def permission_name(version):
     return "Device Control and Data Access" if version >= (27, 0) else "Accessibility"
 
 
+def _tidy(kind):
+    """Let go of what macOS made during each call. On threads that never end, it would keep all of it."""
+    def tidied(method):
+        @functools.wraps(method)
+        def call(*args, **more):
+            with objc.autorelease_pool():
+                return method(*args, **more)
+        return call
+
+    for name, method in list(vars(kind).items()):
+        if callable(method):
+            setattr(kind, name, tidied(method))
+    return kind
+
+
+@_tidy
 class MacBackend:
     os_name = "macos"
     autorepeats = False
