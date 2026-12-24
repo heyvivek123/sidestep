@@ -91,6 +91,8 @@ Selected: `--raised`, or a ring in `--ink`.
 - What appears comes in from the right, one after the other, out of a soft blur, with `reveal()`. It does not bounce.
 - What changes place glides: `--glide`.
 - Nothing moves with reduced motion, or in low power mode.
+- On the website, small dots grow around the mouse on the empty background (`Dots` in `docs/site.js`). They keep clear of words, stop
+  when the mouse rests, and are absent on touch screens and with reduced motion. The app has none: its window has little empty space.
 
 ## Words
 

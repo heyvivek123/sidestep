@@ -82,3 +82,106 @@ if (topics.length) {
   addEventListener("scroll", mark, { passive: true });
   mark();
 }
+
+/* The empty background answers the mouse: small dots grow around it and settle again behind it, teal on the side of the PC and
+   orange on the side of the Mac. They keep clear of the words, and nothing is drawn while the mouse rests. */
+const STEP = 24, REACH = 170;
+const WORDS = "h1, h2, h3, p, li, dt, dd, a, button, summary, pre, .name";
+const COVERED = `${WORDS}, img, iframe, input, .card, .aura, .body, .window`;
+
+class Dots {
+  warm = new Map(); // how far each dot has grown, by its place on the page
+  mouse = null;
+  strength = 0;
+  running = false;
+
+  constructor() {
+    const canvas = this.canvas = document.createElement("canvas");
+    canvas.className = "dots-behind";
+    canvas.setAttribute("aria-hidden", "true");
+    document.body.prepend(canvas);
+    this.g = canvas.getContext("2d");
+    const move = (e) => {
+      if (e.pointerType !== "mouse") return;
+      this.mouse = [e.clientX, e.clientY];
+      if (!this.strength) this.at = [...this.mouse];
+      this.wake();
+    };
+    addEventListener("pointermove", move, { passive: true });
+    addEventListener("pointerover", move, { passive: true });
+    document.documentElement.addEventListener("pointerleave", () => { this.mouse = null; this.wake(); });
+    addEventListener("scroll", () => this.mouse && this.wake(), { passive: true });
+    addEventListener("resize", () => { this.size(); this.wake(); });
+    still.addEventListener("change", () => this.wake());
+    this.size();
+  }
+
+  size() {
+    const scale = this.scale = Math.min(devicePixelRatio, 2);
+    this.canvas.width = innerWidth * scale; this.canvas.height = innerHeight * scale;
+    const line = this.g.createLinearGradient(0, 0, innerWidth, 0);
+    ["#3f8c9e", "#4b95ac", "#7f9dc4", "#e08a62", "#e2713f"].forEach((colour, i) => line.addColorStop([.05, .35, .5, .65, .95][i], colour));
+    this.colours = line;
+  }
+
+  wake() {
+    if (this.running) return;
+    this.running = true;
+    this.last = performance.now();
+    requestAnimationFrame((time) => this.frame(time));
+  }
+
+  frame(time) {
+    const { g, warm, scale } = this, past = Math.min(50, Math.max(1, time - this.last)), w = innerWidth, h = innerHeight, top = scrollY;
+    this.last = time;
+    g.setTransform(scale, 0, 0, scale, 0, 0);
+    g.clearRect(0, 0, w, h);
+    if (still.matches) { warm.clear(); this.strength = 0; this.running = false; return; }
+
+    const under = this.mouse && document.elementFromPoint(...this.mouse), free = under && !under.closest(COVERED) ? 1 : 0;
+    let busy = Math.abs(free - this.strength) > .004;
+    this.strength = busy ? this.strength + (free - this.strength) * (1 - Math.exp(-past / 140)) : free;
+    if (this.mouse) {
+      const glide = 1 - Math.exp(-past / 90);
+      this.at = this.at.map((v, i) => { const d = this.mouse[i] - v; if (Math.abs(d) > .3) busy = true; return v + d * glide; });
+    }
+
+    if (this.strength) {
+      const [x, y] = this.at, near = [];
+      for (const node of document.querySelectorAll(WORDS)) {
+        const r = node.getBoundingClientRect();
+        if (r.width && r.right > x - REACH - 20 && r.left < x + REACH + 20 && r.bottom > y - REACH - 20 && r.top < y + REACH + 20) near.push(r);
+      }
+      for (let i = Math.ceil((x - REACH) / STEP); i * STEP < x + REACH; i++) {
+        for (let j = Math.ceil((y + top - REACH) / STEP); j * STEP < y + top + REACH; j++) {
+          const px = i * STEP, py = j * STEP - top, far = Math.hypot(px - x, py - y) / REACH;
+          if (far >= 1) continue;
+          let goal = (1 - far * far) ** 2 * this.strength;
+          for (const r of near) {
+            const gap = Math.hypot(Math.max(r.left - px, 0, px - r.right), Math.max(r.top - py, 0, py - r.bottom));
+            goal *= Math.min(1, Math.max(0, (gap - 4) / 20));
+          }
+          const key = `${i} ${j}`, now = warm.get(key)?.[0] || 0;
+          if (goal > now) warm.set(key, [now + (goal - now) * (1 - Math.exp(-past / 80)), goal]);
+          else if (warm.has(key)) warm.get(key)[1] = goal;
+        }
+      }
+    }
+
+    g.fillStyle = this.colours;
+    for (const [key, dot] of warm) {
+      if (dot[0] > dot[1]) dot[0] = dot[1] + (dot[0] - dot[1]) * Math.exp(-past / 420); // back again, more slowly
+      if (Math.abs(dot[0] - dot[1]) > .004) busy = true;
+      if (dot[0] < .01 && dot[1] < .01) { warm.delete(key); continue; }
+      const [i, j] = key.split(" ");
+      g.globalAlpha = Math.min(1, dot[0] * 1.15);
+      g.beginPath();
+      g.arc(i * STEP, j * STEP - top, .7 + 3.1 * dot[0], 0, 7);
+      g.fill();
+      dot[1] = 0; // unless the mouse is still near in the next frame
+    }
+    g.globalAlpha = 1;
+    if (busy) requestAnimationFrame((next) => this.frame(next)); else this.running = false;
+  }
+}
+if (matchMedia("(hover: hover) and (pointer: fine)").matches) new Dots();
