@@ -256,8 +256,18 @@ main > .balls + .more:has(.capsules) { margin-top: var(--space); }
   .tag > span { font-size: 13px; }
   #code { height: 30px; gap: 3px; }
 }
-.get { display: grid; gap: var(--s6); justify-items: start; }
-.get h2 { font-size: var(--text-display); line-height: 1; max-width: 14ch; }
+/* The download: a card for each computer. The circles and the two lines beside them are equally tall. */
+.get { display: grid; grid-template-columns: 1fr 1.2fr; gap: clamp(32px, 6vw, 80px); align-items: center; } /* as at the padlock */
+.get > div:first-child { display: grid; gap: var(--s6); }
+.get h2 { max-width: 14ch; }
+.get .lead { max-width: 32ch; color: var(--soft); }
+.files { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s4); }
+.files a { display: grid; grid-template: "icon icon" 48px ". ." 64px "name get" 26px "need get" 22px / 1fr 48px; padding: var(--s6); border-radius: var(--round-card); background: var(--raised); box-shadow: var(--shadow-small); text-decoration: none; }
+.files svg { grid-area: icon; width: 48px; height: 48px; padding: 12px; border-radius: 50%; background: var(--ground); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.files svg:last-child { grid-area: get; background: var(--strong); color: var(--on-strong); transition: background .2s; }
+.files a:hover svg:last-child { background: var(--strong-hover); }
+.files b { grid-area: name; font-size: 24px; font-weight: 400; line-height: 26px; letter-spacing: -.022em; }
+.files span { grid-area: need; color: var(--soft); line-height: 22px; white-space: nowrap; }
 
 .foot-links { display: grid; grid-template-columns: 1fr auto; gap: var(--s3) var(--s8); align-items: center; margin-top: var(--space); padding: var(--s8) 0 var(--s12); border-top: 1px solid var(--line); }
 .foot-links nav { display: flex; flex-wrap: wrap; gap: 0 var(--s6); }
