@@ -14,6 +14,7 @@
   --space: clamp(96px, 13vw, 184px); /* between two sections */
   --even: calc(var(--space) * .72); /* where there are orbs: above them and below them alike */
   --app: min(78vh, 66vw); /* how tall the app to try is */
+  --over: clamp(36px, 7.5vh, 88px); /* above the heading at the top */
   --under: clamp(28px, 5vh, 56px); /* below the computers at the top */
   --inside: clamp(20px, 2.2vw, 32px); /* of a card */
 }
@@ -60,11 +61,11 @@ main > section + section { margin-top: var(--space); }
 
 /* The first screen */
 /* Everything is down the middle, as the two computers are. */
-.hero { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); justify-items: center; align-content: space-between; text-align: center; min-height: calc(100svh - 88px); padding: clamp(12px, 2.4vh, 32px) 0 var(--under); }
+.hero { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); justify-items: center; align-content: space-between; text-align: center; min-height: calc(100svh - 88px); padding: var(--over) 0 var(--under); }
 .hero h1 { max-width: 14.5em; }
 .hero-side { display: grid; justify-items: center; gap: var(--s6); }
 .hero .lead { max-width: 58ch; color: var(--soft); text-wrap: balance; }
-.stage { justify-self: stretch; position: relative; height: max(400px, 100svh - 88px - 320px); margin-inline: calc(50% - 50vw); padding-inline: max(20px, 50vw - 720px); --size: min(34vw, 500px, (100svh - 88px - 320px) * .88); }
+.stage { justify-self: stretch; position: relative; height: max(340px, 100svh - 88px - 320px); margin-inline: calc(50% - 50vw); padding-inline: max(20px, 50vw - 720px); --size: min(34vw, 500px, (100svh - 88px - 320px) * .88); }
 .computer { position: absolute; width: var(--size); height: calc(var(--size) * .76); translate: -50% -50%; pointer-events: none; }
 #mac { width: calc(var(--size) * .9); height: calc(var(--size) * .69); }
 .body { position: absolute; inset: 0; border-radius: var(--round-card); }
