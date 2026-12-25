@@ -87,11 +87,13 @@ main > section + section { margin-top: var(--space); }
 .flat .face { position: relative; width: 100%; height: auto; aspect-ratio: 16 / 10; }
 .flat :is(.hint, .beacon, .name span) { display: none; }
 
+/* A phone has a calmer page of its own, see below. */
+.phone, .narrow { display: none; }
+
 /* The app, page by page */
 .tour { height: 475vh; }
 .tour-pin { position: sticky; top: 0; height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.7fr); gap: var(--gap); align-items: center; }
 .tour-side { display: grid; gap: clamp(20px, 4vh, 40px); }
-.tour h2 .narrow { display: none; }
 .tour h2 { font-size: var(--text-section); }
 #chapters { display: grid; gap: var(--s3); padding: 0; list-style: none; }
 #chapters h3 button { display: block; width: 100%; padding: 0 var(--s6); background: var(--pill); color: var(--soft); font-weight: 400; letter-spacing: -.01em; text-align: left; transition: background-color .3s, color .3s, width var(--spring), scale var(--spring); }
@@ -102,13 +104,10 @@ main > section + section { margin-top: var(--space); }
 #chapters .now div { grid-template-rows: 1fr; visibility: visible; transition-delay: 0s; }
 #chapters p { min-height: 0; overflow: hidden; padding: 0 var(--s3) 0 var(--s6); line-height: 1.45; }
 #chapters .now p { padding-block: var(--s3); }
-#chapters picture { display: none; }
-/* It lets the balls of colour move to the visitor's voice: below the words about sound, or on a phone in the window. */
+/* It lets the balls of colour move to the visitor's voice: below the words about sound, */
 .talk { justify-content: start; height: auto; min-width: min(252px, 100%); max-width: 100%; margin-top: var(--s5); background: var(--raised); box-shadow: none; color: var(--ink); outline-offset: -3px; }
 .talk b { font-weight: 500; }
 .talk.on i { background: var(--lime); color: var(--on-lime); }
-.window > .talk { position: absolute; inset: auto 0 var(--s4); margin: auto; box-shadow: var(--shadow-large); }
-.window:has(> .talk:not([hidden])) iframe { mask-image: linear-gradient(#000 calc(100% - 170px), transparent calc(100% - 60px)); }
 .window { position: relative; overflow: hidden; border-radius: var(--round-tile); background: var(--ground); box-shadow: 0 0 0 1px var(--line), var(--shadow-large); }
 #app { height: min(78vh, 66vw); }
 iframe { display: block; border: 0; transform-origin: 0 0; }
@@ -130,7 +129,6 @@ iframe { display: block; border: 0; transform-origin: 0 0; }
 /* The colour is strongest behind the words. */
 .lock-card { align-content: center; justify-items: center; background-size: 130% 175%; background-position: 50% 64%; }
 .lock-card h3 + p, .tile span { color: inherit; font-weight: 500; }
-.spots { display: none; }
 .rings { position: relative; width: 170px; height: 170px; }
 .rings > * { position: absolute; left: 50%; top: 50%; translate: -50% -50%; border-radius: 50%; }
 .rings i { border: 2px solid var(--glow); width: 62px; height: 62px; }
@@ -188,8 +186,9 @@ main > .page-head + * { margin-top: 0; }
 .page-head .lead { max-width: 56ch; }
 #elsewhere { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s4); padding: var(--inside); border-radius: var(--round-card); background: var(--card); }
 .systems { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); align-items: start; }
+.page-head:has(#elsewhere:not([hidden])) + .systems .button { display: none; } /* a phone has no use for the files */
 .system { display: grid; gap: var(--s6); }
-.tile { display: grid; place-content: center; justify-items: center; gap: var(--s2); height: clamp(220px, 22vw, 320px); padding: var(--s6); border-radius: var(--round-card); }
+.tile { display: grid; place-content: center; justify-items: center; text-wrap: balance; gap: var(--s2); height: clamp(220px, 22vw, 320px); padding: var(--s6); border-radius: var(--round-card); }
 .steps { padding: 0; list-style: none; counter-reset: step; }
 .steps li { counter-increment: step; display: grid; grid-template-columns: var(--s8) 1fr; padding: var(--s4) 0; border-top: 1px solid var(--line); }
 .steps li::before { content: counter(step); color: var(--soft); }
@@ -223,106 +222,122 @@ main > .page-head + * { margin-top: 0; }
   .quick iframe { display: none; }
   .quick img { display: block; }
 }
+/* A phone or tablet: one thing after the other down the middle, and no app to try, as its pages are too small to read there. */
 @media (max-width: 1020px) {
-  .private { grid-template-columns: 1fr; padding-top: clamp(152px, 22vw, 200px); } /* the words begin below the pale end */
-  .cards > .card { grid-column: span 6; }
-  .peek-card img { height: 100%; object-fit: cover; object-position: 100% 100%; }
-  .hero { min-height: 0; }
-  .stage { --size: 40vw; height: calc(var(--size) * 1.45); }
-  .tour h2 .wide { display: none; }
-  .tour h2 .narrow { display: inline; }
+  :root { --space: clamp(96px, 13vw, 128px); --between: 40px; } /* between two parts, and from words to their picture */
+  .wide, .tour, .more:has(.cards), .nav [href*="#features"] { display: none; }
+  .narrow { display: block; }
+
+  /* All of it on the first screen, the computers as large as they can be. */
+  /* It stays in sight, with the button to download, and what scrolls goes by behind it. */
+  .nav { position: sticky; top: 0; z-index: 10; height: 72px; gap: var(--s4); }
+  .nav::before { content: ""; position: absolute; inset: 0 calc(50% - 50vw); z-index: -1; background: color-mix(in srgb, var(--ground) 84%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+  .nav .button[aria-current] { display: none; } /* it is this page */
+  .nav .brand { position: relative; }
+  .nav .brand::after { content: ""; position: absolute; inset: -8px; } /* a finger needs more than one sees */
+  .page-head { padding: 56px 0 var(--between); }
+  .contents { top: 88px; } /* below the bar */
+  .more h2 { font-size: var(--text-section); } /* as in the guide */
+  .hero { grid-template-columns: minmax(0, 1fr); gap: var(--s6); min-height: 0; padding: clamp(48px, 11svh, 104px) 0 0; justify-items: center; text-align: center; }
+  .hero-side { justify-items: center; gap: var(--s6); padding: 0; }
+  .hero h1 { font-size: min(var(--text-display), 12.2vw); }
+  .hero .lead { max-width: 32ch; color: var(--soft); text-wrap: balance; }
+  .stage { justify-self: center; align-self: center; width: min(100%, var(--size) * 1.42); margin: 0; --size: clamp(160px, min(72vw, 89svh - 310px), 520px); height: calc(var(--size) * 1.2); margin-block: calc(var(--between) - var(--s6) + var(--size) * -.1) calc(var(--size) * -.2); padding: 0; } /* the computers are drawn from a tenth to the whole of --size */
+  .computer, #mac { height: var(--size); } /* room to turn */
+  .stage :is(.name, .hint) { display: none; }
+
+  .phone { display: grid; gap: var(--space); justify-items: center; text-align: center; }
+  .phone article { display: grid; justify-items: center; align-content: start; width: min(100%, 400px); }
+  .phone h2, .private h2, .shots h2, .start h2 { max-width: none; font-size: clamp(34px, 9.2vw, 44px); line-height: 1.04; }
+  .phone article > p, .shots > p { max-width: 36ch; margin-top: var(--s4); color: var(--soft); text-wrap: balance; }
+  .show { display: grid; place-items: center; width: 100%; margin-top: var(--between); }
+  .both { grid-template-columns: 1fr 1fr; }
+  .orb { position: relative; width: 100%; aspect-ratio: 1; overflow: hidden; border-radius: 50%; -webkit-tap-highlight-color: transparent; }
+  .orb.drawn { background: none; }
+  .orb canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .unseen canvas { display: none; }
+  #scenes { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); }
+  #scenes > div { display: grid; justify-items: center; gap: var(--s4); width: 100%; }
+  #scenes b { font-weight: 500; line-height: 1.2; white-space: nowrap; }
+  #scenes.rolls { --row: min(100vw, 480px); display: block; position: relative; width: var(--row); height: calc(var(--row) * .36 + 38px); margin-inline: calc(50% - var(--row) / 2); overflow: hidden; overflow: clip; animation: none; }
+  #scenes.rolls > div { position: absolute; top: 0; left: 0; width: 36%; will-change: translate; }
+  #copied { position: relative; top: 10px; height: 202px; } /* the turned corner sticks out above */
+  #copied .papers { width: 256px; text-align: left; }
+  #copied .paper { left: auto; right: 0; width: 212px; height: 184px; margin: 0; }
+  #copied .paper.teal { right: auto; left: 0; }
+  .rest { width: 100%; }
+  .rest ul { display: grid; gap: var(--s3); margin-top: var(--s6); padding: 0; list-style: none; color: var(--soft); font-size: var(--text-lead); line-height: 1.3; letter-spacing: -.012em; }
+
+  /* One screen in the middle, and those beside it look in from both sides. */
+  .shots { display: grid; justify-items: center; text-align: center; }
+  .screens { --one: min(68vw, 290px); display: flex; gap: var(--s4); width: 100vw; margin: calc(var(--between) - 24px) calc(50% - 50vw) -48px; padding: 24px calc(50vw - var(--one) / 2) 48px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; } /* room for the shadows */
+  .screens::-webkit-scrollbar { display: none; }
+  .screens figure { flex: none; width: var(--one); margin: 0; scroll-snap-align: center; }
+  .screens img { display: block; width: 100%; height: auto; border-radius: var(--round-tile); box-shadow: 0 0 0 1px var(--line), var(--shadow-large); }
+  .screens figcaption { margin-top: var(--s4); font-weight: 500; line-height: 1.2; }
+
+  .start { display: grid; justify-items: center; gap: var(--between); }
+  .start .steps { width: 100%; }
+  .start .steps li { padding: var(--s5) 0; text-wrap: balance; }
+
+  .private { grid-template-columns: minmax(0, 1fr); gap: var(--s6); align-content: center; justify-items: center; min-height: 0; padding: 60px var(--s6); background-size: 100% 132%; background-position: 50% 100%; text-align: center; } /* less of the pale end, for white words */
+  .private h2 { font-size: clamp(27px, 7.9vw, 44px); }
+  #code { height: clamp(40px, 13.4vw, 72px); margin-bottom: var(--s5); }
+  .private p { font-size: var(--text-body); line-height: 1.4; max-width: 34ch; text-wrap: balance; }
+  .private p.dots { max-width: 100%; }
 }
-/* On a phone or tablet the app stays in place too, below its pages. It is there to be watched: a finger on it scrolls the page. */
-@media (max-width: 1020px) and (min-height: 500px) {
-  .tour { height: calc(100svh + 5 * 72svh); }
-  .tour-pin { height: 100svh; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: var(--s4); padding: var(--s5) 0 var(--s4); }
-  .tour-side { gap: var(--s4); }
-  #chapters { position: relative; display: flex; gap: var(--s2); padding-bottom: 5.6em; font-size: 16px; }
-  #chapters li { flex: 1 1 auto; }
-  #chapters h3 button, #chapters .now h3 button { width: 100%; padding: 0 var(--s2); font-size: 16px; text-align: center; }
-  #chapters .now h3 button { background: var(--strong); color: var(--on-strong); }
-  #chapters div, #chapters .now div { position: absolute; left: 0; right: 0; bottom: 0; display: block; height: 5em; transition: opacity .25s, visibility 0s .25s; opacity: 0; }
-  #chapters .now div { opacity: 1; transition-delay: .1s, 0s; }
-  #chapters p, #chapters .now p { padding: 0; line-height: 1.32; }
-  #app { height: 100%; }
-  #app iframe { pointer-events: none; }
+/* A row that ends before the screen does fades out. */
+@media (min-width: 481px) and (max-width: 1020px) {
+  #scenes.rolls { -webkit-mask: linear-gradient(90deg, #0000, #000 14% 86%, #0000); mask: linear-gradient(90deg, #0000, #000 14% 86%, #0000); }
 }
-/* On its side there is no room for it: one page below the other, with pictures. */
-@media (max-width: 1020px) and (max-height: 499px) {
-  .tour, .tour-pin { height: auto; }
-  .tour-pin { position: static; display: block; }
-  #app { display: none; }
-  #chapters { gap: var(--s16); margin-top: var(--s3); }
-  #chapters div { grid-template-rows: 1fr; visibility: visible; }
-  #chapters p, #chapters .now p { padding: var(--s2) 0 var(--s5); max-width: 56ch; }
-  #chapters picture { display: block; }
-  #chapters img { border-radius: var(--round-inner); }
-  #chapters img[src*="listen"] { max-width: 440px; }
+/* Side by side where there is room for all three. */
+@media (min-width: 760px) and (max-width: 1020px) {
+  .phone { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 var(--s8); }
+  .phone article { grid-row: span 3; grid-template-rows: subgrid; }
+  .phone h2 { font-size: 28px; }
+  .start .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 var(--s8); }
+  .start .steps li { border-bottom: 0; grid-template-columns: var(--s6) 1fr; padding-bottom: 0; }
+  .show { align-self: center; }
+  .show b { font-size: var(--text-small); }
+  #scenes.rolls { width: 100%; height: 118px; margin-inline: 0; }
+  #copied { top: 0; }
+  #copied .papers { scale: .82; }
+  .rest { grid-column: 1 / -1; margin-top: var(--space); }
 }
 @media (max-width: 800px) {
-  .nav { height: 72px; gap: var(--s3); }
-  .nav nav a:not([href="guide.html"], [href*="github"]) { display: none; }
-  /* All of it on the first screen, the computers as large as they can be. */
-  .hero { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--s4); min-height: calc(100svh - 72px); padding: var(--s2) 0 var(--s6); align-content: stretch; }
-  .hero-side { order: 1; padding: 0; }
-  .stage { --size: clamp(180px, 100svh - 440px, 62vw); height: auto; min-height: calc(var(--size) * 1.02); padding: 0; }
-  .hint span { display: none; }
-  .hint { bottom: -6px; }
-  .name { grid-template-columns: 26px auto; gap: 0 var(--s2); padding: var(--s1) var(--s4) var(--s1) var(--s1); bottom: -22px; }
-  .name i { grid-row: auto; width: 26px; height: 26px; }
-  .name b { align-self: center; }
-  .name svg { width: 16px; }
-  .name span { display: none; }
   .systems, .guide { grid-template-columns: 1fr; }
-  .contents { position: static; grid-auto-flow: row; grid-template-columns: 1fr 1fr; gap: 0 var(--s6); width: 100%; }
+  .systems { gap: var(--space); } /* one after the other they are two parts */
+  .guide { gap: 52px; } /* and the room below the last link: as between two topics */
+  .contents { position: static; grid-auto-flow: row; grid-template-columns: 1fr 1fr; justify-items: stretch; gap: 0 var(--s6); width: 100%; margin-top: calc(var(--s3) * -1); }
   .contents a { padding: var(--s3) 0; }
-  .foot-links { grid-template-columns: 1fr; }
+  .contents a[aria-current] { color: var(--soft); } /* they do not follow along here */
+  .foot-links { grid-template-columns: 1fr; justify-items: center; gap: var(--s5); padding-top: var(--s12); text-align: center; }
+  .foot-links nav { justify-content: center; gap: 0 var(--s5); }
+  .foot-links p { max-width: 36ch; text-wrap: balance; }
 }
 @media (max-width: 560px) {
-  .buttons { display: grid; width: 100%; }
-  .hero .buttons { grid-template-columns: 1.15fr 1fr; gap: var(--s2); }
-  .hero .button { padding: 0 var(--s2); }
-  .nav nav { display: none; } /* the guide is a button below, and in the footer */
-  .nav .theme { margin-left: auto; }
-  /* The cards are a row to swipe, the next one in sight. */
-  .cards { display: flex; gap: var(--s3); margin-inline: calc(50% - 50vw); padding-inline: 20px; overflow: auto hidden; scroll-snap-type: x mandatory; scroll-padding-inline: 20px; scrollbar-width: none; }
-  .cards::-webkit-scrollbar { display: none; }
-  .cards > .card { flex: 0 0 min(83vw, 360px); min-height: 0; scroll-snap-align: start; }
-  .copy-card { grid-template-rows: auto 1fr; }
-  .papers { align-self: center; scale: 1.08; }
-  .rings { margin-block: var(--s8); scale: 1.2; }
-  .power-card { column-gap: var(--s5); }
-  .gauge { width: 92px; }
-  .spots { display: flex; justify-content: center; gap: var(--s2); }
-  .more > .spots { margin-top: calc(var(--s5) - var(--gap)); }
-  .spots i { width: 8px; height: 8px; border-radius: var(--round); background: var(--line); transition: width var(--spring), background-color .3s; }
-  .spots .now { width: 26px; background: var(--strong); }
-
+  .nav nav { display: none; } /* the guide is in the footer */
+  .nav { height: 56px; gap: var(--s1); }
+  .nav .brand svg { height: 23px; }
+  .nav .dark { position: relative; min-height: 30px; padding: 0 12px; font-size: 14px; }
+  .nav .theme { width: 44px; min-height: 44px; margin-left: auto; background: none; }
+  .nav .theme svg { width: 18px; }
+  .nav .theme:last-child, .nav .theme:has(+ [aria-current]) { margin-right: -13px; } /* the sign itself at the edge of the page */
+  .nav .dark::after { content: ""; position: absolute; inset: -8px -8px -8px 0; } /* a finger needs more than one sees */
+  .page-head .buttons, .system .buttons { display: grid; width: 100%; }
   .more dl > div, .keys div { grid-template-columns: 1fr; }
   .system .button, #elsewhere .button { width: 100%; }
-  .nav .button:not(.theme) { padding: 0 var(--s4); }
-}
-/* Small phones */
-@media (max-width: 385px) and (min-height: 500px) {
-  .tour h2 { font-size: 26px; }
-  #chapters { gap: var(--s1); padding-bottom: 7em; font-size: 15px; }
-  #chapters div, #chapters .now div { height: 6.6em; }
-  #chapters h3 button, #chapters .now h3 button { padding: 0; font-size: 14px; }
-}
-@media (max-width: 800px) and (max-height: 610px) {
-  .hero { gap: var(--s3); padding-bottom: var(--s4); }
-  .hero h1 { font-size: 36px; }
-  .hero .lead { font-size: 16px; line-height: 1.35; }
-  .hero-side { gap: var(--s4); }
-  .stage { --size: 168px; }
+  #elsewhere { padding: 0; border-radius: 0; background: none; }
 }
 /* The coloured card grows into place while it is scrolled in. */
-@media (max-width: 800px) and (prefers-reduced-motion: no-preference) {
+@media (max-width: 1020px) and (prefers-reduced-motion: no-preference) {
   @supports (animation-timeline: view()) {
-    .private { animation: grow linear both; animation-timeline: view(); animation-range: entry 0% entry 90%; }
+    .private, .show { animation: grow linear both; animation-timeline: view(); animation-range: entry 0% entry 90%; }
+    .screens figure { animation: pass linear both; animation-timeline: view(inline); }
   }
 }
 @keyframes grow { from { scale: .84; } }
+@keyframes pass { 0%, 100% { scale: .86; opacity: .4; } 50% { scale: 1; opacity: 1; } }
 
 /* A contrast theme of Windows, see shared.css. */
 @media (forced-colors: active) {
