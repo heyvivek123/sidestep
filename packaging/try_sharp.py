@@ -7,6 +7,7 @@ from Foundation import NSDate, NSMakeRect
 from PIL import Image, ImageChops, ImageStat
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from sidestep.backends import macdisplay, macscreen, macvideo
+from sidestep import video
 
 windows = []
 def on_main(what):
@@ -53,7 +54,7 @@ def shot(area, width):
         print(f"  shot {took*1000:.0f} ms, {name}: {len(data)//1024} KB in {(time.perf_counter()-begun)*1000:.0f} ms")
     return out
 
-BOX = (0, 0, 1200, 780)
+BOX = (0, 300, 1200, 1060)
 def away(a, b):
     import math
     d = ImageChops.difference(a.crop(BOX), b.crop(BOX))
@@ -62,9 +63,9 @@ def away(a, b):
     return f"{db(grey):.1f}/{db(d):.1f} dB"
 
 def show(name, im):
-    out = io.BytesIO(); im.crop((0, 60, 620, 140)).save(out, "PNG"); print(f"CROP {name} {base64.b64encode(out.getvalue()).decode()}")
+    out = io.BytesIO(); im.crop((0, 330, 620, 410)).save(out, "PNG"); print(f"CROP {name} {base64.b64encode(out.getvalue()).decode()}")
 
-def film(area, width, codec, sharp, bits=None, qp=None, repeats=5, quality=False, busy=False):
+def film(area, width, codec, sharp, bits=None, qp=None, repeats=14, quality=False, busy=False):
     macscreen.REPEATS = repeats
     camera = macscreen.Camera(width, area[:2], (codec,)); camera.bits = bits
     decoder = av.CodecContext.create(codec, "r"); sizes, marks, last, done = [], [], None, False
@@ -91,13 +92,10 @@ def look():
     print("the best with half the colour:", away(Image.merge("YCbCr", (y, half(cb), half(cr))).convert("RGB"), sharp))
     show("real", sharp)
     for codec in ("hevc", "h264"):
-        im = film(area, 1920, codec, sharp); show(codec + "-now", im)
-        im = film(area, 1920, codec, sharp, bits=2_500_000); show(codec + "-slow", im)
-        film(area, 1920, codec, sharp, repeats=20)
-        film(area, 1920, codec, sharp, bits=2_500_000, repeats=20)
-        film(area, 1920, codec, sharp, qp=20)
-        im = film(area, 1920, codec, sharp, qp=12); show(codec + "-qp12", im)
-        film(area, 1920, codec, sharp, quality=True)
+        im = film(area, 1920, codec, sharp, bits=2_500_000); show(codec + "-new-after-a-hiccup", im)
+        macscreen.allowed = lambda bits, size, again: bits
+        im = film(area, 1920, codec, sharp, bits=2_500_000, repeats=5); show(codec + "-old-after-a-hiccup", im)
+        macscreen.allowed = video.allowed
     macdisplay.turn_off(); time.sleep(1)
     # twice as dense
     screen, descriptor, settings, mode = macdisplay._parts()

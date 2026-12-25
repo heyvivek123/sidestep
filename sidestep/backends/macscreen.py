@@ -8,7 +8,7 @@ import objc
 import Quartz
 
 from ..screens import QUALITY, ScreenError
-from ..video import CODECS, RATE, REPEATS
+from ..video import CODECS, RATE, REPEATS, allowed
 
 if tuple(int(part) for part in platform.mac_ver()[0].split(".")[:2]) < (12, 3):
     raise ScreenError("Showing this Mac's screen needs macOS 12.3 or newer.")
@@ -139,8 +139,9 @@ class Camera:
                     self._encoder, self.key = Encoder(self._size, self._formats[0]), True
                     print(f"Screen: video of {self._size[0]} x {self._size[1]} as {self._formats[0]}")
                 key, self.key = self.key, False
-                if self.bits and self.bits != self._encoder.bits:
-                    self._encoder.limit(self.bits)
+                bits = allowed(self.bits, self._size, self._again)
+                if bits and bits != self._encoder.bits:
+                    self._encoder.limit(bits)
                 packets = self._encoder.add(self._last, key)
                 break
             except (OSError, ImportError) as e:

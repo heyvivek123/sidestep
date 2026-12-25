@@ -5,7 +5,8 @@ from dataclasses import dataclass
 
 CODECS = "hevc", "h264"  # the smallest first
 RATE = 60  # pictures a second, at most
-REPEATS = 5  # of the last picture once nothing moves, to make it sharp
+REPEATS = 14  # of the last picture once nothing moves, to make it sharp
+SETTLED = 2  # so many of them, and the screen is still
 
 
 @dataclass
@@ -32,6 +33,15 @@ def codecs(asked):
 def bitrate(width, height):
     """Bits a second that keep small text sharp while all of it moves. Screens mostly need far fewer."""
     return min(40_000_000, max(3_000_000, int(width * height * RATE * .09)))
+
+
+def allowed(bits, size, again):
+    """The bits a second for the next picture, or None for the usual ones. again: how many repeats are left after it.
+
+    What moves makes do with what the way there can take. A still screen has all the time it needs, so it gets
+    everything: with few bits, small text would stay blurred until something else moves.
+    """
+    return bitrate(*size) if bits and again <= REPEATS - SETTLED else bits
 
 
 def units(data):

@@ -29,6 +29,7 @@ def look():
         size = (1920, 1080) if side == "left" else (2560, 1600)
         begun = time.monotonic()
         area = macdisplay.turn_on(size, side)
+        assert macdisplay._stay_up(True), "the lid has to stay open"
         print(f"{side}: {area} after {time.monotonic() - begun:.2f} s, now {mac.screens()}")
         main, extra = mac.screens()
         assert extra == area and area[2:] == size and main[:2] == (0, 0)
@@ -51,6 +52,8 @@ def look():
             assert time.monotonic() - begun < 5, f"still there: {mac.screens()}"
             time.sleep(.05)
         print(f"gone after {time.monotonic() - begun:.2f} s: {mac.screens()}")
+    macdisplay.let_sleep()
+    assert macdisplay._stay_up(False)
     macdisplay.turn_on((1920, 1080), "left")
     print("ALL GOOD")  # and it ends while there is one
 
