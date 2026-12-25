@@ -1,14 +1,14 @@
 "use strict";
 
 /* The light at the bottom of every page. Colours of the app's gradients rise from the edge like flames in slow motion: they
-   sway, flare up and sink, never twice in the same way. Near the cursor they reach up to it, and it drags them along. It is
+   sway, flare up and sink, never twice in the same way. Near the cursor they swell a little, and it draws them along. It is
    drawn very small and stretched, as it is soft anyway, and only while it can be seen. */
 {
   const LIGHT = `
 precision highp float;
 uniform vec2 size;
 uniform float time, wide; // how far it is across, in steps of the pattern
-uniform vec4 hand; // the cursor: where, how strongly it pulls, and how fast it goes to the side
+uniform vec3 hand; // the cursor: where, how strongly it pulls, and how fast it goes to the side
 uniform vec3 tones[5];
 
 vec2 hash(vec2 p) {
@@ -24,17 +24,17 @@ float noise(vec2 p) {
 void main() {
   vec2 at = gl_FragCoord.xy / size;
   float x = at.x * wide, y = at.y;
-  float near = exp(-pow((x - hand.x) / .34, 2.)) * hand.z;
-  x -= hand.w * exp(-pow((x - hand.x) / .5, 2.)) * (.25 + y); // it is dragged along, the top further than the bottom
+  float near = exp(-pow((x - hand.x) / .36, 2.)) * hand.y;
+  x -= .4 * hand.z * exp(-pow((x - hand.x) / .5, 2.)) * (.25 + y); // it is dragged along, the top further than the bottom
   // Higher up it sways further.
   x += y * (.5 * noise(vec2(x * .8 + 3., time * .21 - y)) + .22 * noise(vec2(x * 2.3 - time * .13, time * .37 + 8. - y * 1.7)));
   // How high it reaches there: long swells, short tongues, and now and then a flare.
-  float reach = .3 + .34 * noise(vec2(x * .62 - time * .07, time * .16)) + .2 * noise(vec2(x * 1.7 + time * .11, time * .31 + 20.));
-  reach += .3 * smoothstep(.22, .62, noise(vec2(x * .9 + 40., time * .27)));
-  reach += near * max(.12, hand.y * 1.15 - .1) * (.85 + .5 * noise(vec2(x * 3., time * .9)));
+  float reach = .29 + .3 * noise(vec2(x * .62 - time * .07, time * .16)) + .18 * noise(vec2(x * 1.7 + time * .11, time * .31 + 20.));
+  reach += .22 * smoothstep(.22, .62, noise(vec2(x * .9 + 40., time * .27)));
+  reach += near * .24;
   float light = exp(-pow(y / max(.12, reach) * 1.75, 1.5)) * smoothstep(1., .55, y);
   light *= .8 + .75 * noise(vec2(x * 1.3 - time * .19, y * 1.4 - time * .23));
-  light *= 1. + .45 * near;
+  light *= 1. + .15 * near;
   // The colours lie side by side, and wander past each other.
   float which = 2. + 5.2 * noise(vec2(x * .42 + time * .045, y * .5 - time * .06)) + 2.2 * noise(vec2(x * 1.1 - time * .08, y * .8 + 60.));
   vec3 color = mix(tones[0], tones[1], smoothstep(0., 1., which));
@@ -72,7 +72,7 @@ void main() {
     gl.vertexAttribPointer(gl.getAttribLocation(program, "p"), 2, gl.FLOAT, false, 0, 0);
     const at = Object.fromEntries(["size", "time", "wide", "hand", "tones"].map((name) => [name, gl.getUniformLocation(program, name)]));
     let time = Math.random() * 500, seen = false, going = false, last = 0;
-    const hand = { x: 0, y: 0, pull: 0, speed: 0 }; // where the light thinks the cursor is: it follows a little behind
+    const hand = { x: 0, pull: 0, speed: 0 }; // where the light thinks the cursor is: it follows a little behind
     let goal = null;
 
     const across = () => Math.max(1.3, canvas.clientWidth / 460);
@@ -84,21 +84,20 @@ void main() {
       gl.uniform2fv(at.size, size);
       gl.uniform1f(at.time, time);
       gl.uniform1f(at.wide, across());
-      gl.uniform4f(at.hand, hand.x, hand.y, hand.pull, hand.speed);
+      gl.uniform3f(at.hand, hand.x, hand.pull, hand.speed);
       gl.uniform3fv(at.tones, TONES[isDark() ? "dark" : "light"].flatMap((c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255)));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
     const follow = (seconds) => {
-      const soon = 1 - Math.exp(-seconds / .14), slowly = 1 - Math.exp(-seconds / (goal ? .25 : .7));
+      const soon = 1 - Math.exp(-seconds / .3), slowly = 1 - Math.exp(-seconds / .7);
       let speed = 0;
-      if (goal) {
-        if (hand.pull < .02) [hand.x, hand.y] = [goal.x, 0]; // it comes up where the cursor is, not from where it last was
-        const x = hand.x + (goal.x - hand.x) * soon;
+      if (goal !== null) {
+        if (hand.pull < .02) hand.x = goal; // it comes up where the cursor is, not from where it last was
+        const x = hand.x + (goal - hand.x) * soon;
         speed = Math.max(-1, Math.min(1, (x - hand.x) / Math.max(seconds, .001) * .3));
         hand.x = x;
       }
-      hand.y += ((goal?.y ?? 0) - hand.y) * soon;
-      hand.pull += ((goal ? 1 : 0) - hand.pull) * slowly;
+      hand.pull += ((goal === null ? 0 : 1) - hand.pull) * slowly;
       hand.speed += (speed - hand.speed) * (1 - Math.exp(-seconds / .3));
     };
     const frame = (now) => {
@@ -118,8 +117,8 @@ void main() {
     };
     const point = (e) => {
       if (!seen) return;
-      const { bottom, width, height } = canvas.getBoundingClientRect(), y = (bottom - e.clientY) / height;
-      goal = y < 1.25 && y >= 0 ? { x: e.clientX / width * across(), y: Math.min(y, .8) } : null;
+      const { top, width } = canvas.getBoundingClientRect();
+      goal = e.clientY > top ? e.clientX / width * across() : null;
     };
     addEventListener("pointermove", point, { passive: true });
     addEventListener("pointerdown", point, { passive: true });
