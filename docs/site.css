@@ -184,7 +184,7 @@ main > .tour + .balls { margin-top: calc(var(--even) - (100vh - var(--app)) / 2)
 .capsule button { min-height: 0; padding: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; white-space: nowrap; writing-mode: vertical-rl; rotate: 180deg; outline: none; }
 .sign, .capsule h3 { transition: opacity .35s .2s; }
 .open .sign, .open h3 { opacity: 0; transition: opacity .15s; }
-.told { position: absolute; inset: 0 auto 0 0; width: calc(100cqw - 4 * var(--shut) - 4 * var(--s4)); display: grid; grid-template-rows: 1fr auto auto; --gap: clamp(24px, 2.4vw, 34px); padding: var(--gap); visibility: hidden; opacity: 0; transition: opacity .2s, visibility 0s .2s; }
+.told { position: absolute; inset: 0 auto 0 0; width: calc(100cqw - 4 * var(--shut) - 4 * var(--s4)); display: grid; grid-template-rows: 1fr auto auto; justify-items: center; text-align: center; --gap: clamp(24px, 2.4vw, 34px); padding: var(--gap); visibility: hidden; opacity: 0; transition: opacity .2s, visibility 0s .2s; }
 .open .told { visibility: visible; opacity: 1; transition: opacity .4s .15s; }
 .told > b { margin-top: var(--gap); font-size: var(--text-heading); font-weight: 400; line-height: 1.1; letter-spacing: -.025em; }
 .told > p { text-wrap: balance; margin-top: var(--s2); max-width: 46ch; font-size: var(--text-body); font-weight: 500; line-height: 1.4; min-height: 2.8em; }
