@@ -233,9 +233,9 @@ class Orb {
     Orb.go();
   }
 
-  /** A finger or the mouse goes down there. Next to it counts as its nearest edge. */
-  press({ clientX, clientY }) {
-    const { left, top, width } = this.node.getBoundingClientRect();
+  /** A finger or the mouse goes down there. Next to it counts as its nearest edge. Without a place it is the middle. */
+  press(at) {
+    const { left, top, width } = this.node.getBoundingClientRect(), { clientX, clientY } = at || { clientX: left + width / 2, clientY: top + width / 2 };
     if (still.matches || !width) return;
     const x = (2 * (clientX - left)) / width - 1, y = 1 - (2 * (clientY - top)) / width, far = Math.max(1, Math.hypot(x, y) / .85);
     this.pushes.push({ hit: { force: 1 }, age: 0, from: .04, way: Math.random() * 2 * Math.PI, start: [x / far, y / far] });

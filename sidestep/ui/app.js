@@ -650,13 +650,12 @@ function renderPanel(d) {
     if (entered) reveal($("panel").children);
   }
   const active = !d.main && hasCursor(d);
-  panel.hero.className = `hero aura ${d.look}`;
-  const arrived = active && panel.tag.hidden;
-  panel.tag.hidden = !active;
-  if (arrived) reveal([panel.tag], 10);
+  panel.orb.wear(d.here || d.online ? d.look : "offline", null);
+  if (active && panel.active === false) panel.orb.press(); // the cursor has just come
+  panel.active = active;
   say(panel.name, d.name);
-  say(panel.about, d.here ? (OS[d.os] ? OS[d.os] + ", this computer" : "This computer")
-    : d.online ? (OS[d.os] ? OS[d.os] + ", connected" : "Connected") : "Offline. Open Rybbon there to reconnect.");
+  const now = active ? "In control" : d.here ? "This computer" : "Connected";
+  say(panel.about, !d.here && !d.online ? "Offline. Open Rybbon there to reconnect." : OS[d.os] ? `${OS[d.os]}, ${now.toLowerCase()}` : now);
   // The cursor can go to a computer that is connected, or back to the main one.
   panel.jump.hidden = !desk.online || (d.main ? !desk.active : !d.online);
   say(panel.jumpText, active ? (d.here ? "Send cursor back" : "Bring cursor back") : d.here ? "Bring cursor here" : "Move cursor there");
@@ -721,11 +720,15 @@ function buildPanel(d) {
     }));
 }
 
+let deskOrb; // the ball of colour in the panel. Its colours melt into those of the next computer
+
 /** What the panel of every computer has. */
 function panelTop(d) {
+  deskOrb ||= new Orb(11);
+  deskOrb.node.onpointerdown = (e) => deskOrb.press(e);
   const top = {
     id: d.id, main: d.main, here: d.here, os: d.os, colour: colourLine(d.id || "own", (look) => run("set_look", { id: d.id, look })),
-    hero: el("div"), tag: badge("In control", true), name: el("b"), about: el("span"), jumpText: el("span"),
+    orb: deskOrb, name: el("b"), about: el("span", { className: "soft" }), jumpText: el("span"),
     jump: el("button", { id: "switch", className: "dark" }),
     send: el("button", { id: "send", className: "white", onclick: () => chooseFiles(d.id) }, icon("file"), "Send files"),
     extending: el("input", { type: "checkbox", className: "switch", id: "extend", onchange: (e) => run("set_second_screen", { id: d.id, on: e.target.checked }) }),
@@ -734,8 +737,7 @@ function panelTop(d) {
   };
   top.actions = el("div", { className: "two" }, top.send, top.see);
   top.extend = el("label", { className: "extend" }, el("span", {}, "Second screen", top.extendHint), top.extending);
-  top.tag.hidden = true;
-  top.hero.append(top.tag, el("div", { className: "label" }, top.name, top.about));
+  top.hero = el("div", { className: "hero" }, top.orb.node, el("div", { className: "label" }, top.name, top.about));
   top.jump.append(top.jumpText, icon("right"));
   return top;
 }

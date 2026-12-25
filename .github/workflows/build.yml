@@ -114,7 +114,6 @@ jobs:
         with: { python-version: "3.13" }
       - run: pip install -q -e .[test] pyinstaller pillow
       - run: pytest -q -rs -rP
-      - run: python -u packaging/try_minimise.py
       - run: python packaging/build_camera.py
       - run: python packaging/get_display.py
       - name: Use the camera as other programs do

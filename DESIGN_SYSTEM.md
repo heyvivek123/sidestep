@@ -113,7 +113,8 @@ above the content, in the same place on every page too.
 its place, also what cannot be used right now, so that a button is always where it was the last time.
 
 **The panel on the right** of Desk and Scenes starts and ends level with what stands beside it, under the title of the page. It has
-one line for each thing it sets, with no box around it. **Colour** and **Mouse and keys** open when pressed, one at a time.
+one line for each thing it sets, with no box around it. On Desk it begins with the computer as a ball in its colour, with the name below. The
+ball ripples when the cursor comes to that computer or when it is pressed, and is grey while the computer is offline. **Colour** and **Mouse and keys** open when pressed, one at a time.
 
 **Contrast themes of Windows.** The colour tokens become the colours of the theme (`forced-colors` in `shared.css`). Every shape gets
 a border, what is on or chosen gets the highlight colour, and gradients stay only on the small ones to choose from and on the drawn
