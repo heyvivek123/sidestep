@@ -295,10 +295,10 @@ function frame(node, wide, ready = () => {}) {
   const seen = () => inFrame(inside)?.seen(near);
   new ResizeObserver(fit).observe(node);
   inside.onload = () => { seen(); if (inFrame(inside)) ready(); };
-  new IntersectionObserver(([s]) => {
-    if (s.isIntersecting && inside.offsetWidth && !inside.src) inside.src = inside.dataset.src;
+  new IntersectionObserver((all) => {
+    if (all.at(-1).isIntersecting && inside.offsetWidth && !inside.src) inside.src = inside.dataset.src;
   }, { rootMargin: "60% 0px" }).observe(node);
-  new IntersectionObserver(([s]) => { near = s.isIntersecting; seen(); }).observe(node);
+  new IntersectionObserver((all) => { near = all.at(-1).isIntersecting; seen(); }).observe(node);
   return inside;
 }
 frame(document.querySelector(".quick"));
@@ -381,8 +381,8 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
-/** Call seen with whether any of it is on the screen, whenever that changes. */
-const whenSeen = (node, seen, threshold = 0) => new IntersectionObserver(([s]) => seen(s.isIntersecting), { threshold }).observe(node);
+/** Call seen with whether any of it is on the screen, whenever that changes. In a busy moment several changes come at once. */
+const whenSeen = (node, seen, threshold = 0) => new IntersectionObserver((all) => seen(all.at(-1).isIntersecting), { threshold }).observe(node);
 
 /** One that drifts by itself, and that a finger or the mouse pushes about. */
 function ball(seed, look, place, sound, behind) {
@@ -438,43 +438,44 @@ function tune(node, level, notes) {
 const BEAT = [[.6, .95, .05], [.3, .55, .5], [.3, .3, .95], [.6, .8, .1], [.6, .6, .6]];
 const TALK = [[.24, .5, .3], [.2, .35, .6], [.34, .6, .25], [.22, .4, .45], [1.1, .55, .3], [.26, .45, .5], [.3, .6, .3], [1.4, .4, .4]];
 
-/** Two computers and what goes from the first to the second, which hears it a moment later. The button swaps them, as in the app. */
+/** Two computers that go round each other, and what goes from the first to the second, which hears it a moment later. The button
+    below swaps them, as in the app. */
 function route(texts, notes, level, seed, swapped) {
-  const looks = { "Windows PC": "teal", MacBook: "sunset" }, node = el("div", { className: "ends" }), sound = tune(node, level, notes);
+  const looks = { "Windows PC": "teal", MacBook: "sunset" }, node = el("div", { className: "route" }), sound = tune(node, level, notes);
   let names = Object.keys(looks), turns = 0;
   if (swapped) names.reverse();
-  const ends = texts.map((text, i) => {
-    const end = { orb: ball(seed + i * 7.3, looks[names[i]], node, sound, i * 220), name: el("b", { textContent: names[i] }) };
-    node.append(el("div", {}, end.orb.node, el("span", { className: "soft", textContent: text }), end.name));
-    return end;
-  });
+  const both = texts.map((text, i) => ball(seed + i * 7.3, looks[names[i]], node, sound, i * 220));
+  const says = texts.map((text) => ({ dot: el("i"), name: el("b") }));
+  const show = () => says.forEach(({ dot, name }, i) => { dot.className = "aura " + looks[names[i]]; name.textContent = names[i]; });
   const swap = el("button", { type: "button", ariaLabel: "Swap the two computers", title: "Swap" });
   swap.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 8.5h14M14.5 4.5l4 4-4 4M19.5 15.5h-14M9.5 11.5l-4 4 4 4"/></svg>';
   swap.onclick = () => {
     names.reverse();
     swap.firstChild.style.rotate = ++turns * 180 + "deg";
-    ends.forEach(({ orb, name }, i) => { orb.wear(looks[names[i]], sound); name.textContent = names[i]; });
+    both.forEach((orb, i) => orb.wear(looks[names[i]], sound));
+    show();
   };
-  node.append(swap);
+  show();
+  const [from, to] = says.map(({ dot, name }, i) => el("p", {}, el("span", { className: "soft", textContent: texts[i] }), el("span", {}, dot, name)));
+  const space = el("div", { className: "orbit" }, ...both.map((orb) => el("div", {}, orb.node)));
+  node.append(space, el("div", { className: "says" }, from, swap, to));
+  orbit(space, { wide: .36, deep: 3.2, tilt: .3, gone: swapped ? .6 : .85, drift: .075, pull: .12 });
   return node;
 }
 
-/** The large page has both ways that sound can go, and the scenes from one side of the window to the other. */
+/** The large page has both ways that sound can go, and the scenes. */
 function colourWide() {
   document.querySelector(".routes").append(route(["Playing on", "Heard on"], BEAT, .5, 11), route(["Microphone on", "Used on"], TALK, .3, 31, true));
-  const row = document.querySelector("#switch .row");
-  row.append(...SCENES.map((one) => scene(one)));
-  roll(row, 1.38, .14, .04, .5); // slower, as it is so much wider
+  const ring = document.querySelector("#switch .orbit");
+  ring.append(...SCENES.map((one) => scene(one)));
+  orbit(ring, { wide: .56, deep: 1.9, tilt: .17, gone: 0, drift: .022, pull: .1 });
 }
 
-/** A row without an end, that goes to the right by itself: faster while the page is scrolled down, and back while it is scrolled up.
-    The style says how wide an item is, and apart how many of those it is from one to the next. gone is how far they have come:
-    at first one of them is in the middle. That is in widths of the row, and so is drift, how far they go in a second by
-    themselves. pull is how strongly scrolling takes them along. */
-function roll(row, apart, gone, drift, pull) {
-  const items = [...row.children];
-  let width = 0, one = 0, pulled = 0, last = 0, from = 0, seen = false;
-
+/** Something that moves on by itself while it is on the screen: faster while the page is scrolled down, and back while it is
+    scrolled up. place(gone) puts it where it is then. drift is how much further it gets in a second by itself, and pull how
+    strongly scrolling takes it along. The function that comes back puts it there again, after its size has changed. */
+function ride(node, { gone, drift, pull }, place) {
+  let pulled = 0, last = 0, from = 0, seen = false;
   function step(time) {
     if (!seen) return;
     const past = Math.min(.1, (time - last) / 1000);
@@ -483,31 +484,60 @@ function roll(row, apart, gone, drift, pull) {
       pulled += (within(scrolled * .9 - (scrolled < 0 ? .3 : 0), -3, 3) - pulled) * (1 - Math.exp(-past * 7));
       gone += (drift + pull * pulled) * past;
       [last, from] = [time, scrollY];
-      place();
+      place(gone);
     }
     requestAnimationFrame(step);
   }
-  function place() {
-    const every = one * apart, whole = items.length * every;
-    items.forEach((item, i) => {
-      item.style.translate = `${((((gone * width + i * every) % whole + whole) % whole) - one).toFixed(1)}px 0`;
-    });
-  }
-  function start() {
-    row.classList.toggle("rolls", !still.matches);
-    if (still.matches) { seen = false; for (const item of items) item.style.translate = ""; return; }
-    [width, one] = [row.clientWidth, items[0].offsetWidth];
-    place();
-  }
-  start();
-  still.addEventListener("change", start);
-  addEventListener("resize", start);
-  whenSeen(row, (now) => {
+  whenSeen(node, (now) => {
     if (now === seen || still.matches) return;
     seen = now;
     [last, from, pulled] = [performance.now(), scrollY, 0];
     if (seen) requestAnimationFrame(step);
   });
+  return () => { seen &&= !still.matches; place(gone); };
+}
+
+/** What is in there goes round in space, on a circle that is seen a little from above. wide is how far it is from the middle of
+    that circle to its edge, in widths of the node, and deep how far away one looks at it from, in such distances: the closer,
+    the smaller are those at the back. tilt is how much one looks from above. */
+function orbit(node, { wide, deep, tilt, ...how }) {
+  const items = [...node.children];
+  let far = 0;
+  const place = ride(node, how, (gone) => items.forEach((item, i) => {
+    const turn = 2 * Math.PI * (gone + i / items.length), front = Math.cos(turn);
+    item.style.transform = `translate3d(${(Math.sin(turn) * far).toFixed(1)}px, ${(front * far * tilt).toFixed(1)}px, ${((front - 1) * far).toFixed(1)}px)`;
+    item.style.setProperty("--near", ((front + 1) / 2).toFixed(3));
+    item.classList.toggle("back", front < -.2);
+  }));
+  const start = () => {
+    far = node.clientWidth * wide;
+    node.style.perspective = far * deep + "px";
+    place();
+  };
+  new ResizeObserver(start).observe(node); // the first time once it is on the page
+  still.addEventListener("change", start);
+}
+
+/** A row without an end, that goes to the right. The style says how wide an item is, and apart how many of those it is from one
+    to the next. How far they have come is in widths of the row. */
+function roll(row, apart, gone, drift, pull) {
+  const items = [...row.children];
+  let width = 0, one = 0;
+  const place = ride(row, { gone, drift, pull }, (gone) => {
+    const every = one * apart, whole = items.length * every;
+    items.forEach((item, i) => {
+      item.style.translate = `${((((gone * width + i * every) % whole + whole) % whole) - one).toFixed(1)}px 0`;
+    });
+  });
+  const start = () => {
+    row.classList.toggle("rolls", !still.matches);
+    if (still.matches) { for (const item of items) item.style.translate = ""; return; }
+    [width, one] = [row.clientWidth, items[0].offsetWidth];
+    place();
+  };
+  start();
+  still.addEventListener("change", start);
+  addEventListener("resize", start);
 }
 
 let fetched;
@@ -522,8 +552,8 @@ function open() {
     orbs().then(colourPhone);
     $("screens").scrollLeft = ($("screens").scrollWidth - $("screens").clientWidth) / 2; // the third of five first
   } else {
-    new IntersectionObserver(([s], watch) => { // shortly before it comes into view
-      if (s.isIntersecting) { watch.disconnect(); orbs().then(colourWide); }
+    new IntersectionObserver((all, watch) => { // shortly before it comes into view
+      if (all.at(-1).isIntersecting) { watch.disconnect(); orbs().then(colourWide); }
     }, { rootMargin: "100% 0px" }).observe($("routes"));
   }
 }
@@ -596,7 +626,7 @@ for (const card of document.querySelectorAll("[data-plays]")) {
     card.classList.remove("play");
     playing = false;
   };
-  new IntersectionObserver(([s], watch) => { if (s.isIntersecting) { watch.disconnect(); start(); } }, { threshold: .5 }).observe(card);
+  new IntersectionObserver((all, watch) => { if (all.at(-1).isIntersecting) { watch.disconnect(); start(); } }, { threshold: .5 }).observe(card);
   card.addEventListener("pointerenter", (e) => e.pointerType !== "touch" && start());
 }
 drawDots($("charge"), "20%");
@@ -614,9 +644,9 @@ drawDots($("minutes"), "5");
   }));
   show();
   let revealed = false;
-  new IntersectionObserver(([s]) => {
+  new IntersectionObserver((all) => {
     clearInterval(clock);
-    if (!s.isIntersecting) return;
+    if (!all.at(-1).isIntersecting) return;
     if (!revealed) reveal(code.children, 24, 200);
     revealed = true;
     if (!still.matches) clock = setInterval(() => { number = number === 999999 ? 100000 : number + 1; show(); }, 1000);
