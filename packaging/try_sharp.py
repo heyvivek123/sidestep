@@ -65,7 +65,13 @@ def away(a, b):
 def show(name, im):
     out = io.BytesIO(); im.crop((0, 330, 620, 410)).save(out, "PNG"); print(f"CROP {name} {base64.b64encode(out.getvalue()).decode()}")
 
-def film(area, width, codec, sharp, bits=None, qp=None, repeats=14, quality=False, busy=False):
+def film(*args, **more):
+    for n in range(6):
+        if (last := once(*args, **more)): return last
+        print("  macOS gave no picture, try", n + 1); time.sleep(1)
+    raise SystemExit("never a picture")
+
+def once(area, width, codec, sharp, bits=None, qp=None, repeats=14, quality=False, busy=False):
     macscreen.REPEATS = repeats
     camera = macscreen.Camera(width, area[:2], (codec,)); camera.bits = bits
     decoder = av.CodecContext.create(codec, "r"); sizes, marks, last, done = [], [], None, False
@@ -91,7 +97,7 @@ def look():
     half = lambda c: c.resize((960, 540), 4).resize((1920, 1080), 2)
     print("the best with half the colour:", away(Image.merge("YCbCr", (y, half(cb), half(cr))).convert("RGB"), sharp))
     show("real", sharp)
-    for codec in ("hevc", "h264"):
+    for codec in ("h264", "hevc", "h264"):
         im = film(area, 1920, codec, sharp, bits=2_500_000); show(codec + "-new-after-a-hiccup", im)
         macscreen.allowed = lambda bits, size, again: bits
         im = film(area, 1920, codec, sharp, bits=2_500_000, repeats=5); show(codec + "-old-after-a-hiccup", im)
