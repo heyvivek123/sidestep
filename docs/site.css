@@ -150,9 +150,8 @@ iframe { display: block; border: 0; transform-origin: 0 0; }
 .ring .next { outline-color: var(--soft); }
 .ring .next::before { opacity: 0; }
 .ring .next::after { opacity: 1; scale: 1; }
-.file { position: absolute; left: 0; top: 0; width: var(--file); height: var(--file); border-radius: 50%; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; transition: translate .9s cubic-bezier(.45, 0, .2, 1); }
-.file.held { cursor: grabbing; transition: none; }
-.resting .file { transition: none; }
+.file { position: absolute; left: 0; top: 0; width: var(--file); height: var(--file); border-radius: 50%; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.file.held { cursor: grabbing; }
 .file > div { position: relative; transition: scale var(--spring); }
 .file.held > div { scale: 1.08; }
 .file svg { position: absolute; inset: 0; width: 30%; margin: auto; fill: none; stroke: white; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }

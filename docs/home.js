@@ -471,25 +471,27 @@ const FILES = [
   ["photo", "Lake.jpg", "aurora", 83], ["page", "Letter.docx", "graphite", 46], ["folder", "Work", "citrus", 58], ["photo", "Forest.jpg", "meadow", 72],
 ];
 const AROUND = 2.36; // from the middle of the ring to that of a ball in it, in balls
+const FLIGHT = 900; // milliseconds
 const STEP = 1.22; // from one ball to the next, in the ring as well as beside it
 
 /** Files as balls. They go into the ring one after the other, and the number in it counts them. When it is full it starts anew.
-    A press sends one there, or back, and they can be dragged as well. */
+    A press sends one there, or back, and they can be dragged as well. The ring turns as the page is scrolled. */
 function sorting(node) {
   const ring = node.querySelector(".ring"), number = ring.querySelector(".dots"), hollows = [...ring.querySelectorAll("i")], held = hollows.map(() => null);
-  let timer, seen = false, size = 0;
+  let timer, seen = false, size = 0, turn = 0; // how often the ring has gone round
   const files = FILES.map(([icon, name, look, seed], i) => {
     const orb = ball(seed, look, node), item = el("div", { className: "file", tabIndex: 0, role: "button" }, el("div", {}, orb.node));
     item.firstChild.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[icon]}</svg>`);
-    return { orb, item, name, i };
+    return { orb, item, name, i, place: [0, 0], from: null, since: 0 }; // where it is, and where it flies from since when
   });
   const at = (file) => held.indexOf(file); // which hollow it is in, or -1
 
   /** Show which hollow is the next to get one, or none. */
   const aim = (n) => hollows.forEach((hollow, i) => hollow.classList.toggle("next", i === n));
 
-  /** Where a hollow is, in balls from the middle. The first is at the top, and they go round with the clock. */
-  const spot = (n) => [Math.sin(n * Math.PI / 6) * AROUND, -Math.cos(n * Math.PI / 6) * AROUND];
+  /** Where a hollow is, in balls from the middle. The first starts at the top, and they go round with the clock. */
+  const round = (n) => (n / 12 + turn) * 2 * Math.PI;
+  const spot = (n) => [Math.sin(round(n)) * AROUND, -Math.cos(round(n)) * AROUND];
   /** Where a file waits: in two columns at the edge of the page, one half on the right and the other straight across from it. */
   function beside(i) {
     const right = node.offsetWidth / 2 / size - .5 - (i % 6 < 3 ? STEP : 0), down = (i % 3 - 1) * STEP;
@@ -497,34 +499,47 @@ function sorting(node) {
   }
   const count = () => drawDots(number, String(held.filter(Boolean).length));
 
-  /** Put it where it belongs, or that far away from there. */
-  function put(file, [x, y] = [0, 0]) {
-    const n = at(file);
-    const [right, down] = n < 0 ? beside(file.i) : spot(n);
-    x += ring.offsetLeft + ring.offsetWidth / 2 + (right - .5) * size;
-    y += ring.offsetTop + ring.offsetHeight / 2 + (down - .5) * size;
-    file.item.style.translate = `${x.toFixed(1)}px ${y.toFixed(1)}px`;
-    file.item.style.zIndex = 1;
+  /** Put all of them where they are by now. The hollows go round, and so do the files in them. */
+  function place() {
+    hollows.forEach((hollow, n) => { hollow.style.translate = spot(n).map((far) => `${(far * size).toFixed(1)}px`).join(" "); });
+    for (const file of files) {
+      if (file.item.classList.contains("held")) continue;
+      const goal = at(file) < 0 ? beside(file.i) : spot(at(file)), gone = still.matches || !file.from ? 1 : Math.min(1, (performance.now() - file.since) / FLIGHT);
+      const eased = gone < .5 ? 4 * gone ** 3 : 1 - (2 - 2 * gone) ** 3 / 2;
+      if (gone === 1) file.from = null;
+      put(file, goal.map((far, i) => (gone === 1 ? far : file.from[i] + (far - file.from[i]) * eased)));
+    }
+  }
+  function put(file, [right, down]) {
+    file.place = [right, down];
+    file.item.style.translate = `${(ring.offsetLeft + ring.offsetWidth / 2 + (right - .5) * size).toFixed(1)}px ${(ring.offsetTop + ring.offsetHeight / 2 + (down - .5) * size).toFixed(1)}px`;
+  }
+
+  /** From now on it belongs in that hollow, or beside the ring, and flies there. */
+  function send(file, n) {
+    if (at(file) >= 0) held[at(file)] = null;
+    if (n >= 0) held[n] = file;
+    file.from = file.place;
+    file.since = performance.now();
     file.item.ariaLabel = `${file.name}, on ${n < 0 ? "MacBook. Send it" : "Windows PC. Take it back"}`;
+    if (still.matches) place();
   }
 
   /** Have it fly to that hollow, or back out. */
   function move(file, n) {
-    if (at(file) >= 0) held[at(file)] = null;
-    if (n >= 0) held[n] = file;
-    put(file);
+    send(file, n);
     if (still.matches) { count(); return; }
     if (n >= 0) aim(n);
     file.item.style.zIndex = 20;
-    file.item.firstChild.animate([{}, { translate: "0 -45%", scale: 1.06, offset: .45 }, {}], { duration: 900, easing: "ease-in-out" });
+    file.item.firstChild.animate([{}, { translate: "0 -45%", scale: 1.06, offset: .45 }, {}], { duration: FLIGHT, easing: "ease-in-out" });
     setTimeout(() => {
       if (file.item.classList.contains("held")) return; // caught on its way
-      put(file);
+      file.item.style.zIndex = 1;
       count();
       if (hollows[n]?.classList.contains("next")) aim();
       const { left, top, width } = file.item.getBoundingClientRect();
       if (at(file) >= 0) file.orb.press({ clientX: left + width / 2, clientY: top + width / 2 });
-    }, 900);
+    }, FLIGHT);
   }
 
   const middle = (one) => { const { left, top, width, height } = one.getBoundingClientRect(); return [left + width / 2, top + height / 2]; };
@@ -536,11 +551,12 @@ function sorting(node) {
 
   const next = (after) => { clearTimeout(timer); if (seen && !still.matches) timer = setTimeout(step, after); };
   function step() {
-    // From the top and from the bottom in turn, so that both sides empty alike.
+    // From both ends in turn, and each from its own side, so that both sides empty alike.
     const n = [0, 6, 1, 7, 2, 8, 3, 9, 4, 10, 5, 11].find((n) => !held[n]) ?? -1;
     if (n >= 0) {
       const waiting = files.filter((file) => at(file) < 0);
-      move(waiting.find((file) => file.i < 6 === n < 6) || waiting[0], n);
+      const right = ((n / 12 + turn) % 1 + 1) % 1 < .4999;
+      move(waiting.find((file) => file.i < 6 === right) || waiting[0], n);
       if (held.includes(null)) next(1300);
       else {
         // A last ripple goes round, as all of them are there.
@@ -555,11 +571,11 @@ function sorting(node) {
 
   for (const file of files) {
     const { item } = file, press = () => { move(file, at(file) < 0 ? nearest(file) : -1); next(6000); };
-    let from, far;
+    let from, far, start;
     item.onpointerdown = (e) => {
       if (e.button) return;
       item.setPointerCapture(e.pointerId);
-      [from, far] = [[e.clientX, e.clientY], 0];
+      [from, far, start] = [[e.clientX, e.clientY], 0, file.place];
       clearTimeout(timer);
     };
     item.onpointermove = (e) => {
@@ -568,7 +584,7 @@ function sorting(node) {
       far = Math.max(far, Math.hypot(...by));
       if (far < 5) return;
       item.classList.add("held");
-      put(file, by);
+      put(file, by.map((moved, i) => start[i] + moved / size));
       item.style.zIndex = 30;
       aim(under(file));
     };
@@ -578,20 +594,20 @@ function sorting(node) {
       item.classList.remove("held");
       if (far < 5) { if (e.type === "pointerup") press(); else next(6000); return; }
       const n = under(file);
-      if (at(file) >= 0) held[at(file)] = null;
-      if (n >= 0) held[n] = file;
+      send(file, n);
+      item.style.zIndex = 1;
       aim();
-      put(file);
       count();
       next(6000);
     };
     item.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); press(); } };
   }
-  [held[0], held[6]] = [files[0], files[6]]; // so that it shows at once what this is
-  hollows.forEach((hollow, n) => { const [right, down] = spot(n); hollow.style.translate = `calc(var(--file) * ${right.toFixed(3)}) calc(var(--file) * ${down.toFixed(3)})`; });
+  files.forEach((file) => send(file, { 0: 0, 6: 6 }[file.i] ?? -1)); // two are there already, so that it shows at once what this is
+  files.forEach((file) => { file.from = null; });
   count();
   node.append(...files.map((file) => file.item));
-  new ResizeObserver(() => { size = hollows[0].offsetWidth; node.classList.add("resting"); files.forEach((file) => put(file)); node.offsetWidth; node.classList.remove("resting"); }).observe(node);
+  ride(node, { gone: 0, drift: 0, pull: .4 }, (gone) => { turn = gone; place(); });
+  new ResizeObserver(() => { size = hollows[0].offsetWidth; place(); }).observe(node);
   whenSeen(node, (now) => { if (now !== seen) { seen = now; next(1200); } }, .4);
 }
 
