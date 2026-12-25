@@ -250,7 +250,7 @@ main > .page-head + * { margin-top: 0; }
   #scenes { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); }
   #scenes > div { display: grid; justify-items: center; gap: var(--s4); width: 100%; }
   #scenes b { font-weight: 500; line-height: 1.2; white-space: nowrap; }
-  #copied { height: 202px; }
+  #copied { position: relative; top: 10px; height: 202px; } /* the turned corner sticks out above */
   #copied .papers { width: 256px; text-align: left; }
   #copied .paper { left: auto; right: 0; width: 212px; height: 184px; margin: 0; }
   #copied .paper.teal { right: auto; left: 0; }
@@ -272,6 +272,7 @@ main > .page-head + * { margin-top: 0; }
   .phone h2 { font-size: 28px; }
   .show { align-self: center; }
   .show b { font-size: var(--text-small); }
+  #copied { top: 0; }
   #copied .papers { scale: .82; }
   .rest { grid-column: 1 / -1; margin-top: var(--space); }
 }
