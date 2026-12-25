@@ -419,23 +419,23 @@ function colourPhone() {
   }, 260)));
 
   $("scenes").append(...SCENES.slice(0, 3).map((one) => scene(one, $("scenes"))));
-  roll($("scenes"), .36, .46, .22, .09, 1);
+  roll($("scenes"), 1.28, .22, .09, 1);
 }
 
 /** The large page has them from one side of the window to the other. */
 function colourWide() {
   const row = document.querySelector("#switch .row");
   row.append(...SCENES.map((one) => scene(one)));
-  roll(row, .22, .28, .33, .05, .6); // slower, as it is so much wider
+  roll(row, 1.38, .14, .04, .5); // slower, as it is so much wider
 }
 
 /** A row without an end, that goes to the right by itself: faster while the page is scrolled down, and back while it is scrolled up.
-    one is how wide an item is, as in the style, and every how far it is from one to the next. gone is how far they have come:
-    at first the second one is in the middle. All of these are in widths of the row. drift is how much of that they go in a
-    second by themselves, and pull how strongly scrolling takes them along. */
-function roll(row, one, every, gone, drift, pull) {
+    The style says how wide an item is, and apart how many of those it is from one to the next. gone is how far they have come:
+    at first one of them is in the middle. That is in widths of the row, and so is drift, how far they go in a second by
+    themselves. pull is how strongly scrolling takes them along. */
+function roll(row, apart, gone, drift, pull) {
   const items = [...row.children];
-  let width = 0, pulled = 0, last = 0, from = 0, seen = false;
+  let width = 0, one = 0, pulled = 0, last = 0, from = 0, seen = false;
 
   function step(time) {
     if (!seen) return;
@@ -450,15 +450,15 @@ function roll(row, one, every, gone, drift, pull) {
     requestAnimationFrame(step);
   }
   function place() {
-    const whole = items.length * every;
+    const every = one * apart, whole = items.length * every;
     items.forEach((item, i) => {
-      item.style.translate = `${((((gone + i * every) % whole + whole) % whole - one) * width).toFixed(1)}px 0`;
+      item.style.translate = `${((((gone * width + i * every) % whole + whole) % whole) - one).toFixed(1)}px 0`;
     });
   }
   function start() {
     row.classList.toggle("rolls", !still.matches);
     if (still.matches) { seen = false; for (const item of items) item.style.translate = ""; return; }
-    width = row.clientWidth;
+    [width, one] = [row.clientWidth, items[0].offsetWidth];
     place();
   }
   start();

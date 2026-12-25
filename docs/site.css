@@ -12,6 +12,7 @@
   --control: 48px; /* buttons, for fingers too */
   --gap: clamp(28px, 4vw, 56px); /* between two columns */
   --space: clamp(96px, 13vw, 184px); /* between two sections */
+  --app: min(78vh, 66vw); /* how tall the app to try is */
   --inside: clamp(20px, 2.2vw, 32px); /* of a card */
 }
 
@@ -109,7 +110,7 @@ main > section + section { margin-top: var(--space); }
 .talk b { font-weight: 500; }
 .talk.on i { background: var(--lime); color: var(--on-lime); }
 .window { position: relative; overflow: hidden; border-radius: var(--round-tile); background: var(--ground); box-shadow: 0 0 0 1px var(--line), var(--shadow-large); }
-#app { height: min(78vh, 66vw); }
+#app { height: var(--app); }
 iframe { display: block; border: 0; transform-origin: 0 0; }
 
 /* Balls of colour */
@@ -118,14 +119,16 @@ iframe { display: block; border: 0; transform-origin: 0 0; }
 .orb canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .unseen canvas { display: none; }
 
-/* The scenes go by from one side of the window to the other. One is .22 of it wide, see home.js. */
-.switch, .switch > .wrap { display: grid; gap: var(--gap); }
-.switch > .wrap { grid-template-columns: 1.2fr 1fr; align-items: end; }
+/* The scenes go by from one side of the window to the other. The app above ends before its part of the page does, which counts
+   as space too. */
+.switch { --orb: max(7vw, min(16vw, 300px)); display: grid; gap: calc(var(--space) / 2); }
+main > section + .switch { margin-top: calc(var(--space) - (100vh - var(--app)) / 2); }
+.switch > .wrap { display: grid; grid-template-columns: 1.2fr 1fr; gap: var(--gap); align-items: end; }
 .row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--gap); width: min(100% - 2 * clamp(20px, 4.4vw, 64px), 1360px); margin-inline: auto; }
 .row > div { display: grid; justify-items: center; gap: var(--s5); }
 .row b { font-size: var(--text-lead); font-weight: 500; line-height: 1.2; letter-spacing: -.012em; white-space: nowrap; }
-.row.rolls { display: block; position: relative; width: 100%; height: calc(22vw + var(--s5) + 27px); overflow: hidden; overflow: clip; }
-.row.rolls > div { position: absolute; top: 0; left: 0; width: 22%; will-change: translate; }
+.row.rolls { display: block; position: relative; width: 100%; height: calc(var(--orb) + var(--s5) + 27px); overflow: hidden; overflow: clip; }
+.row.rolls > div { position: absolute; top: 0; left: 0; width: var(--orb); will-change: translate; }
 
 /* Cards */
 .more { display: grid; gap: var(--gap); }
