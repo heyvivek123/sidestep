@@ -12,6 +12,7 @@
   --control: 48px; /* buttons, for fingers too */
   --gap: clamp(28px, 4vw, 56px); /* between two columns */
   --space: clamp(96px, 13vw, 184px); /* between two sections */
+  --even: calc(var(--space) * .72); /* where there are orbs: above them and below them alike */
   --app: min(78vh, 66vw); /* how tall the app to try is */
   --under: clamp(28px, 5vh, 56px); /* below the computers at the top */
   --inside: clamp(20px, 2.2vw, 32px); /* of a card */
@@ -127,11 +128,12 @@ iframe { display: block; border: 0; transform-origin: 0 0; }
 
 /* What they stand for on the large page: the two computers that share their sound, and the scenes. The app above ends before its
    part of the page does, which counts as space too. */
-.balls { --orb: max(7vw, min(16vw, 300px)); display: grid; gap: calc(var(--space) / 2); }
-.tour + .balls { margin-top: calc(var(--space) - (100vh - var(--app)) / 2); }
+.balls { --orb: max(7vw, min(16vw, 300px)); display: grid; gap: calc(var(--even) + 6px); }
+main > .balls, main > .balls + section { margin-top: var(--even); }
+main > .tour + .balls { margin-top: calc(var(--even) - (100vh - var(--app)) / 2); }
 .balls > header { display: grid; grid-template-columns: 1.2fr 1fr; gap: var(--gap); align-items: end; }
 .balls b { font-size: var(--text-lead); font-weight: 500; line-height: 1.2; letter-spacing: -.012em; white-space: nowrap; }
-.routes { display: grid; grid-template-columns: 1fr 1fr; justify-items: center; min-height: calc(var(--orb) + 80px); }
+.routes { display: grid; grid-template-columns: 1fr 1fr; justify-items: center; min-height: calc(var(--orb) + 70px); }
 .ends { position: relative; display: grid; grid-template-columns: repeat(2, var(--orb)); gap: var(--s2); }
 .ends > div { display: grid; justify-items: center; align-content: start; }
 .ends .orb { margin-bottom: var(--s5); }
@@ -165,7 +167,7 @@ iframe { display: block; border: 0; transform-origin: 0 0; }
 .orbit .orb::after { content: ""; position: absolute; inset: 0; background: var(--ground); opacity: calc(.52 * (1 - var(--near))); pointer-events: none; }
 .orbit b { opacity: calc(5 * var(--near) - 3.7); }
 .orbit .back canvas { width: 55%; height: 55%; scale: 1.819; transform-origin: 0 0; } /* small there, so it need not be drawn as finely */
-#switch .orbit { --orb: min(15.7vw, 270px); --middle: .54; width: min(100%, 1720px); height: calc(var(--orb) * 1.65 + var(--s5) + 27px); margin-inline: auto; }
+#switch .orbit { --orb: min(15.7vw, 270px); --middle: .54; width: min(100%, 1720px); height: calc(var(--orb) * 1.65 + var(--s5) + 32px); margin-inline: auto; }
 
 /* Cards */
 .more { display: grid; gap: var(--gap); }
