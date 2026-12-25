@@ -22,11 +22,11 @@
   if (document.referrer.startsWith(location.origin)) document.documentElement.classList.add("inside");
 </script>
 <link rel="stylesheet" href="demo/shared.css?v=c79e420e">
-<link rel="stylesheet" href="site.css?v=a0918e93">
+<link rel="stylesheet" href="site.css?v=2ebb0cef">
 <script src="site.js?v=ac48587e" defer></script>
 <script src="demo/graphs.js?v=a85b1893" defer></script>
 <script src="demo/devices.js?v=3ecf8995" defer></script>
-<script src="home.js?v=af88065d" defer></script>
+<script src="home.js?v=21468170" defer></script>
 </head>
 <body>
 <a class="skip" href="#top">Skip to content</a>
@@ -99,8 +99,13 @@
   </div>
 </section>
 
-<section class="wide switch" id="switch">
-  <div class="wrap"><h2>Switch scenes</h2><p class="lead">One press sets where your sound and microphone go. Three are ready, and you can add your own.</p></div>
+<section class="wide balls" id="routes">
+  <header class="wrap"><h2>Share sound</h2><p class="lead">Your PC plays through the MacBook’s earphones, or the other way round. The microphone can cross too.</p></header>
+  <div class="routes wrap"></div>
+</section>
+
+<section class="wide balls" id="switch">
+  <header class="wrap"><h2>Switch scenes</h2><p class="lead">One press sets where your sound and microphone go. Three are ready, and you can add your own.</p></header>
   <div class="row"></div>
 </section>
 

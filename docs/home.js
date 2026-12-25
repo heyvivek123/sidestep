@@ -385,9 +385,9 @@ function el(tag, props = {}, ...children) {
 const whenSeen = (node, seen, threshold = 0) => new IntersectionObserver(([s]) => seen(s.isIntersecting), { threshold }).observe(node);
 
 /** One that drifts by itself, and that a finger or the mouse pushes about. */
-function ball(seed, look, place) {
-  const orb = new Orb(seed);
-  orb.wear(look);
+function ball(seed, look, place, sound, behind) {
+  const orb = new Orb(seed, behind);
+  orb.wear(look, sound);
   orb.node.onpointerdown = (e) => orb.press(e);
   // Once when the mouse moves onto it, but not when it only rolls by under one that stands still.
   let over = false;
@@ -422,8 +422,46 @@ function colourPhone() {
   roll($("scenes"), 1.28, .22, .09, 1);
 }
 
-/** The large page has them from one side of the window to the other. */
+/** Sound for them to move to, though nobody hears it: these notes over and over, while they are on the screen. Each says how long
+    it is until the next one, how strong it is and how high, from 0 for a deep drum to 1 for a hiss. */
+function tune(node, level, notes) {
+  const sound = { hits: [], level };
+  let timer, next = 0;
+  const play = () => {
+    const [wait, force, high] = notes[next++ % notes.length];
+    sound.hits = [...sound.hits.slice(-5), { at: performance.now(), force, high }];
+    timer = setTimeout(play, wait * 1000);
+  };
+  whenSeen(node, (seen) => { clearTimeout(timer); if (seen && !still.matches) play(); });
+  return sound;
+}
+const BEAT = [[.6, .95, .05], [.3, .55, .5], [.3, .3, .95], [.6, .8, .1], [.6, .6, .6]];
+const TALK = [[.24, .5, .3], [.2, .35, .6], [.34, .6, .25], [.22, .4, .45], [1.1, .55, .3], [.26, .45, .5], [.3, .6, .3], [1.4, .4, .4]];
+
+/** Two computers and what goes from the first to the second, which hears it a moment later. The button swaps them, as in the app. */
+function route(texts, notes, level, seed, swapped) {
+  const looks = { "Windows PC": "teal", MacBook: "sunset" }, node = el("div", { className: "ends" }), sound = tune(node, level, notes);
+  let names = Object.keys(looks), turns = 0;
+  if (swapped) names.reverse();
+  const ends = texts.map((text, i) => {
+    const end = { orb: ball(seed + i * 7.3, looks[names[i]], node, sound, i * 220), name: el("b", { textContent: names[i] }) };
+    node.append(el("div", {}, end.orb.node, el("span", { className: "soft", textContent: text }), end.name));
+    return end;
+  });
+  const swap = el("button", { type: "button", ariaLabel: "Swap the two computers", title: "Swap" });
+  swap.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 8.5h14M14.5 4.5l4 4-4 4M19.5 15.5h-14M9.5 11.5l-4 4 4 4"/></svg>';
+  swap.onclick = () => {
+    names.reverse();
+    swap.firstChild.style.rotate = ++turns * 180 + "deg";
+    ends.forEach(({ orb, name }, i) => { orb.wear(looks[names[i]], sound); name.textContent = names[i]; });
+  };
+  node.append(swap);
+  return node;
+}
+
+/** The large page has both ways that sound can go, and the scenes from one side of the window to the other. */
 function colourWide() {
+  document.querySelector(".routes").append(route(["Playing on", "Heard on"], BEAT, .5, 11), route(["Microphone on", "Used on"], TALK, .3, 31, true));
   const row = document.querySelector("#switch .row");
   row.append(...SCENES.map((one) => scene(one)));
   roll(row, 1.38, .14, .04, .5); // slower, as it is so much wider
@@ -486,7 +524,7 @@ function open() {
   } else {
     new IntersectionObserver(([s], watch) => { // shortly before it comes into view
       if (s.isIntersecting) { watch.disconnect(); orbs().then(colourWide); }
-    }, { rootMargin: "100% 0px" }).observe($("switch"));
+    }, { rootMargin: "100% 0px" }).observe($("routes"));
   }
 }
 narrow.addEventListener("change", open);
