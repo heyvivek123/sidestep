@@ -394,6 +394,7 @@ function colour() {
     let clock;
     whenSeen(node, (seen) => {
       node.classList.toggle("unseen", !seen); // nothing is drawn out of sight
+      if (seen) Orb.go();
       clearInterval(clock);
       if (seen && !still.matches) clock = setInterval(act, ms);
     });
