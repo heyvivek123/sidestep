@@ -267,7 +267,7 @@ function openable() {
 
 /* What comes into view arrives as in the app: one by one, from the right */
 
-const arriving = [...document.querySelectorAll(".phone article > :not(.show), .rest > *, .more h2, .capsules, .private h2, .private p, .get > *")];
+const arriving = [...document.querySelectorAll(".phone article > :not(.show), .rest > *, .more h2, .capsules, .private h2, .private > p, .tag, .get > *")];
 if (!still.matches) {
   for (const node of arriving) node.classList.add("later");
   const watch = new IntersectionObserver((seen) => {

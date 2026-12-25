@@ -22,11 +22,12 @@
   if (document.referrer.startsWith(location.origin)) document.documentElement.classList.add("inside");
 </script>
 <link rel="stylesheet" href="demo/shared.css?v=c79e420e">
-<link rel="stylesheet" href="site.css?v=3f4a50a7">
+<link rel="stylesheet" href="site.css?v=0031b99e">
 <script src="site.js?v=ac48587e" defer></script>
 <script src="demo/graphs.js?v=a85b1893" defer></script>
 <script src="demo/devices.js?v=3ecf8995" defer></script>
-<script src="home.js?v=44434ac7" defer></script>
+<script src="home.js?v=16792c0c" defer></script>
+<script src="lock.js?v=01a96654" defer></script>
 </head>
 <body>
 <a class="skip" href="#top">Skip to content</a>
@@ -183,7 +184,15 @@
 <section class="wrap">
   <div class="private aura teal">
     <h2><span class="wide">What you share stays on your network</span><span class="narrow">Stays on your network</span></h2>
-    <div><p id="code" class="dots" aria-label="A pairing code of six digits"></p><p class="wide">There is no account and no cloud service. Your computers talk to each other directly, encrypted with TLS 1.3, and only to the ones you paired with a 6&#8209;digit code.</p><p class="narrow">No account, no cloud. Only computers paired with your code can connect.</p></div>
+    <div class="safe">
+      <canvas id="lock" class="wide" aria-hidden="true"></canvas>
+      <div class="tag wide"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.6-3.8 3.4-6 7-6s6.4 2.2 7 6"/></svg><b>No account</b><span>Nothing to sign up for</span></div>
+      <div class="tag wide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.4-8A5.5 5.5 0 0 1 17 9.5a4.2 4.2 0 0 1 0 8.5z"/></svg><b>No cloud</b><span>Directly connected</span></div>
+      <div class="tag"><svg class="wide" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3"/></svg><b class="wide">Pairing code</b><p id="code" class="dots" aria-label="A pairing code of six digits"></p><span class="wide">Only for your computers</span></div>
+      <div class="tag wide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/></svg><b>Encrypted</b><span>With TLS 1.3</span></div>
+    </div>
+    <p class="wide">Your computers talk to each other directly, and only to the ones you paired.</p>
+    <p class="narrow">No account, no cloud. Only computers paired with your code can connect.</p>
   </div>
 </section>
 

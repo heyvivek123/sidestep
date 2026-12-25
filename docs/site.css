@@ -213,10 +213,36 @@ main > .tour + .balls { margin-top: calc(var(--even) - (100vh - var(--app)) / 2)
 #code .off { opacity: 0; }
 .later { opacity: 0; }
 
-.private { display: grid; grid-template-columns: 1.2fr 1fr; gap: var(--s6) clamp(32px, 6vw, 100px); align-items: end; min-height: clamp(340px, 38vw, 520px); padding: clamp(28px, 4.4vw, 64px); border-radius: var(--round-card); text-align: start; }
-.private h2 { max-width: 12ch; }
+/* The padlock and its tags. On a phone there is a coloured card with the code alone. */
+.private { display: grid; text-align: start; }
 .private p { font-size: var(--text-lead); }
-#code { margin-bottom: var(--s6); height: clamp(52px, 6vw, 84px); gap: clamp(4px, .6vw, 8px); }
+#code { gap: clamp(4px, .5vw, 6px); }
+@media (min-width: 1021px) {
+  .private { grid-template: "words lock" 1fr "more lock" 1fr / 1fr 1.2fr; gap: var(--s6) clamp(32px, 6vw, 80px); background: none; color: var(--ink); }
+  .private h2 { align-self: end; max-width: 12ch; }
+  .private > p { grid-area: more; max-width: 32ch; color: var(--soft); }
+  .safe { grid-area: lock; position: relative; height: clamp(500px, 44vw, 640px); }
+  .safe::before { content: ""; position: absolute; inset: 4% 8%; background: radial-gradient(closest-side, rgb(60 80 92 / .26), transparent); }
+  #lock { position: absolute; left: 50%; bottom: -3%; height: 118%; aspect-ratio: 1 / 1.2; translate: -50% 0; -webkit-mask: linear-gradient(#000 66%, transparent 90%); mask: linear-gradient(#000 66%, transparent 90%); pointer-events: none; }
+  .bare::before, .bare #lock { display: none; }
+  .tag { position: absolute; display: grid; grid-template-columns: auto 1fr; align-items: center; justify-items: start; gap: var(--s2) 10px; padding: var(--s4) 18px; border-radius: 22px; background: color-mix(in srgb, var(--raised) 94%, transparent); box-shadow: var(--shadow-small); }
+  .tag:nth-of-type(1) { left: 0; top: 13%; }
+  .tag:nth-of-type(2) { right: 0; top: 13%; }
+  .tag:nth-of-type(3) { left: 0; bottom: 8%; }
+  .tag:nth-of-type(4) { right: 0; bottom: 8%; }
+  .tag svg:not(.dots svg) { width: 34px; padding: var(--s2); border-radius: 50%; background: var(--ground); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .tag b { font-weight: 500; }
+  .tag > :is(span, p) { grid-column: 1 / -1; }
+  .tag > span { color: var(--soft); font-size: var(--text-small); }
+  #code { height: 40px; margin: var(--s1) 0; }
+}
+@media (min-width: 1021px) and (max-width: 1240px) {
+  .tag { padding: var(--s3) 14px; }
+  .tag b { font-size: var(--text-small); }
+  .tag svg:not(.dots svg) { width: 28px; padding: 6px; }
+  .tag > span { font-size: 13px; }
+  #code { height: 30px; gap: 3px; }
+}
 .get { display: grid; gap: var(--s6); justify-items: start; }
 .get h2 { font-size: var(--text-display); line-height: 1; max-width: 14ch; }
 
@@ -327,7 +353,8 @@ main > .page-head + * { margin-top: 0; }
 
   .private { grid-template-columns: minmax(0, 1fr); gap: var(--s6); align-content: center; justify-items: center; min-height: 0; padding: 60px var(--s6); background-size: 100% 132%; background-position: 50% 100%; text-align: center; } /* less of the pale end, for white words */
   .private h2 { font-size: clamp(27px, 7.9vw, 44px); }
-  #code { height: clamp(40px, 13.4vw, 72px); margin-bottom: var(--s5); }
+  #code { height: clamp(40px, 13.4vw, 72px); }
+  .safe + .wide + p { margin-top: calc(var(--s5) - var(--s6)); }
   .private p { font-size: var(--text-body); line-height: 1.4; max-width: 34ch; text-wrap: balance; }
   .private p.dots { max-width: 100%; }
 }
@@ -387,7 +414,7 @@ main > .page-head + * { margin-top: 0; }
 /* A contrast theme of Windows, see shared.css. */
 @media (forced-colors: active) {
   .face { border: 0; forced-color-adjust: none; }
-  .capsule, .private, .tile, .window, #elsewhere, .name { border: 1px solid; }
+  .capsule, .private, .tag, .tile, .window, #elsewhere, .name { border: 1px solid; }
   #chapters .now h3 button { outline: 3px solid Highlight; outline-offset: -3px; }
 }
 
