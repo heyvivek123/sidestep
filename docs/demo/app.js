@@ -1068,8 +1068,9 @@ function routeCard(name) {
   const end = (side) => {
     const label = el("b"), pick = el("select", { ariaLabel: text[side], onchange: (e) => change({ [side]: e.target.value }) });
     const orb = new Orb((name === "mic" ? 31 : 11) + (side === "to" ? 7.3 : 0), side === "to" ? 200 : 0); // a sound reaches the second one later
-    const tile = el("div", { className: "end ball", onpointerdown: (e) => orb.press(e) }, orb.node,
-      el("div", { className: "label" }, el("span", { className: "soft", textContent: text[side] }), el("span", { className: "name" }, label, icon("down"))), pick);
+    orb.node.onpointerdown = (e) => orb.press(e);
+    const tile = el("div", { className: "end ball" }, orb.node,
+      el("div", { className: "label" }, el("span", { className: "soft", textContent: text[side] }), el("span", { className: "name" }, label, icon("down"), pick)));
     return { tile, label, pick, orb };
   };
   const card = { from: end("from"), to: end("to"), status: badge(""), number: el("span", { className: "dots" }) };
@@ -1188,7 +1189,7 @@ function cameraCard() {
   const end = (side, text) => {
     const label = el("b"), pick = el("select", { ariaLabel: text, onchange: (e) => change({ [side]: e.target.value }) });
     const tile = el("div", { className: "end ball" },
-      el("div", { className: "label" }, el("span", { className: "soft", textContent: text }), el("span", { className: "name" }, label, icon("down"))), pick);
+      el("div", { className: "label" }, el("span", { className: "soft", textContent: text }), el("span", { className: "name" }, label, icon("down"), pick)));
     return { tile, label, pick };
   };
   cam = { from: end("from", "Camera on"), to: end("to", "Used on"), pair: new Pair(), status: badge(""), help: el("p", { className: "soft" }) };
