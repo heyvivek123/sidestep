@@ -14,7 +14,7 @@ Rybbon joins the computers on your desk, so a Mac and a PC feel like one. Move t
 screen and it carries on to the next computer, and the keyboard goes with it. Copied text, files, sound, the microphone
 and the camera cross over too. It is free, needs no account, and nothing goes through a cloud.
 
-**On this page:** [What's new](#whats-new) · [Tour](#tour) · [All features](#all-features) · [Install](#install) · [First steps](#first-steps) ·
+**On this page:** [What's new](#whats-new) · [Tour](#tour) · [Website](#website) · [All features](#all-features) · [Install](#install) · [First steps](#first-steps) ·
 [How each part works](#how-each-part-works) · [Limits](#limits-in-this-version) · [Security](#security) · [Code](#code)
 
 ## What's new
@@ -22,7 +22,7 @@ and the camera cross over too. It is free, needs no account, and nothing goes th
 | Version | What changed |
 | --- | --- |
 | **0.20** | **A new quick panel:** the computers and scenes as balls of colour, and round buttons for sound, microphone, camera, second screen, files, the other screen, cursor lock and low power, with the volume. Cmd+Q or Ctrl+Q in it quits Rybbon altogether. The icon on a Mac has no grey rim or shadow any more. |
-| **0.19** | **A Windows PC as a second screen of a Mac**, so the second screen works both ways. **Update now** no longer needs GitHub to answer twice. PCs that cannot use the quick way to capture a screen send video too. 0.19.1: the picture gets sharp again by itself when the Wi-Fi was slow for a moment, and the MacBook can be closed while the PC is its screen. |
+| **0.19** | **A Windows PC as a second screen of a Mac**, so the second screen works both ways. **Update now** no longer needs GitHub to answer twice. PCs that cannot use the quick way to capture a screen send video too. 0.19.1: the picture gets sharp again by itself when the Wi-Fi was slow for a moment, and the MacBook can be closed while the PC is its screen. 0.19.2: the picture is sharp from the start. 0.19.3: sound follows your earphones on the second screen too. |
 | **0.18** | **A second screen:** a MacBook as an extra screen of a Windows PC, over Wi-Fi. 0.18.1 made it smoother by using the quickest video encoder of the graphics card. |
 | **0.17** | **Camera and Scenes** are shown with balls of colour, and Desk and Scenes are calmer. Earphones on a USB adapter are found too. See screen stays quick when everything on it moves. |
 | **0.16** | **See screen as video**, at up to 60 frames a second, in place of single pictures. **Follow my earphones:** sound moves to the computer you plug them into. The Sound page has balls of colour that move with the sound, and there are eight new gradients. |
@@ -92,11 +92,47 @@ Set where sound and the microphone go for calls, work and films, in one press.
   <img src=".github/images/scenes.webp" alt="The Scenes page: Call, Work and Movie night, with the settings of one beside them" width="100%">
 </picture>
 
-### See screen and the quick panel
+### Quick panel
 
-| The other computer's screen, in a window that stays in front | One click in the menu bar, or by the clock on Windows |
-| :---: | :---: |
-| <picture>  <source media="(prefers-color-scheme: dark)" srcset="docs/img/peek-dark.webp">  <img src="docs/img/peek.webp" alt="A window that shows the screen of the other computer" width="560"></picture> | <picture>  <source media="(prefers-color-scheme: dark)" srcset="docs/img/quick-dark.webp">  <img src="docs/img/quick.webp" alt="The quick panel, with the computers, eight round buttons, the volume and the scenes" width="270"></picture> |
+Click the icon in the menu bar, or by the clock on Windows. Press a computer to move the cursor there, a scene to turn
+it on, or a round button for the rest. What is lime is on.
+
+<p align="center"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/quick-dark.webp">
+  <img src="docs/img/quick.webp" alt="The quick panel, with the computers, eight round buttons, the volume and the scenes" width="340">
+</picture></p>
+
+### See screen
+
+The other computer's screen as video, in a window that stays in front.
+
+<p align="center"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/peek-dark.webp">
+  <img src="docs/img/peek.webp" alt="A window that shows the screen of the other computer" width="680">
+</picture></p>
+
+## Website
+
+**[rybbon.app](https://rybbon.app/)** shows what Rybbon does, with a working copy of the app to try in the browser.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/images/website-dark.webp">
+  <img src=".github/images/website.webp" alt="The first screen of rybbon.app: One mouse and keyboard for your Mac and PC, above a monitor and a laptop" width="100%">
+</picture>
+
+Drag files into the ring, watch the scenes go round, and press the buttons of the tray to see what else there is.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/images/website-parts-dark.webp">
+  <img src=".github/images/website-parts.webp" alt="Four parts of the website: a ring of files, scenes as balls of colour in orbit, a tray with five tubes, and a padlock" width="100%">
+</picture>
+
+It has the same parts on a phone:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/images/website-phone-dark.webp">
+  <img src=".github/images/website-phone.webp" alt="Four screens of the website on a phone" width="100%">
+</picture>
 
 ## All features
 
@@ -116,7 +152,7 @@ Set where sound and the microphone go for calls, work and films, in one press.
 | **See** | See screen | The other computer's screen as video, at up to 60 frames a second |
 | | Second screen | One computer becomes an extra screen of the other, either way round |
 | | Camera | A Mac's camera, in any 64-bit call or recording program on Windows |
-| **Every day** | Quick panel | The most used switches, one click away |
+| **Every day** | Quick panel | Computers, scenes and the most used switches, one click away |
 | | Low power mode | Stops everything that moves, by hand, on low battery or on a schedule |
 | | Updates by themselves | New versions install once nothing has been in use for five minutes |
 | | Runs in the background | Also after Cmd+Q, and from login if you like |
@@ -249,8 +285,9 @@ Settings and pairing keys are stored in `%APPDATA%\Sidestep`,
 | `sidestep/screens.py`, `webcam.py` | Seeing the screen of another computer; using its camera |
 | `sidestep/second.py` | One computer as a second screen of another |
 | `sidestep/ui/graphs.js` | The live graphs, and what the balls of colour hear |
-| `sidestep/ui/orbs.js` | The balls of colour on the Sound page, which move with the sound, and on the Scenes page |
+| `sidestep/ui/orbs.js` | The balls of colour, on the Sound, Camera and Scenes pages and in the quick panel |
 | `sidestep/ui/` | The window, in plain HTML, CSS and JavaScript. The typeface is Urbanist (SIL Open Font License) |
+| `docs/` | The website, plain files without a build step |
 | `packaging/` | Icon, app and installer recipes, and tests of the built app and the camera |
 
 The camera that programs on Windows see is built from [Softcam](https://github.com/tshino/softcam) (MIT licence) by
