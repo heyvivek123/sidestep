@@ -115,10 +115,10 @@ function count() {
   const at = performance.now();
   measured = measured.filter((m) => at - m.at < 1000);
   if (measured.length < 10) return; // too few to say
-  const old = measured.map((m) => m.old).sort((a, b) => a - b)[measured.length >> 1], { codec, width, height, how } = measured.at(-1).about;
-  const took = measured.map((m) => m.about.took ?? 0).sort((a, b) => a - b)[measured.length >> 1];
-  say($("speed"), `${measured.length} per second, ${Math.round(old)} ms`);
-  $("speed").title = codec === "jpeg" ? "Pictures" : `${{ hevc: "H.265", h264: "H.264" }[codec]}, ${width} x ${height}, ${Math.round(took)} ms to make, ${how}`;
+  const usual = (of) => Math.round(measured.map(of).sort((a, b) => a - b)[measured.length >> 1]);
+  const { codec, width, height, how } = measured.at(-1).about;
+  say($("speed"), `${measured.length} per second, ${usual((m) => m.old)} ms`);
+  $("speed").title = codec === "jpeg" ? "Pictures" : `${{ hevc: "H.265", h264: "H.264" }[codec]}, ${width} x ${height}, ${usual((m) => m.about.took ?? 0)} ms to make, ${usual((m) => m.about.trip ?? 0)} ms there and back, ${how}`;
 }
 setInterval(count, 1000);
 
