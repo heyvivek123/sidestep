@@ -14,8 +14,19 @@ Rybbon joins the computers on your desk, so a Mac and a PC feel like one. Move t
 screen and it carries on to the next computer, and the keyboard goes with it. Copied text, files, sound, the microphone
 and the camera cross over too. It is free, needs no account, and nothing goes through a cloud.
 
-**On this page:** [Tour](#tour) · [All features](#all-features) · [Install](#install) · [First steps](#first-steps) ·
+**On this page:** [What's new](#whats-new) · [Tour](#tour) · [All features](#all-features) · [Install](#install) · [First steps](#first-steps) ·
 [How each part works](#how-each-part-works) · [Limits](#limits-in-this-version) · [Security](#security) · [Code](#code)
+
+## What's new
+
+| Version | What changed |
+| --- | --- |
+| **0.19** | **A Windows PC as a second screen of a Mac**, so the second screen works both ways. **Update now** no longer needs GitHub to answer twice. PCs that cannot use the quick way to capture a screen send video too. |
+| **0.18** | **A second screen:** a MacBook as an extra screen of a Windows PC, over Wi-Fi. 0.18.1 made it smoother by using the quickest video encoder of the graphics card. |
+| **0.17** | **Camera and Scenes** are shown with balls of colour, and Desk and Scenes are calmer. Earphones on a USB adapter are found too. See screen stays quick when everything on it moves. |
+| **0.16** | **See screen as video**, at up to 60 frames a second, in place of single pictures. **Follow my earphones:** sound moves to the computer you plug them into. The Sound page has balls of colour that move with the sound, and there are eight new gradients. |
+
+Every version is on the [releases page](https://github.com/heyvivek123/sidestep/releases).
 
 ## Tour
 
@@ -27,6 +38,21 @@ Place each screen as it stands on your desk. Move the laptop to the other side, 
   <source media="(prefers-color-scheme: dark)" srcset=".github/images/desk-dark.webp">
   <img src=".github/images/desk.webp" alt="The Desk page: a monitor and a laptop side by side, with the response time below" width="100%">
 </picture>
+
+### Second screen
+
+Turn one computer into an extra screen of the other, with one switch on the desk. Windows can be dragged there, and it
+works both ways: a MacBook for the PC, or the PC's monitor for the Mac.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/images/second-screen-dark.webp">
+  <img src=".github/images/second-screen.webp" alt="The Desk page with the MacBook chosen, and the switch Second screen, for Windows PC, turned on" width="100%">
+</picture>
+
+The computer you choose shows the extra screen over its whole display, and the bar at the bottom goes away by itself.
+Here, a Windows PC is a screen of a MacBook:
+
+<img src=".github/images/second-screen-view.webp" alt="A full display with two windows of the MacBook on it, and a bar that says: A screen of MacBook. Ctrl + Alt + Esc brings Windows PC back" width="100%">
 
 ### Sound
 
