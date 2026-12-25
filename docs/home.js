@@ -384,48 +384,30 @@ function el(tag, props = {}, ...children) {
 /** Call seen with whether any of it is on the screen, whenever that changes. */
 const whenSeen = (node, seen, threshold = 0) => new IntersectionObserver(([s]) => seen(s.isIntersecting), { threshold }).observe(node);
 
+/** They drift by themselves, and a finger pushes them about. */
 function colour() {
-  /** A press from the middle of its side, as a sound that goes through. */
-  const push = (orb, x) => {
-    const { left, top, width, height } = orb.node.getBoundingClientRect();
-    orb.press({ clientX: left + width * x, clientY: top + height / 2 });
-  };
-  const every = (node, ms, act) => {
-    let clock;
-    whenSeen(node, (seen) => {
-      node.classList.toggle("unseen", !seen); // nothing is drawn out of sight
-      if (seen) Orb.go();
-      clearInterval(clock);
-      if (seen && !still.matches) clock = setInterval(act, ms);
-    });
-  };
-
-  // Sound goes from the one to the other.
-  const [from, to] = [[11, "teal"], [18.3, "sunset"]].map(([seed, look]) => {
+  const ball = (seed, look) => {
     const orb = new Orb(seed);
     orb.wear(look);
     orb.node.onpointerdown = (e) => orb.press(e);
+    whenSeen(orb.node, (seen) => {
+      orb.node.classList.toggle("unseen", !seen); // nothing is drawn out of sight
+      if (seen) Orb.go();
+    });
     return orb;
-  });
-  $("hear").append(from.node, to.node);
-  every($("hear"), 2600, () => {
-    push(from, .75);
-    setTimeout(() => push(to, .2), 260);
-  });
-
-  // One scene after the other, or the next with a tap.
-  const scenes = [["Call", "ember"], ["Work", "green"], ["Movie night", "pink"]], ball = new Orb(52), name = el("b");
-  let now = -1;
-  const next = () => {
-    now = (now + 1) % scenes.length;
-    name.textContent = scenes[now][0];
-    ball.wear(scenes[now][1]);
-    reveal([name], 16);
   };
-  next();
-  $("scene").append(ball.node, name);
-  ball.node.onclick = next;
-  every($("scene"), 3400, next);
+
+  // What is played on the one is heard on the other.
+  const both = [ball(11, "teal"), ball(18.3, "sunset")];
+  $("hear").append(...both.map((orb) => orb.node));
+  both.forEach((orb, i) => orb.node.addEventListener("pointerdown", () => setTimeout(() => {
+    const { left, top, width, height } = both[1 - i].node.getBoundingClientRect();
+    both[1 - i].press({ clientX: left + width * (i ? .8 : .2), clientY: top + height / 2 });
+  }, 260)));
+
+  // The three scenes that Rybbon starts with.
+  $("scenes").append(...[["Call", "ember", 52], ["Work", "green", 67], ["Movie night", "pink", 41]].map(([name, look, seed]) =>
+    el("div", {}, ball(seed, look).node, el("b", { textContent: name }))));
 }
 
 let coloured = false;
