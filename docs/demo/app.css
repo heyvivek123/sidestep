@@ -586,6 +586,7 @@ dialog ol { padding-left: var(--s5); display: grid; gap: var(--s1); }
   .mates .pills { flex: none; gap: var(--s2); min-height: 0; margin: 0; padding: 0; overflow: visible; }
   .app > .dock { margin: 0 var(--s4) var(--s5); }
   .page { padding: var(--s5) var(--s4); overflow: clip visible; flex: none; }
+  .heads { font-size: var(--text-lead); white-space: nowrap; } /* four words side by side */
   .choices, .panel, .fields { grid-template-columns: minmax(0, 1fr); }
   .choices button { height: 200px; }
   .desk { height: 260px; min-height: 0; }
