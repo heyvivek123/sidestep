@@ -203,7 +203,9 @@ class SecondScreen(ExtraScreen):
         if self.of == link.id:
             return
         self._begin(self.host.config["id"], link.id)
-        link.extra, old = None, self._watch(link.id)  # what the last window knew
+        link.extra, old = None, self._watch(link.id)
+        if old:
+            old.task.cancel()  # what the last window knew, so that the new one asks anew
         self._tell(True)
         self.engine.on_extend(link.id, True)
         self.host.keep_awake()

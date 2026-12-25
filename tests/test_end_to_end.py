@@ -1116,17 +1116,21 @@ def test_the_host_as_a_second_screen_of_the_guest(pair, monkeypatch):
     wait(lambda: view()["lenders"] == [mac])
     showing = []
 
-    def window():
-        """The window over the whole screen of the host, until it is closed."""
+    def window(number, lasts):
+        """The window over the whole screen of the host, until it is closed. Its page can last a little longer."""
+        closed = []
+
         def send(about, data):
-            if not windows[-1][1]:
-                raise EOFError
+            if len(windows) > number:
+                closed.append(time.monotonic())
+                if closed[-1] - closed[0] >= lasts:
+                    raise EOFError
         with pytest.raises(EOFError):
             host.screens.film(mac, 1000, ["h264"], send, "display")
 
-    def show():
+    def show(lasts=0):
         wait(lambda: windows and windows[-1][1])
-        showing.append(threading.Thread(target=window))
+        showing.append(threading.Thread(target=window, args=(len(windows), lasts)))
         showing[-1].start()
 
     tool(HOST, "mousemove", 300, 200)
@@ -1179,6 +1183,20 @@ def test_the_host_as_a_second_screen_of_the_guest(pair, monkeypatch):
     wait(lambda: moves[-1] == (820, 600))
     showing.pop().join(5)
     host.do("switch", {})
+
+    # Off and on again, while the page of the first window still asks.
+    turn(True)
+    show(lasts=3)
+    wait(lambda: view()["status"] == "on")
+    turn(False)
+    wait(lambda: view()["status"] == "off" and not extra.now)
+    time.sleep(1)
+    turn(True)
+    show()
+    wait(lambda: view()["status"] == "on")
+    turn(False)
+    wait(lambda: view()["status"] == "off" and not extra.now)
+    showing.pop().join(5), showing.pop().join(5)
 
     # It does not work, and the window goes away again.
     extra.broken = True

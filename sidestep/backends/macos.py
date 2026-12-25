@@ -32,6 +32,9 @@ from PyObjCTools import AppHelper
 
 from .. import keymap
 
+# PyObjC looks a name up when it is first used, which fails when two threads do that at once, as with these.
+Q.CGColorSpaceCreateWithName, Q.kCGColorSpaceSRGB
+
 # name -> (generic flag, left/right specific bit)
 MODIFIERS = {
     "ControlLeft": (Q.kCGEventFlagMaskControl, 0x1),
