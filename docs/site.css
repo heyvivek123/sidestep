@@ -172,7 +172,7 @@ main > .tour + .balls { margin-top: calc(var(--even) - (100vh - var(--app)) / 2)
 
 /* Cards */
 .more { display: grid; gap: var(--gap); }
-main > .balls + .more:has(.capsules) { margin-top: var(--space); } /* as much above it as below */
+main > .balls + .more:has(.capsules) { margin-top: calc(var(--space) + 48px); } /* as much above it as there is down to the padlock */
 /* Tall ones side by side, of which one is open. What is told in it is always as wide as the open one, so that no line breaks
    anew while it opens. */
 @media (min-width: 1280px) { .more:has(.capsules) { grid-template-columns: auto minmax(0, 940px); justify-content: space-between; align-items: center; } .more:has(.capsules) h2 { white-space: nowrap; } }
