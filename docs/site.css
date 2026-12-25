@@ -53,7 +53,9 @@ main > section + section { margin-top: var(--space); }
 .nav { display: flex; align-items: center; gap: var(--s6); height: 88px; }
 .nav nav { display: flex; gap: clamp(16px, 2vw, 32px); margin-left: auto; }
 .nav nav a, .foot-links nav a { text-decoration: none; color: var(--soft); padding: var(--s3) 0; transition: color .2s; }
-.nav nav a:hover, .nav nav a[aria-current], .foot-links nav a:hover { color: var(--ink); }
+.foot-links nav a { color: var(--ink); } /* it stands on the light */
+.nav nav a:hover, .nav nav a[aria-current] { color: var(--ink); }
+.foot-links nav a:hover { text-decoration: underline; text-decoration-color: currentColor; }
 .theme { flex: none; width: var(--control); padding: 0; }
 .theme svg { width: 20px; }
 .theme .sun, [data-theme="dark"] .theme .moon { display: none; }
@@ -269,6 +271,10 @@ main > .balls + .more:has(.capsules) { margin-top: var(--space); }
 .files b { grid-area: name; font-size: 24px; font-weight: 400; line-height: 26px; letter-spacing: -.022em; }
 .files span { grid-area: need; color: var(--soft); line-height: 22px; white-space: nowrap; }
 
+/* The light at the bottom (glow.js) */
+body { position: relative; }
+.glow { position: absolute; z-index: -1; left: 0; bottom: 0; width: 100%; height: clamp(300px, 31vw, 460px); pointer-events: none; }
+@media (forced-colors: active) { .glow { display: none; } }
 .foot-links { display: grid; grid-template-columns: 1fr auto; gap: var(--s3) var(--s8); align-items: center; margin-top: var(--space); padding: var(--s8) 0 var(--s12); border-top: 1px solid var(--line); }
 .foot-links nav { display: flex; flex-wrap: wrap; gap: 0 var(--s6); }
 
