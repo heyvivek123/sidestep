@@ -456,6 +456,7 @@ function open() {
   if (coloured || !narrow.matches) return;
   coloured = true;
   document.head.append(el("script", { src: $("phone").dataset.src, onload: colour }));
+  $("screens").scrollLeft = ($("screens").scrollWidth - $("screens").clientWidth) / 2; // the third of five first
 }
 narrow.addEventListener("change", open);
 open();
