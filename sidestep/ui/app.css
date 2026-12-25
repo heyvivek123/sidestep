@@ -359,7 +359,7 @@ button.screen.lifted { z-index: 3; scale: 1.08; cursor: grabbing; transition: sc
 /* Between the two, level with their middles: a quarter of the width of both, less half the gap. */
 .swap { position: absolute; z-index: 1; left: 50%; top: 0; margin-top: calc(25% - var(--s1) / 2); translate: -50% -50%; width: var(--control); padding: 0; background: var(--raised); box-shadow: 0 0 0 5px var(--card); }
 .swap svg { transition: rotate var(--spring); }
-.heads { display: flex; gap: var(--s5); font-size: var(--text-title); line-height: 1.1; letter-spacing: -.024em; }
+.heads { display: flex; align-items: center; gap: var(--s5); min-height: calc(var(--text-title) * 1.1); font-size: var(--text-lead); line-height: 1.2; letter-spacing: -.018em; } /* as high as the titles of the other pages */
 .heads button { min-height: 0; padding: 0; border-radius: var(--round-key); color: var(--soft); font: inherit; font-weight: 400; letter-spacing: inherit; }
 .heads button:hover, .heads [aria-selected="true"] { color: var(--ink); }
 .saver { display: grid; gap: var(--s3); }
@@ -368,10 +368,10 @@ button.screen.lifted { z-index: 3; scale: 1.08; cursor: grabbing; transition: sc
 .set .card.saver { padding: var(--s4); }
 .saver p { text-align: center; }
 .set input[type="time"] { width: 132px; }
-.set { columns: 2 380px; column-gap: var(--s4); margin-bottom: calc(-1 * var(--s4)); }
-.set .card { break-inside: avoid; margin-bottom: var(--s4); padding: var(--s4) var(--s5) var(--s2); }
-.set #update { margin-bottom: 0; }
-.set .start { column-span: all; padding-top: var(--s4); margin-bottom: var(--s4); }
+.set { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(380px, 40%), 1fr)); gap: var(--s4); align-items: start; }
+.set .saver { grid-row: span 2; }
+.set .card { padding: var(--s4) var(--s5) var(--s2); }
+.set .start { grid-column: 1 / -1; }
 .set h2 { padding-bottom: var(--s1); }
 .set h2 + * { border-top: 0; }
 .set label > span > .soft, .set .line-row > span > .soft, #full-label, #update-title { display: block; }
@@ -589,7 +589,9 @@ dialog ol { padding-left: var(--s5); display: grid; gap: var(--s1); }
   .mates .pills { flex: none; gap: var(--s2); min-height: 0; margin: 0; padding: 0; overflow: visible; }
   .app > .dock { margin: 0 var(--s4) var(--s5); }
   .page { padding: var(--s5) var(--s4); overflow: clip visible; flex: none; }
-  .heads { font-size: var(--text-lead); white-space: nowrap; } /* four words side by side */
+  .heads { white-space: nowrap; } /* four words side by side */
+  .set { grid-template-columns: minmax(0, 1fr); }
+  .set .saver { grid-row: auto; }
   .choices, .panel, .fields { grid-template-columns: minmax(0, 1fr); }
   .choices button { height: 200px; }
   .desk { height: 260px; min-height: 0; }
