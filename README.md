@@ -92,6 +92,15 @@ Set where sound and the microphone go for calls, work and films, in one press.
   <img src=".github/images/scenes.webp" alt="The Scenes page: Call, Work and Movie night, with the settings of one beside them" width="100%">
 </picture>
 
+### Settings
+
+Four short parts: this computer and its updates, your computers, the cursor, and low power.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/images/settings-dark.webp">
+  <img src=".github/images/settings.webp" alt="The Settings page, General: the name, appearance and colour of this computer, and updates beside them" width="100%">
+</picture>
+
 ### Quick panel
 
 Click the icon in the menu bar, or by the clock on Windows. Press a computer to move the cursor there, a scene to turn
