@@ -49,7 +49,7 @@ def pick_look(used):
 
 
 # What the main computer keeps for each of the others about its mouse and keys.
-OPTIONS = ("speed", "swap_ctrl_meta", "invert_scroll")
+OPTIONS = ("speed", "scroll_speed", "swap_ctrl_meta", "invert_scroll")
 GRID = 3  # computers sit on a grid from -3 to 3 around the main one
 
 

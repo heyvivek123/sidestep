@@ -9,7 +9,7 @@ window.demo = (() => {
   const computer = (id, name, look, os, microphones) => ({ id, name, look, os, online: true, microphones, outputs: { leaks: false, others: [], earphones: id === MAC ? ["Earphones"] : [] } });
   const mac = {
     id: MAC, name: "MacBook", os: "macos", x: 1, y: 0, look: "sunset", online: true, version: VERSION, battery: { percent: 82, charging: false },
-    delays: [1.2, 1.1, 1.3, 1.2, 1.4, 1.2, 1.1, 1.2, 1.3, 1.2], speed: 1, swap_ctrl_meta: false, invert_scroll: false,
+    delays: [1.2, 1.1, 1.3, 1.2, 1.4, 1.2, 1.1, 1.2, 1.3, 1.2], speed: 1, scroll_speed: 1, swap_ctrl_meta: false, invert_scroll: false,
   };
   const s = {
     role: "guest", id: MAC, name: "MacBook", look: "sunset", os: "macos", problem: null, fixable: false, battery: mac.battery,

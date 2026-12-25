@@ -211,7 +211,7 @@ about it again.
 
 **Change the main computer** whenever you like: choose the other one on the desk and turn on **Main computer**. Its mouse,
 trackpad and keyboard then work on all of them. Your layout, scenes and sound stay as they are, and there is no new code to type.
-Each computer remembers its own cursor speed. A Windows PC or a Mac may ask once whether Rybbon may accept connections. When the
+Each computer remembers its own cursor and scroll speed. A Windows PC or a Mac may ask once whether Rybbon may accept connections. When the
 two do not find each other, both go back to how it was within half a minute. Computers that are off at that moment come back once
 the first one is the main computer again.
 

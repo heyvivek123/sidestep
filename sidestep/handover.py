@@ -65,7 +65,7 @@ class Handover:
         x, y = link.options["x"], link.options["y"]
         devices = {here: {"look": self.config["look"], "name": self.config["name"], "os": self.engine.backend.os_name,
                           "token": link.options["token"], "x": -x, "y": -y,
-                          "speed": 1.0, "swap_ctrl_meta": link.options["swap_ctrl_meta"], "invert_scroll": False}}
+                          "speed": 1.0, "scroll_speed": 1.0, "swap_ctrl_meta": link.options["swap_ctrl_meta"], "invert_scroll": False}}
         for id_, other in others.items():
             devices[id_] = {**other.options, "token": tokens[id_], "x": other.options["x"] - x, "y": other.options["y"] - y}
 

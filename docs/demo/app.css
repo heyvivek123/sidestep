@@ -308,11 +308,14 @@ button.screen.lifted { z-index: 3; scale: 1.08; cursor: grabbing; transition: sc
 .lines > .under { padding-bottom: var(--s4); border: 0; }
 .extend .soft { display: block; font-size: var(--text-small); }
 .rows .under label { min-height: 44px; border: 0; color: var(--soft); }
-.rows .under input[type="range"] { flex: 1; width: auto; min-width: 0; }
+.under .bar:not([hidden]) { display: grid; grid-template-columns: 6.2em 1fr 4ch; white-space: nowrap; } /* so that all bars line up */
+.under .bar[hidden] { display: none; }
+.rows .under .bar input:not(.switch) { width: 100%; min-width: 0; }
 .under label > span { min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
 .slider-line .dots { height: 16px; }
 /* The computer as a ball, with its name below, as the scenes have it. In a low window the ball is smaller */
 .panel .hero { display: grid; justify-items: center; gap: var(--s4); padding: var(--s3) 0 var(--s2); text-align: center; }
+.panel .hero .soft { max-width: none; }
 .panel .hero .orb { width: clamp(88px, 14vh, 112px); }
 .panel > button { width: 100%; flex: none; }
 .panel .two { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--s2); }

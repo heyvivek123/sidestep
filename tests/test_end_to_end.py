@@ -182,6 +182,30 @@ def test_clicks_and_scrolling_reach_the_guest(pair):
     assert seen == [(down, b) for b in (1, 2, 3, 4, 5, 8) for down in (True, False)]
 
 
+def test_scroll_speed(pair):
+    host, guest = pair
+    cross(host)
+    sent, link = [], host.role.active
+    guest.backend.scroll = lambda dx, dy: sent.append((dx, dy))
+    wait(lambda: guest.do("state", {})["desk"])
+
+    def scroll(speed, *amounts, invert=False):
+        sent.clear()
+        for key, value in (("scroll_speed", speed), ("invert_scroll", invert)):
+            guest.do("set_device", {"id": link.id, "key": key, "value": value})  # from either window
+        for dy in amounts:
+            host.loop.call_soon_threadsafe(host.role._on_input, "scroll", 0, dy)
+        time.sleep(.2)
+        return sum(dy for _, dy in sent)
+
+    assert scroll(1, 120) == 120
+    assert scroll(2.5, 120, -240) == -300
+    assert scroll(2, 120, invert=True) == -240
+    assert scroll(9, 120) == 600  # five times at most
+    assert scroll(.25, *[3] * 40) == 30  # small movements add up
+    assert all(type(v) is int for pair in sent for v in pair)
+
+
 def test_escape_hotkey_returns_and_releases_keys(pair):
     host, guest = pair
     cross(host)
@@ -1254,7 +1278,9 @@ def test_the_host_as_a_second_screen_of_the_guest(pair, monkeypatch):
 
 
 def main_of(engine):
-    """The main computer, once this one is on a desk with everybody there."""
+    """The main computer, once this one is on a desk with everybody there, and done with any change."""
+    if engine.handover._task and not engine.handover._task.done():
+        return None
     state = engine.do("state", {})
     desk = state if state["role"] == "host" else state["desk"]
     return desk and desk.get("online", True) and all(d["online"] for d in desk["devices"]) and desk["devices"] and desk["id"]

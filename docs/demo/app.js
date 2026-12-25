@@ -676,7 +676,7 @@ function renderPanel(d) {
   panel.leading.onchange = () => run("set_main", { id: d.main ? others[0].id : d.id });
   panel.colour.show(d.look);
   if (d.main) return;
-  if (document.activeElement !== panel.speed) panel.showSpeed(panel.speed.value = d.speed);
+  for (const [key, bar] of Object.entries(panel.speeds)) bar.show(d[key] ?? 1);
   for (const [key, box] of Object.entries(panel.options)) box.checked = d[key];
 }
 
@@ -701,21 +701,23 @@ function buildPanel(d) {
   const set = (key, value) => run("set_device", { id: d.id, key, value });
   const option = (key) => el("input", { type: "checkbox", className: "switch", id: key, onchange: (e) => set(key, e.target.checked) });
   if (d.main) return buildMainPanel(d);
-  const number = el("span", { className: "soft", ariaHidden: "true" });
-  const showSpeed = () => { number.textContent = Math.round(speed.value * 100) + "%"; fill(speed); };
-  const speed = el("input", {
-    type: "range", id: "speed", min: 0.25, max: 3, step: 0.05, value: d.speed,
-    oninput: showSpeed, onchange: () => set("speed", Number(speed.value)),
-  });
-  showSpeed();
+  /** A bar for how fast something is: its line, and what puts the bar where it should be. */
+  const speed = (key, name, max) => {
+    const number = el("span", { className: "soft", ariaHidden: "true" });
+    const draw = () => { number.textContent = Math.round(bar.value * 100) + "%"; fill(bar); };
+    const bar = el("input", { type: "range", id: `mouse-${key}`, min: 0.25, max, step: 0.05, oninput: draw, onchange: () => set(key, Number(bar.value)) });
+    const show = (now) => { if (document.activeElement !== bar) { bar.value = now; draw(); } };
+    show(d[key] ?? 1);
+    return { show, line: el("label", { className: "bar", hidden: d[key] === undefined }, name, bar, number) };
+  };
   panel = {
-    ...panelTop(d), speed, showSpeed,
+    ...panelTop(d), speeds: { speed: speed("speed", "Cursor speed", 3), scroll_speed: speed("scroll_speed", "Scroll speed", 5) },
     options: { swap_ctrl_meta: option("swap_ctrl_meta"), invert_scroll: option("invert_scroll") },
   };
   $("panel").replaceChildren(panel.hero, panel.jump, panel.actions,
     el("div", { className: "rows lines" }, ...panel.colour.nodes,
       ...foldLine("mouse-keys", "Mouse and keys", el("div", { className: "under" },
-        el("label", {}, "Cursor speed", speed, number),
+        ...Object.values(panel.speeds).map((one) => one.line),
         el("label", {}, `Swap Ctrl and ${{ macos: "Cmd", windows: "Windows key" }[d.os] || "Cmd or Windows key"}`, panel.options.swap_ctrl_meta),
         el("label", {}, "Reverse scrolling", panel.options.invert_scroll))), panel.lead, panel.extend),
     d.here ? "" : el("button", {

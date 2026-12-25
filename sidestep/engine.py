@@ -35,6 +35,7 @@ from .updates import Updates, number
 
 NETWORK_ERRORS = (OSError, EOFError, TimeoutError, ProtocolError)
 PAIRING_SECONDS = 300
+SCROLL_STEP = 3  # what a Mac scrolls by one pixel, of the 120 in a notch of a wheel
 SNIP = 60  # seconds for a screenshot, after which a click goes back to the other computer all the same
 PAIRING_ATTEMPTS = 5
 DIRECTIONS = {"left": (-1, 0), "right": (1, 0), "up": (0, -1), "down": (0, 1)}
@@ -49,6 +50,7 @@ SHARED = ("set_main", "move_device", "set_device", "set_look", "switch", "set_lo
           "set_camera", "set_second_screen", "use_scene", "add_scene", "change_scene", "remove_scene")
 DEVICE_OPTIONS = {
     "speed": lambda v: min(3.0, max(0.25, float(v))),
+    "scroll_speed": lambda v: min(5.0, max(0.25, float(v))),
     "swap_ctrl_meta": bool,
     "invert_scroll": bool,
 }
@@ -542,9 +544,12 @@ class Host:
 
     def __init__(self, engine):
         self.engine, self.config, self.backend = engine, engine.config, engine.backend
+        for device in self.config["devices"].values():
+            device.setdefault("scroll_speed", 1.0)  # not there before 0.21.2
         self.links = {}
         self.active = None  # Link receiving input; None while input stays here
         self.x = self.y = 0.0  # cursor position on the active guest
+        self._scrolled = [0.0, 0.0]  # what is left of it, too little to send yet
         self.keys, self.buttons = set(), set()
         self.locked = False
         self.scenes = Scenes(self)
@@ -936,7 +941,7 @@ class Host:
         devices[id_] = {
             "look": previous["look"] if previous else pick_look(used),
             "name": name or "Computer", "os": os_name, "token": pairing.token, "x": x, "y": y,
-            "speed": 1.0, "swap_ctrl_meta": False, "invert_scroll": False,
+            "speed": 1.0, "scroll_speed": 1.0, "swap_ctrl_meta": False, "invert_scroll": False,
         }
         self.config.save()
 
@@ -1273,6 +1278,7 @@ class Host:
     def _leave(self, edge, look, quiet=False):
         self.active.connection.send("leave", light=None if quiet else self._glow(edge, look))
         self.active = None
+        self._scrolled = [0.0, 0.0]
         self.keys.clear()
         self.buttons.clear()
 
@@ -1315,8 +1321,12 @@ class Host:
         link.connection.send("button", name=name, down=down)
 
     def _on_scroll(self, link, dx, dy):
-        sign = -1 if link.options["invert_scroll"] else 1
-        link.connection.send("scroll", dx=dx * sign, dy=dy * sign)
+        speed = link.options["scroll_speed"] * (-1 if link.options["invert_scroll"] else 1)
+        total = [left + moved * speed for left, moved in zip(self._scrolled, (dx, dy))]
+        whole = [round(v / SCROLL_STEP) * SCROLL_STEP for v in total]
+        self._scrolled = [v - sent for v, sent in zip(total, whole)]
+        if any(whole):
+            link.connection.send("scroll", dx=whole[0], dy=whole[1])
 
     def _on_key(self, link, name, down):
         if down == (name in self.keys):
