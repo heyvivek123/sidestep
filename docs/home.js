@@ -252,7 +252,7 @@ addEventListener("scroll", () => {
   if (!narrow.matches || still.matches || scrollY > innerHeight * 1.2) return;
   const gone = within(scrollY / innerHeight, 0, 1);
   for (const { device, id } of Object.values(computers)) {
-    device.goal = gone < .01 ? null : { yaw: device.rest.yaw + (id === "pc" ? 1.5 : -1.5) * gone, pitch: device.rest.pitch + .35 * gone };
+    device.goal = gone < .01 ? null : { yaw: device.rest.yaw + (id === "pc" ? 1.5 : -1.5) * gone, pitch: device.rest.pitch }; // not tipped, which would move their lower edge
     device.move();
   }
 }, { passive: true });
