@@ -261,7 +261,6 @@ main > .balls + .more:has(.capsules) { margin-top: var(--space); }
 
 .foot-links { display: grid; grid-template-columns: 1fr auto; gap: var(--s3) var(--s8); align-items: center; margin-top: var(--space); padding: var(--s8) 0 var(--s12); border-top: 1px solid var(--line); }
 .foot-links nav { display: flex; flex-wrap: wrap; gap: 0 var(--s6); }
-.foot-links p { grid-column: 1 / -1; }
 
 /* Download */
 .page-head { padding: clamp(24px, 5vw, 72px) 0 var(--gap); display: grid; gap: var(--s5); }
@@ -402,7 +401,6 @@ main > .page-head + * { margin-top: 0; }
   .contents a[aria-current] { color: var(--soft); } /* they do not follow along here */
   .foot-links { grid-template-columns: 1fr; justify-items: center; gap: var(--s5); padding-top: var(--s12); text-align: center; }
   .foot-links nav { justify-content: center; gap: 0 var(--s5); }
-  .foot-links p { max-width: 36ch; text-wrap: balance; }
 }
 @media (max-width: 560px) {
   .nav nav { display: none; } /* the guide is in the footer */
