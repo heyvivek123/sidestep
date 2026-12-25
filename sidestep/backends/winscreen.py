@@ -372,7 +372,7 @@ class Camera:
         for packet in packets:
             packet.took = now - begun
         if fetched is not None:
-            self._took.append((fetched, now - start))
+            self._took.append((fetched, now - start, begun))
         return packets
 
     def _best(self):
@@ -393,10 +393,13 @@ class Camera:
 
     def _judge(self):
         """Whether this way keeps up at this size. If not, another one has a turn."""
-        fetching, making = (sorted(times)[len(times) // 2] for times in zip(*self._took[TRIED // 4:]))
+        middle = lambda times: sorted(times)[len(times) // 2]
+        fetches, makes, begun = zip(*self._took[TRIED // 4:])
+        fetching, making, between = middle(fetches), middle(makes), middle([b - a for a, b in zip(begun, begun[1:])])
         self._took = deque(maxlen=0)  # once is enough
         _paces[self._from.chip, self._size(), self._way] = max(fetching, making)
-        print(f"Screen: {fetching * 1000:.1f} ms to fetch a picture, {making * 1000:.1f} to make it part of the video")
+        print(f"Screen: {fetching * 1000:.1f} ms to fetch a picture, {making * 1000:.1f} to make it part of the video, "
+              f"{between * 1000:.1f} from one to the next")
         if self._best() != self._way:
             self._start_over()
 

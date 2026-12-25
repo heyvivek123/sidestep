@@ -53,6 +53,21 @@ step(); root.mainloop()
         for one in found:
             one.free()
     screen.close()
+    copies = winscreen._Copies(area)
+    for name, what in (("copying", lambda: copies._copy(copies._maps[1][0])),
+                       ("comparing", lambda: winscreen.library("msvcrt").memcmp(copies._maps[1][1], copies._maps[1][1], copies._bytes))):
+        times = []
+        for _ in range(40):
+            begun = time.perf_counter()
+            what()
+            times.append((time.perf_counter() - begun) * 1000)
+        print(f"{name}: {sorted(times)[20]:.1f} ms, at most {max(times):.1f}")
+    copies.grab(0)
+    begun, got = time.monotonic(), 0
+    while time.monotonic() - begun < 2:
+        got += copies.grab(.5)
+    print(f"Copied, it changes {got / 2:.0f} times a second")
+    copies.close()
     quick = winscreen._Duplication
 
     def refused(area):
