@@ -389,14 +389,14 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
-/** One that drifts by itself, and that a finger or the mouse pushes about. */
-function ball(seed, look, place, sound, behind) {
-  const orb = new Orb(seed, behind);
-  orb.wear(look, sound);
+/** One that drifts by itself, and that a finger or the mouse pushes about. If it is calm, only a press does. */
+function ball(seed, look, place, calm) {
+  const orb = new Orb(seed);
+  orb.wear(look, null);
   orb.node.onpointerdown = (e) => orb.press(e);
   // Once when the mouse moves onto it, but not when it only rolls by under one that stands still.
   let over = false;
-  orb.node.onpointermove = (e) => { if (e.pointerType === "mouse" && !over) { over = true; orb.press(e); } };
+  orb.node.onpointermove = (e) => { if (!calm && e.pointerType === "mouse" && !over) { over = true; orb.press(e); } };
   orb.node.onpointerleave = () => { over = false; };
   whenSeen(place || orb.node, (seen) => {
     orb.node.classList.toggle("unseen", !seen); // nothing is drawn out of sight
@@ -413,35 +413,18 @@ const SCENES = [
 ];
 const scene = ([name, look, seed], place) => el("div", {}, ball(seed, look, place).node, el("b", { textContent: name }));
 
-/** Sound for them to move to, though nobody hears it: these notes over and over, while they are on the screen. Each says how long
-    it is until the next one, how strong it is and how high, from 0 for a deep drum to 1 for a hiss. */
-function tune(node, level, notes) {
-  const sound = { hits: [], level };
-  let timer, next = 0;
-  const play = () => {
-    const [wait, force, high] = notes[next++ % notes.length];
-    sound.hits = [...sound.hits.slice(-5), { at: performance.now(), force, high }];
-    timer = setTimeout(play, wait * 1000);
-  };
-  whenSeen(node, (seen) => { clearTimeout(timer); if (seen && !still.matches) play(); });
-  return sound;
-}
-const BEAT = [[.6, .95, .05], [.3, .55, .5], [.3, .3, .95], [.6, .8, .1], [.6, .6, .6]];
-const TALK = [[.24, .5, .3], [.2, .35, .6], [.34, .6, .25], [.22, .4, .45], [1.1, .55, .3], [.26, .45, .5], [.3, .6, .3], [1.4, .4, .4]];
-
 /** The colours of the orbs for sound, new with every visit: one of each row, so that no two look alike, in any order. */
 const any = (list) => list.splice(Math.floor(Math.random() * list.length), 1)[0];
 const rows = [["teal", "lagoon"], ["sunset", "ember", "amber", "citrus"], ["green", "meadow", "aurora"], ["violet", "pink", "garnet", "graphite"]];
 const colours = Array.from({ length: 4 }, () => any(any(rows)));
 
-/** Two computers and what goes from the first to the second. The button swaps them, as in the app. If it is sound, notes and level
-    say how they move to it, the second a moment later. */
-function route(texts, seed, [pc, mac], { notes, level, swapped } = {}) {
-  const looks = { "Windows PC": pc, MacBook: mac }, node = el("div", { className: "ends" }), sound = notes && tune(node, level, notes);
+/** Two computers and what goes from the first to the second. The button swaps them, as in the app. */
+function route(texts, seed, [pc, mac], swapped) {
+  const looks = { "Windows PC": pc, MacBook: mac }, node = el("div", { className: "ends" });
   let names = Object.keys(looks), turns = 0;
   if (swapped) names.reverse();
   const ends = texts.map((text, i) => {
-    const end = { orb: ball(seed + i * 7.3, looks[names[i]], node, sound, i * 220), name: el("b", { textContent: names[i] }) };
+    const end = { orb: ball(seed + i * 7.3, looks[names[i]], node, true), name: el("b", { textContent: names[i] }) };
     node.append(el("div", {}, end.orb.node, el("span", { className: "soft", textContent: text }), end.name));
     return end;
   });
@@ -450,7 +433,7 @@ function route(texts, seed, [pc, mac], { notes, level, swapped } = {}) {
   swap.onclick = () => {
     names.reverse();
     swap.firstChild.style.rotate = ++turns * 180 + "deg";
-    ends.forEach(({ orb, name }, i) => { orb.wear(looks[names[i]], sound); name.textContent = names[i]; });
+    ends.forEach(({ orb, name }, i) => { orb.wear(looks[names[i]], null); name.textContent = names[i]; });
   };
   node.append(swap);
   return node;
@@ -621,8 +604,8 @@ function sorting(node) {
 
 /** Files on their way, both ways that sound can go, and the scenes. */
 function colour() {
-  document.querySelector(".routes").append(route(["Playing on", "Heard on"], 11, colours, { notes: BEAT, level: .5 }),
-    route(["Microphone on", "Used on"], 31, colours.slice(2), { notes: TALK, level: .3, swapped: true }));
+  document.querySelector(".routes").append(route(["Playing on", "Heard on"], 11, colours),
+    route(["Microphone on", "Used on"], 31, colours.slice(2), true));
   sorting($("tray"));
   fillTray();
   const ring = document.querySelector("#switch .orbit");
