@@ -26,7 +26,7 @@ from .power import Power
 from .protocol import Connection, ProtocolError
 from .scenes import SceneError, Scenes
 from .screens import ScreenError, Screens
-from .second import SINCE, SecondScreen
+from .second import SINCE, LentScreen, SecondScreen, main_screen
 from .webcam import Webcam
 from .sound import ROUTES, GuestSound, HostSound
 from .transfers import MAX_IMAGE, Offer, Transfers, check_files
@@ -469,7 +469,7 @@ class Link:
 
     def __init__(self, connection, device_id, options, screen, version):
         self.connection, self.id, self.options = connection, device_id, options
-        self.width, self.height = screen
+        self.measure(screen)
         self.version = version
         self.sound = self.desk = None  # what its window last heard about sound and the desk
         self.battery = None
@@ -477,6 +477,41 @@ class Link:
 
     def speaks(self, wanted):
         return _newer(self.version, wanted)
+
+    def measure(self, message):
+        """What it says of its screens. Places are counted from the top left corner of all of them together."""
+        self.width, self.height = read_screen(message)
+        self.left, self.top = _whole((message.get("x"), message.get("y")), 2) or (0, 0)
+        # Each one is (left, top, width, height), the main one first. There can be nothing between them.
+        parts = message.get("screens")
+        parts = [_whole(part, 4) for part in parts] if isinstance(parts, list) else []
+        self.parts = parts if parts and all(map(self._fits, parts)) else [(0, 0, self.width, self.height)]
+        self.able = message.get("able") is True  # whether it can have an extra screen
+        extra = _whole(message.get("extra"), 4)
+        self.extra = extra if extra in self.parts else None  # where that is, while it has one
+
+    def _fits(self, part):
+        return part and min(part[:2]) >= 0 and min(part[2:]) > 0 and part[0] + part[2] <= self.width and part[1] + part[3] <= self.height
+
+    def part(self, x, y):
+        """The screen with this point, if it is on one."""
+        return next((p for p in self.parts if p[0] <= x < p[0] + p[2] and p[1] <= y < p[1] + p[3]), None)
+
+    def nearest(self, x, y):
+        """The screen with this point, or else the closest."""
+        away = lambda at, start, size: max(start - at, at - start - size + 1, 0)
+        return min(self.parts, key=lambda p: away(x, p[0], p[2]) ** 2 + away(y, p[1], p[3]) ** 2)
+
+    def inside(self, x, y, part=None):
+        """The closest point that is on a screen, or on that one."""
+        left, top, width, height = part or self.nearest(x, y)
+        return clamp(x, left, left + width - 1), clamp(y, top, top + height - 1)
+
+
+def _whole(values, count):
+    """This many whole numbers as they came from another computer, or None."""
+    good = isinstance(values, (list, tuple)) and len(values) == count and all(type(v) is int and abs(v) < 100_000 for v in values)
+    return tuple(values) if good else None
 
 
 def _newer(version, wanted):
@@ -674,18 +709,29 @@ class Host:
             raise UserError(str(e)) from None
 
     def do_set_second_screen(self, id, on):
-        """Have a computer be one more screen of this one."""
+        """Have a computer be one more screen of this one, or with the id of this one, have it be a screen of a guest."""
         link = self.links.get(id)
         if not on:
-            self.second.turn(link, False)
+            if self.second.id == id:
+                self.second.end()
+        elif id == self.config["id"]:
+            able = [l for l in self.links.values() if l.able]
+            if not able:
+                raise UserError("No computer that is connected can use this one as a screen. It may need the newest Rybbon.")
+            self.second.turn_around(self.active if self.active in able else able[0])
         elif not self.second.extra:
-            raise UserError("That needs a Windows PC as the main computer.")
+            raise UserError("That needs a Windows PC or a Mac as the main computer.")
         elif not link:
             raise UserError("That computer is not connected.")
         elif not link.speaks(SINCE):
             raise UserError(f"{link.options['name']} needs the newest Rybbon first.")
         else:
-            self.second.turn(link, True)
+            self.second.turn(link)
+
+    def screen_closed(self, id_):
+        """The person has closed the window that was a screen of a guest."""
+        if self.second.of == id_:
+            self.second.end()
 
     async def do_forget_device(self, id):
         self.config["devices"].pop(id, None)
@@ -696,13 +742,23 @@ class Host:
 
     def do_switch(self, id=None):
         if id is None:
-            self._go_local()
+            self._come_back()
             return
         link = self.links.get(id)
         if not link:
             raise UserError("That computer is not connected.")
-        if not self._go_to(link, link.width / 2, link.height / 2):
+        if not self._visit(link):
             raise UserError("Another program is holding the mouse or keyboard. Close any open menu and try again.")
+
+    def _visit(self, link):
+        left, top, width, height = link.parts[0]
+        return self.go_to_extra(link) if self.second.of == link.id else self._go_to(link, left + width / 2, top + height / 2)
+
+    def _come_back(self):
+        """The person wants this computer, so it is no longer a screen of another one either."""
+        self._go_local()
+        if self.second.covers():
+            self.second.end()
 
     def do_set_locked(self, locked):
         self.locked = bool(locked)
@@ -731,14 +787,17 @@ class Host:
         if digit == 0:
             self.locked = not self.locked
         elif digit == 1:
-            self._go_local()
+            self._come_back()
         elif digit - 2 < len(others) and (link := self.links.get(others[digit - 2])):
-            self._go_to(link, link.width / 2, link.height / 2)
+            self._visit(link)
 
     # Together with the other computers
 
+    def keep_awake(self):
+        self.engine.keep_awake(self.second.covers() or self.config["keep_awake"] and bool(self.links))
+
     def settings_changed(self):
-        self.engine.keep_awake(self.config["keep_awake"] and bool(self.links))
+        self.keep_awake()
         for link in self.links.values():
             link.connection.send("awake", on=self.config["keep_awake"])
 
@@ -830,7 +889,8 @@ class Host:
         return id_, hello.get("channel"), str(hello.get("app", ""))[:20]
 
     async def _connect_link(self, connection, id_, version):
-        screen = read_screen(await connection.expect("screen"))
+        screen = await connection.expect("screen")
+        read_screen(screen)
         device = self.config["devices"].get(id_)
         if not device:
             raise ProtocolError("not paired")
@@ -884,7 +944,10 @@ class Host:
             while True:
                 message = await link.connection.receive()
                 if message["t"] == "screen":
-                    link.width, link.height = read_screen(message)
+                    left, top = link.left, link.top
+                    link.measure(message)
+                    if self.active is link:  # its cursor is where it was, but may be counted from another corner now
+                        self.x, self.y = link.inside(self.x + left - link.left, self.y + top - link.top)
                 elif message["t"] == "clip":
                     await self.engine.receive_clip(("text", message.get("text")), link.id)
                 elif message["t"] == "route":
@@ -937,7 +1000,7 @@ class Host:
         if self.links.get(link.id) is link:
             del self.links[link.id]
             self.sound.dropped(link)
-            self.engine.keep_awake(self.config["keep_awake"] and bool(self.links))
+            self.keep_awake()
         if self.active is link:
             self._go_local()  # never strand the user on a computer that is gone
         await link.connection.close()
@@ -1011,7 +1074,8 @@ class Host:
         x, y = (self.active.options["x"], self.active.options["y"]) if self.active else (0, 0)
         # One that is a screen of this computer is reached as such, without leaving it.
         spots = {(l.options["x"], l.options["y"]): l for l in self.links.values() if l.id != self.second.id or self.second.status != "on"}
-        spots[0, 0] = "local"
+        if not self.second.covers():
+            spots[0, 0] = "local"
         while max(abs(x), abs(y)) <= GRID:
             x, y = x + dx, y + dy
             if (x, y) in spots:
@@ -1026,7 +1090,7 @@ class Host:
                 if self.active:
                     self._check_capture()
                     pause = 0.05
-                elif not self.locked and self.links:
+                elif not self.locked and self.links and not self.second.covers():
                     self._push(self._local_edge())
                     pause = self._pace()
             except Exception as e:  # one bad moment must not end crossing for good
@@ -1127,7 +1191,8 @@ class Host:
         if not target or self.locked or self.buttons or (not self.active and self.backend.buttons_down()):
             return
         if self.active:
-            fx, fy = self.x / self.active.width, self.y / self.active.height
+            left, top, width, height = self.active.nearest(self.x, self.y)
+            fx, fy = (self.x - left) / width, (self.y - top) / height
         else:
             if self._local_edge() != direction:
                 return
@@ -1147,6 +1212,14 @@ class Host:
         else:
             self._go_to(target, x, y, direction)
 
+    @staticmethod
+    def side_of(link):
+        """The side of a guest that faces this computer."""
+        x, y = link.options["x"], link.options["y"]
+        if abs(x) >= abs(y):
+            return "left" if x > 0 else "right"
+        return "up" if y > 0 else "down"
+
     def _towards(self, link):
         """The side of the screen with the cursor that faces another computer, or this one for None."""
         a, b = (computer.options if computer else {"x": 0, "y": 0} for computer in (self.active, link))
@@ -1163,8 +1236,8 @@ class Host:
         if self.config["edge_light"]:
             self.engine.light(edge, point, look, arriving)
 
-    def _go_to(self, link, x, y, edge=None):
-        """edge: the side the cursor leaves by, when it was pushed there."""
+    def _go_to(self, link, x, y, edge=None, quiet=False):
+        """edge: the side the cursor leaves by, when it was pushed there. quiet: without the light."""
         if self.active is link:
             return True
         self._cancel_crossing()
@@ -1175,11 +1248,19 @@ class Host:
             point = self.backend.cursor()
             if not self.backend.grab(self._captured):
                 return False
-            self._shine(edge, point, look, False)
+            if not quiet:
+                self._shine(edge, point, look, False)
         self.active, self.notice = link, None
-        self.x, self.y = clamp(x, 0, link.width - 1), clamp(y, 0, link.height - 1)
-        link.connection.send("enter", x=int(self.x), y=int(self.y), light=self._glow(light.OPPOSITE[edge], look))
+        self.x, self.y = link.inside(x, y)
+        link.connection.send("enter", x=int(self.x), y=int(self.y), light=None if quiet else self._glow(light.OPPOSITE[edge], look))
         return True
+
+    def go_to_extra(self, link):
+        """This computer is a screen of that guest: put its cursor where the one of this computer is."""
+        left, top, width, height = main_screen(self.backend)
+        x, y = self.backend.cursor() or (left + width / 2, top + height / 2)
+        part = link.extra or link.parts[0]
+        return self._go_to(link, *link.inside(part[0] + (x - left) / width * part[2], part[1] + (y - top) / height * part[3], part), quiet=True)
 
     def _leave(self, edge, look):
         self.active.connection.send("leave", light=self._glow(edge, look))
@@ -1213,9 +1294,12 @@ class Host:
     def _on_motion(self, link, dx, dy):
         speed = link.options["speed"]
         x, y = self.x + dx * speed, self.y + dy * speed
-        self.x, self.y = clamp(x, 0, link.width - 1), clamp(y, 0, link.height - 1)
+        part = link.part(x, y) or link.nearest(self.x, self.y)
+        self.x, self.y = link.inside(x, y, part)
         link.connection.send_motion(int(self.x), int(self.y))
-        self._push(None if self.buttons else self._way_out(x, y, link.width, link.height))
+        edge = None if self.buttons else self._way_out(x - part[0], y - part[1], *part[2:])
+        dx, dy = DIRECTIONS.get(edge, (0, 0))
+        self._push(None if edge and link.part(self.x + 2 * dx, self.y + 2 * dy) else edge)  # the next screen may go on there
 
     def _on_button(self, link, name, down):
         (self.buttons.add if down else self.buttons.discard)(name)
@@ -1230,7 +1314,7 @@ class Host:
             return  # auto-repeat; the guest repeats held keys by itself
         (self.keys.add if down else self.keys.discard)(name)
         if name == "Escape" and down and self._holding("Control") and self._holding("Alt"):
-            self._go_local()
+            self._come_back()
             return
         if name.startswith("Digit") and down and self._holding("Control") and self._holding("Alt"):
             self._shortcut(int(name[-1]))
@@ -1257,12 +1341,14 @@ class Guest:
         self.versions = {}  # host id -> which Rybbon it runs
         self.awake = set()  # hosts that ask this computer not to sleep, and "screen" while it is one
         self.extends = None  # the host that this computer is a screen of
+        self.second = LentScreen(self)
+        self._news = set()  # of the screens, for each host
         self.status = {}  # host id -> message explaining why it is not connected
         self.controlled_by = None
         self.keys, self.buttons = set(), set()
         self._target = self._at = None  # where the cursor goes next, and where it is
         self._last_input = 0.0
-        self._screen, self._measured = None, 0.0
+        self._screen = None  # all of them together, as the hosts know them
         self._repeat = None
         self._transport = None
         self._tasks = {}
@@ -1283,6 +1369,7 @@ class Guest:
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        await self.second.stop()
 
     def state(self):
         now = time.monotonic()
@@ -1322,7 +1409,7 @@ class Guest:
     def _take_desk(self, id_, desk):
         host = self.config["hosts"][id_]
         self.desks[id_] = desk
-        passing = ("camera", "online", "version", "battery", "delays", "locked", "active", "code", "address", "scene")
+        passing = ("camera", "second", "online", "version", "battery", "delays", "locked", "active", "code", "address", "scene")
         lasting = {k: v for k, v in desk.items() if k not in passing}
         lasting["devices"] = [{k: v for k, v in d.items() if k not in passing} for d in desk["devices"]]
         name = str(desk["name"])[:64]
@@ -1533,15 +1620,39 @@ class Guest:
 
     async def _report_screen(self, connection):
         last = battery = None
-        while True:
-            size = self.backend.screen()[2:]
-            if size != last and min(size) > 0:
-                last = size
-                connection.send("screen", w=size[0], h=size[1])  # the host expects this first
-            if last and battery != self.engine.battery:
-                battery = self.engine.battery
-                connection.send("battery", battery=battery)
-            await asyncio.sleep(2)
+        news = asyncio.Event()
+        self._news.add(news)
+        try:
+            while True:
+                screen = self.backend.screen()
+                about = self._screens(screen)
+                if about != last and min(screen[2:]) > 0:
+                    last, self._screen = about, screen
+                    connection.send("screen", **about)  # the host expects this first
+                if last and battery != self.engine.battery:
+                    battery = self.engine.battery
+                    connection.send("battery", battery=battery)
+                with contextlib.suppress(TimeoutError):
+                    async with asyncio.timeout(2):
+                        await news.wait()
+                    news.clear()
+                    last = None
+        finally:
+            self._news.discard(news)
+
+    def _screens(self, whole):
+        """What the host has to know of the screens here, see Link.measure."""
+        left, top, width, height = whole
+        place = lambda area: [int(area[0] - left), int(area[1] - top), int(area[2]), int(area[3])]
+        extra = self.second.area
+        return {"w": width, "h": height, "x": int(left), "y": int(top), "able": self.second.able(), "extra": extra and place(extra),
+                "screens": [place(area) for area in getattr(self.backend, "screens", lambda: ())()]}
+
+    def screen_changed(self, extra):
+        """There is an extra screen now, or it is somewhere else, or it is gone."""
+        self._stay_up("extra", extra)
+        for news in self._news:
+            news.set()
 
     # Files and clipboard
 
@@ -1608,7 +1719,7 @@ class Guest:
         try:
             connection = await self.open_channel(id_, "screen")
             connection.send("showing", id=m["id"])
-            await self.engine.screens.show(connection, m["width"], self.config["hosts"][id_]["name"], m.get("what"), m.get("video"))
+            await self.engine.screens.show(connection, m["width"], self.config["hosts"][id_]["name"], m.get("what"), m.get("video"), id_)
         except (*NETWORK_ERRORS, ProtocolError):
             pass  # nobody looks any more, or the other side tries again
         finally:
@@ -1675,6 +1786,8 @@ class Guest:
                     answer.set_result(m["problem"])
             elif kind == "extend":
                 self.extend(id_, bool(m["on"]))
+            elif kind == "lend":
+                self.second.turn(id_, m)
             elif kind == "awake":
                 self._stay_up(id_, bool(m["on"]))
             elif kind == "lock":
@@ -1714,9 +1827,6 @@ class Guest:
             self._move({"x": x, "y": y})
 
     def _move(self, m):
-        now = time.monotonic()
-        if now - self._measured > 0.5:  # asking every time is slow
-            self._screen, self._measured = self.backend.screen(), now
         left, top, _, _ = self._screen
         self._at = left + m["x"], top + m["y"]
         self.backend.move(*self._at)

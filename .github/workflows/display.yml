@@ -34,6 +34,9 @@ jobs:
           Import-Certificate -FilePath maker.cer -CertStoreLocation Cert:\LocalMachine\TrustedPublisher | Out-Null
       - run: python -u packaging/try_display.py
       - run: python -u packaging/try_second.py
+        if: success() || failure()
+      - run: python -u packaging/try_second.py back
+        if: success() || failure()
       - if: always()
         shell: pwsh
         run: |
@@ -53,3 +56,6 @@ jobs:
       - run: pip install -q -e .
       - run: python -u packaging/try_macdisplay.py
       - run: python -u packaging/try_second.py
+        if: success() || failure()
+      - run: python -u packaging/try_second.py back
+        if: success() || failure()

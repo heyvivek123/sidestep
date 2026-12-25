@@ -254,7 +254,7 @@ class Screens:
             name = host.config["devices"][id_]["name"]
             if of == host.config["id"]:
                 await self.show(connection, request.get("width"), name, what, request.get("video"), id_)
-            elif of in host.links and of != id_:
+            elif of in host.links and of != id_ and what != "display":  # which only this computer may ask for
                 far = await self.summon(host.links[of], request.get("width"), what, codecs(request.get("video")))
                 try:
                     await _join(connection, far)

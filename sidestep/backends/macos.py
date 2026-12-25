@@ -118,6 +118,15 @@ class MacBackend:
             AXIsProcessTrustedWithOptions({kAXTrustedCheckOptionPrompt: True})
         subprocess.Popen(["open", "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"])
 
+    def screens(self):
+        """Each as (left, top, width, height), the main one first."""
+        _, ids, count = Q.CGGetActiveDisplayList(16, None, None)
+        return [(int(r.origin.x), int(r.origin.y), int(r.size.width), int(r.size.height)) for r in map(Q.CGDisplayBounds, ids[:count])]
+
+    def extra_screen(self):
+        from . import macdisplay
+        return macdisplay if macdisplay.possible() else None
+
     def screen(self):
         _, ids, count = Q.CGGetActiveDisplayList(16, None, None)
         if not count:  # the displays are asleep

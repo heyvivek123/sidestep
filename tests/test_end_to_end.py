@@ -17,6 +17,7 @@ import pytest
 from sidestep import protocol, transfers
 from sidestep.config import Config
 from sidestep.engine import Engine, UserError
+from sidestep.screens import ScreenError
 
 pytestmark = pytest.mark.skipif(
     not sys.platform.startswith("linux") or not all(map(shutil.which, ("Xvfb", "xdotool", "xclip", "xterm"))),
@@ -962,11 +963,9 @@ def test_the_camera_needs_two_different_computers(pair):
 
 
 class Extra:
-    """Stands in for the screen that Windows can have without a monitor."""
-    PLACE = (1280, 0, 2560, 1600)
-
-    def __init__(self, there=True, allowed=True):
-        self.there, self.allowed, self.now, self.asked = there, allowed, None, []
+    """Stands in for the screen that Windows and macOS can have without a monitor."""
+    def __init__(self, there=True, allowed=True, place=(1280, 0, 2560, 1600)):
+        self.there, self.allowed, self.now, self.asked, self.place, self.broken = there, allowed, None, [], place, False
 
     def installed(self):
         return self.there
@@ -978,7 +977,9 @@ class Extra:
 
     def turn_on(self, size, side, scale):
         self.asked.append((size, side, scale and round(scale, 1)))
-        self.now = self.PLACE
+        if self.broken:
+            raise ScreenError("It did not work.")
+        self.now = self.place
         return self.now
 
     def turn_off(self):
@@ -1083,3 +1084,130 @@ def test_the_guest_as_a_second_screen(pair):
     seen.clear()
     window(lambda: any(about["status"] == "failed" for about in seen))
     assert not extra.now
+
+
+def test_the_host_as_a_second_screen_of_the_guest(pair, monkeypatch):
+    host, guest = pair
+    pc, mac, second, lent = host.config["id"], guest.config["id"], host.role.second, guest.role.second
+    view = lambda: host.do("state", {})["second"]
+    turn = lambda on, engine=host: engine.do("set_second_screen", {"id": pc, "on": on})
+    wait(lambda: guest.do("state", {})["desk"])
+    monkeypatch.setattr("sidestep.second.GRACE", 1)
+    windows, moves = [], []
+    host.on_extend = lambda id_, on: windows.append((id_ == mac, on))
+    assert not view()["lenders"]
+    with pytest.raises(UserError, match="newest Rybbon"):
+        turn(True)
+
+    # The guest is 1600 x 1200, and gets one more of 1000 x 800 on its left.
+    extra = lent.extra = Extra(place=(-1000, 0, 1000, 800))
+    guest.backend.screens = lambda: [(0, 0, 1600, 1200), *([extra.now] if extra.now else [])]
+    guest.backend.screen = lambda: (-1000, 0, 2600, 1200) if extra.now else (0, 0, 1600, 1200)
+    guest.backend.move = lambda x, y: moves.append((x, y))
+
+    class Screen(Film):
+        def __init__(self, width, near, video=()):
+            super().__init__(width, near, video)
+            self.area = extra.now or (0, 0, 1600, 1200)
+
+    guest.backend.camera = Screen
+    guest.loop.call_soon_threadsafe(guest.role.screen_changed, False)
+    wait(lambda: view()["lenders"] == [mac])
+    showing = []
+
+    def window():
+        """The window over the whole screen of the host, until it is closed."""
+        def send(about, data):
+            if not windows[-1][1]:
+                raise EOFError
+        with pytest.raises(EOFError):
+            host.screens.film(mac, 1000, ["h264"], send, "display")
+
+    def show():
+        wait(lambda: windows and windows[-1][1])
+        showing.append(threading.Thread(target=window))
+        showing[-1].start()
+
+    tool(HOST, "mousemove", 300, 200)
+    turn(True)
+    wait(lambda: windows == [(True, True)])
+    assert view()["status"] == "opening" and view()["id"] == pc and view()["of"] == mac and not extra.now
+    show()
+    # The cursor goes to where it was, but on the screen of the guest now.
+    wait(lambda: view()["status"] == "on" and moves and moves[-1] == (-700, 200))
+    assert extra.asked == [((1000, 800), "left", None)] and host.do("state", {})["active"] == mac
+    # There is nothing of the host to go to, on the side where it would be.
+    role = host.role
+    assert role._neighbour("left") is None
+    wait(lambda: guest.do("state", {})["desk"]["second"]["status"] == "on")
+    # On to the other screen of the guest, and only where the two touch.
+    move = lambda dx, dy: tool(HOST, "mousemove_relative", "--", dx, dy)
+    move(300, 0), move(300, 0), move(300, 0)
+    wait(lambda: moves[-1] == (200, 200))
+    for _ in range(4):
+        move(0, 250)
+    wait(lambda: moves[-1] == (200, 1199))
+    move(-300, 0)
+    wait(lambda: moves[-1] == (0, 1199))
+    for _ in range(3):
+        move(0, -200)
+    wait(lambda: moves[-1] == (0, 599))
+    move(-300, 0)
+    wait(lambda: moves[-1] == (-300, 599))
+    move(0, 350)
+    wait(lambda: moves[-1] == (-300, 799))
+    # The person wants the host back.
+    tool(HOST, "key", "ctrl+alt+Escape")
+    wait(lambda: view()["status"] == "off" and not extra.now and windows[-1] == (True, False))
+    assert host.do("state", {})["active"] is None and not view()["of"]
+    showing.pop().join(5)
+    assert role._neighbour("right") is role.links[mac]
+    wait(lambda: role.links[mac].width == 1600)
+
+    # From the window of the guest, while the cursor is there: it stays where it is.
+    host.do("switch", {"id": mac})
+    wait(lambda: moves[-1] == (800, 600))
+    turn(True, guest)
+    show()
+    wait(lambda: view()["status"] == "on")
+    move(10, 0)
+    wait(lambda: moves[-1] == (810, 600))
+    turn(False, guest)
+    wait(lambda: view()["status"] == "off" and not extra.now and role.links[mac].width == 1600)
+    move(10, 0)
+    wait(lambda: moves[-1] == (820, 600))
+    showing.pop().join(5)
+    host.do("switch", {})
+
+    # It does not work, and the window goes away again.
+    extra.broken = True
+    turn(True)
+    show()
+    wait(lambda: view()["status"] == "off" and host.do("state", {})["error"] == "It did not work.")
+    assert not windows[-1][1] and not extra.now
+    showing.pop().join(5)
+    extra.broken = False
+
+    # The window is closed by hand.
+    turn(True)
+    show()
+    wait(lambda: view()["status"] == "on")
+    host.loop.call_soon_threadsafe(role.screen_closed, mac)
+    wait(lambda: view()["status"] == "off" and not extra.now)
+    showing.pop().join(5)
+
+    # Nobody shows it any more, although nothing was said: the guest takes it away by itself.
+    turn(True)
+    show()
+    wait(lambda: view()["status"] == "on")
+    windows.append((True, False))
+    wait(lambda: view()["status"] == "off" and not extra.now, 12)
+    showing.pop().join(5)
+
+    # The guest is removed, and the screen of the host is its own again.
+    turn(True)
+    show()
+    wait(lambda: view()["status"] == "on")
+    host.do("forget_device", {"id": mac})
+    wait(lambda: view()["status"] == "off" and host.do("state", {})["active"] is None and not extra.now)
+    showing.pop().join(5)

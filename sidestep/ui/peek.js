@@ -12,7 +12,8 @@ const isFull = () => innerWidth >= screen.width && innerHeight >= screen.height 
 /** As many pixels as fit here, in steps, so that resizing does not keep starting over. */
 function wanted() {
   const wide = $("view").clientWidth * devicePixelRatio;
-  return [800, 1280, 1920, 2560].find((step) => wide <= step * 1.1) || (display ? 2560 : 3840);
+  if (display) return Math.min(2560, Math.round(wide)); // that screen is made for this one
+  return [800, 1280, 1920, 2560].find((step) => wide <= step * 1.1) || 3840;
 }
 
 /** The picture as large as it goes, and the cursor on it. */
@@ -32,6 +33,7 @@ function draw() {
   $("live").classList.toggle("on", live);
   say($("waiting-why"), now.status === "failed" ? now.detail : "Connecting to its screen");
   if (live && was) reveal([$("screen")]);
+  if (live && was && display) moving(8000); // to read how to get back
   if (live) fit();
 }
 
@@ -42,6 +44,9 @@ function render() {
   document.body.classList.toggle("display", display);
   $("fill").hidden = display;
   $("stop").hidden = !display;
+  // The mouse of the main computer is on the other one, so it cannot reach the button here.
+  $("way-back").hidden = !display || state.role !== "host";
+  $("way-back").textContent = `Ctrl + ${state.os === "macos" ? "Option" : "Alt"} + Esc brings ${state.name} back`;
   $("fill").textContent = isFull() ? "Make it small" : "Fill the screen";
   $("go").hidden = display || !c || !desk?.online;
   if (!c) return;
@@ -81,13 +86,19 @@ addEventListener("contextmenu", (e) => e.preventDefault());
 
 // In full screen the bar shows only while the mouse moves.
 let idle;
-const moving = () => {
+let until = 0;
+function moving(time) {
   document.body.classList.add("moving");
+  until = Math.max(until, performance.now() + time);
   clearTimeout(idle);
-  idle = setTimeout(() => document.body.classList.remove("moving"), 2200);
-};
-addEventListener("pointermove", moving);
-addEventListener("pointerdown", moving);
+  idle = setTimeout(() => document.body.classList.remove("moving"), until - performance.now());
+}
+addEventListener("pointermove", () => moving(2200));
+addEventListener("pointerdown", (e) => {
+  moving(2200);
+  // The cursor came back by itself, as after the lock screen.
+  if (display && state?.role === "host" && !e.target.closest("#bar")) run("switch", { id: of });
+});
 
 refresh();
 keepRefreshing();

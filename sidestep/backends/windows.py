@@ -78,6 +78,8 @@ SetThreadPriority = _declare(kernel32, "SetThreadPriority", w.BOOL, w.HANDLE, ct
 ForegroundWindow = _declare(user32, "GetForegroundWindow", w.HWND)
 MonitorFromWindow = _declare(user32, "MonitorFromWindow", w.HMONITOR, w.HWND, w.DWORD)
 MonitorInfo = _declare(user32, "GetMonitorInfoW", w.BOOL, w.HMONITOR, w.LPVOID)
+MonitorSeen = ctypes.WINFUNCTYPE(w.BOOL, w.HMONITOR, w.HDC, ctypes.POINTER(w.RECT), w.LPARAM)
+EnumMonitors = _declare(user32, "EnumDisplayMonitors", w.BOOL, w.HDC, w.LPVOID, MonitorSeen, w.LPARAM)
 WindowRect = _declare(user32, "GetWindowRect", w.BOOL, w.HWND, ctypes.POINTER(w.RECT))
 WindowLong = _declare(user32, "GetWindowLongW", w.LONG, w.HWND, ctypes.c_int)
 ClassName = _declare(user32, "GetClassNameW", ctypes.c_int, w.HWND, w.LPWSTR, ctypes.c_int)
@@ -157,6 +159,19 @@ class WindowsBackend:
 
     def screen(self):
         return tuple(user32.GetSystemMetrics(i) for i in (76, 77, 78, 79))
+
+    def screens(self):
+        """Each as (left, top, width, height), the main one first."""
+        found = []
+
+        @MonitorSeen
+        def seen(monitor, context, rect, _):
+            r = rect.contents
+            found.append((r.left, r.top, r.right - r.left, r.bottom - r.top))
+            return True
+
+        EnumMonitors(None, None, seen, 0)
+        return sorted(found, key=lambda place: place[:2] != (0, 0))
 
     def cursor(self):
         """None while Windows hides it: on the lock screen and at administrator prompts."""

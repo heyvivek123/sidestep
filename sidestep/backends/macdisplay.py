@@ -22,10 +22,14 @@ def installed():
 
 
 def _parts():
+    return [objc.lookUpClass("CGVirtualDisplay" + name) for name in ("", "Descriptor", "Settings", "Mode")]
+
+
+def possible():
     try:
-        return [objc.lookUpClass("CGVirtualDisplay" + name) for name in ("", "Descriptor", "Settings", "Mode")]
+        return bool(_parts())
     except objc.nosuchclass_error:
-        raise ScreenError("This macOS cannot make an extra screen.") from None
+        return False
 
 
 def _active():

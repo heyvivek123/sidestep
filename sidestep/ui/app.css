@@ -653,6 +653,8 @@ dialog ol { padding-left: var(--s5); display: grid; gap: var(--s1); }
 .peek.display #view { place-items: end center; } /* what is over is black, beside the camera of a MacBook */
 .peek.full:not(.moving) { cursor: none; }
 .peek.full #bar { position: fixed; left: 50%; bottom: 28px; translate: -50% 0; padding: var(--s2); border-radius: var(--round-card); background: var(--ground); transition: opacity .3s; }
+#way-back { color: var(--soft); font-size: var(--text-small); white-space: nowrap; }
+.peek.full #way-back { margin-right: var(--s3); }
 .peek.full #bar .badge { margin: 0 0 0 var(--s2); }
 .peek.full #speed { margin-right: var(--s3); }
 .peek.full:not(.moving) #bar { opacity: 0; pointer-events: none; }
