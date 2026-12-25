@@ -620,6 +620,7 @@ function colourWide() {
   document.querySelector(".routes").append(route(["Playing on", "Heard on"], 11, colours, { notes: BEAT, level: .5 }),
     route(["Microphone on", "Used on"], 31, colours.slice(2), { notes: TALK, level: .3, swapped: true }));
   sorting($("tray"));
+  fillTray();
   const ring = document.querySelector("#switch .orbit");
   // Whether the ring is on the screen counts for all of them: Safari loses sight of single ones that go round in space.
   ring.append(...SCENES.map((one) => scene(one, ring)));
@@ -717,23 +718,65 @@ open();
 
 whenSeen($("copied"), (seen) => $("copied").classList.toggle("play", seen), .5);
 
-/* One capsule is open. The mouse opens another when it rests on it, a finger or the keyboard by pressing it. */
+/* A groove of the tray opens when the button on top of it is pressed. */
 
-const capsules = [...document.querySelectorAll(".capsule")];
-let resting;
-for (const one of capsules) {
-  const open = () => {
+const capsules = [...document.querySelectorAll(".capsule")], grooves = capsules.map((one) => one.firstElementChild);
+const LIFT = .24; // the part of its way in which the orb goes over to the groove; then it rolls down
+let roller, rolling = [];
+
+/** The orb goes from where it is to the top of the open groove, or the first time comes out of its button, and rolls down. */
+function rollDown() {
+  const n = capsules.findIndex((one) => one.classList.contains("open")), one = capsules[n], groove = grooves[n];
+  if (!roller || n < 0) return;
+  const { node } = roller;
+  if (!node.parentNode) groove.closest(".capsules").append(node);
+  const was = getComputedStyle(node).translate;
+  for (const each of rolling) each.cancel();
+  rolling = [];
+  roller.wear(one.dataset.orb);
+  const top = groove.offsetTop + 5, x = groove.offsetLeft + 5, down = groove.offsetHeight - groove.offsetWidth;
+  const at = (y) => `${x}px ${top + y}px`;
+  const first = !node.style.translate, [fromX, fromY] = was.split(" ").map(parseFloat);
+  node.style.translate = at(down);
+  if (still.matches) return;
+  const how = { duration: 1700, fill: "backwards" }, roll = "cubic-bezier(.45, .05, .35, 1)", over = "cubic-bezier(.4, 0, .3, 1)";
+  const hop = first ? [{ translate: at(0), scale: 0, easing: over }]
+    : [{ translate: `${fromX}px ${fromY || 0}px`, scale: 1, easing: over }, { scale: 1.14, offset: LIFT / 2, easing: over }];
+  const ride = node.animate([...hop, { translate: at(0), scale: 1, offset: LIFT, easing: roll }, { translate: at(down), scale: 1 }], how);
+  rolling = [ride, one.animate([{ "--at": 0 }, { "--at": 0, offset: LIFT, easing: roll }, { "--at": 1 }], how)];
+  // Its colours go round with it.
+  const [aside, before] = roller.gone;
+  const turn = () => {
+    if (rolling[0] !== ride || ride.playState !== "running") return;
+    const y = parseFloat(getComputedStyle(node).translate.split(" ")[1]) - top;
+    if (ride.currentTime > LIFT * how.duration) roller.gone = [aside, before + 1.6 * y / node.offsetWidth];
+    roller.draw();
+    requestAnimationFrame(turn);
+  };
+  turn();
+}
+
+/** The orb is there for the first press. */
+function fillTray() {
+  const tray = grooves[0].closest(".capsules");
+  roller = ball(37, capsules[0].dataset.orb, tray);
+  rollDown(); // someone was faster
+  new ResizeObserver(() => { // where it lies then
+    const groove = grooves[capsules.findIndex((one) => one.classList.contains("open"))];
+    if (groove) roller.node.style.translate = `${groove.offsetLeft + 5}px ${groove.offsetTop + 5 + groove.offsetHeight - groove.offsetWidth}px`;
+  }).observe(tray);
+}
+
+for (const [n, one] of capsules.entries()) {
+  grooves[n].querySelector("button").addEventListener("click", () => {
     for (const each of capsules) {
       each.classList.toggle("open", each === one);
       each.querySelector("button").setAttribute("aria-expanded", each === one);
     }
-  };
-  one.addEventListener("click", open);
-  one.addEventListener("pointerenter", (e) => {
-    clearTimeout(resting);
-    if (e.pointerType === "mouse") resting = setTimeout(open, 90); // not every one that it only passes
+    rollDown();
   });
 }
+
 /** The code counts on every second while it is on screen, like a digital clock. Only the dots that differ change. */
 {
   const code = $("code");
