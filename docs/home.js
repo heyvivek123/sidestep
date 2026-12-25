@@ -13,7 +13,7 @@ const within = (v, least, most) => Math.min(most, Math.max(least, v));
 
 const COLOURS = { mac: ["#ffc79f", "#f07a48", "#c98a86", "#5d8fb8"], pc: ["#c4e8ff", "#3fb0cf", "#1f8f9c", "#7fa9d8"] };
 const DEPTH = 190, SECONDS = 1.4, CURVE = [.25, .1, .25, 1];
-const strength = (t) => (t < .12 ? t / .12 * (2 - t / .12) : t < .4 ? 1 : (1 - (t - .4) / .6) ** 1.5);
+const shining = (t) => (t < .12 ? t / .12 * (2 - t / .12) : t < .4 ? 1 : (1 - (t - .4) / .6) ** 1.5);
 const ease = (t) => {
   const at = (a, b, u) => 3 * (1 - u) ** 2 * u * a + 3 * (1 - u) * u * u * b + u ** 3;
   let low = 0, high = 1;
@@ -61,7 +61,7 @@ class Light {
     this.shining = this.shining.filter((l) => time - l.start < SECONDS * 1000);
     for (const l of this.shining) {
       const t = Math.max(0, (time - l.start) / 1000 / SECONDS), gone = l.far * ease(t);
-      g.globalAlpha = strength(t);
+      g.globalAlpha = shining(t);
       for (const [first, last] of l.ways) {
         // Lay the side along the top, with the light going right.
         const way = last > first ? 1 : -1;
@@ -79,10 +79,9 @@ class Light {
 /* The computers. Dragging one turns it, dragging its name moves it, and the cursor crosses wherever they meet. */
 
 const stage = $("stage"), OTHER = { pc: "mac", mac: "pc" }, OPPOSITE = { left: "right", right: "left", top: "bottom", bottom: "top" };
-const close = innerWidth > 1020; // on a wide page they stand near its middle
-const small = matchMedia("(max-width: 800px)");
-const START = small.matches ? { pc: { x: .33, y: .33, yaw: .34 }, mac: { x: .69, y: .64, yaw: -.46 } }
-  : { pc: { x: close ? .365 : .27, y: .42, yaw: .3 }, mac: { x: close ? .64 : .74, y: .46, yaw: -.42 } };
+const narrow = matchMedia("(max-width: 1020px)"); // a phone or tablet, which has a page of its own
+const START = narrow.matches ? { pc: { x: .36, y: .37, yaw: .34 }, mac: { x: .66, y: .63, yaw: -.46 } }
+  : { pc: { x: .365, y: .42, yaw: .3 }, mac: { x: .64, y: .46, yaw: -.42 } };
 const computers = {};
 let on = null, own = false, round = 0, front = 1;
 
@@ -250,7 +249,7 @@ if (openable()) {
 
 /* There is no mouse to lean towards on a phone, so scrolling turns them. */
 addEventListener("scroll", () => {
-  if (!small.matches || still.matches || scrollY > innerHeight * 1.2) return;
+  if (!narrow.matches || still.matches || scrollY > innerHeight * 1.2) return;
   const gone = within(scrollY / innerHeight, 0, 1);
   for (const { device, id } of Object.values(computers)) {
     device.goal = gone < .01 ? null : { yaw: device.rest.yaw + (id === "pc" ? 1.5 : -1.5) * gone, pitch: device.rest.pitch + .35 * gone };
@@ -268,7 +267,7 @@ function openable() {
 
 /* What comes into view arrives as in the app: one by one, from the right */
 
-const arriving = [...document.querySelectorAll(`${innerWidth > 1020 ? "" : ".tour h2, #app, "}.more h2, .card, .private h2, .private p, .get > *`)];
+const arriving = [...document.querySelectorAll(".phone article > :not(.show), .rest > *, .more h2, .card, .private h2, .private p, .get > *")];
 if (!still.matches) {
   for (const node of arriving) node.classList.add("later");
   const watch = new IntersectionObserver((seen) => {
@@ -308,38 +307,22 @@ frame(document.querySelector(".quick"));
 
 const tour = document.querySelector(".tour"), chapters = [...document.querySelectorAll("#chapters li")], tabs = [...document.querySelectorAll("#chapters h3 button")];
 let chapter = 0;
-/** The app in its narrow window on a phone, and as wide as on a computer elsewhere. */
-const app = frame($("app"), (room) => (innerWidth > 1020 ? 1280 : Math.max(390, room)), () => {
-  inFrame(app).go(tabs[chapter].dataset.page);
-  new ResizeObserver(through).observe(app.contentDocument.querySelector(".page")); // a page has its height only once it is drawn
-});
+const app = frame($("app"), () => 1280, () => inFrame(app).go(tabs[chapter].dataset.page));
 const pin = document.querySelector(".tour-pin");
-const pinned = () => getComputedStyle(pin).position === "sticky";
 const step = () => (tour.offsetHeight - pin.offsetHeight) / chapters.length;
 
-/** On a phone, scrolling also moves down the page of the app. What it says above that stays out of sight, as this page says it too. */
-function through() {
-  const head = innerWidth <= 1020 && pinned() && inFrame(app) && [...app.contentDocument.querySelectorAll(".page header")].find((one) => one.offsetHeight);
-  if (!head) return;
-  const room = app.contentDocument.documentElement.scrollHeight - app.contentWindow.innerHeight;
-  const from = Math.min(room, head.getBoundingClientRect().bottom + 4 + app.contentWindow.scrollY), part = within((scrollY - tour.offsetTop) / step() - chapter, 0, 1);
-  app.contentWindow.scrollTo(0, from + Math.min(room - from, 320) * within((part - .3) / .55, 0, 1));
-}
-
 function follow() {
-  if (!pinned()) return;
+  if (!tour.offsetHeight) return;
   const now = within(Math.floor((scrollY - tour.offsetTop) / step()), 0, chapters.length - 1);
-  if (now === chapter) return through();
+  if (now === chapter) return;
   chapter = now;
   quiet();
-  if (narrow.matches) reveal([talk], 24, 400);
   chapters.forEach((li, i) => {
     li.classList.toggle("now", i === now);
     tabs[i].setAttribute("aria-expanded", i === now);
   });
   reveal([chapters[now].querySelector("p")], 24, 120);
   inFrame(app)?.go(tabs[now].dataset.page);
-  through();
 }
 /* The balls of colour on the Sound page answer to a press, and to the visitor's voice if they want that. It stays in this page. */
 
@@ -354,7 +337,6 @@ function quiet(note = promise) {
   talk.classList.remove("on");
   talkName.textContent = "Talk to the orbs";
   talkNote.textContent = note;
-  talk.hidden = !navigator.mediaDevices?.getUserMedia || (innerWidth <= 1020 && tabs[chapter].dataset.page !== "sound");
 }
 
 talk.onclick = async () => {
@@ -380,46 +362,81 @@ talk.onclick = async () => {
 };
 document.addEventListener("visibilitychange", () => document.hidden && ears && quiet());
 
-const narrow = matchMedia("(max-width: 1020px)");
-const placeTalk = () => {
-  if (narrow.matches) $("app").append(talk); else chapters.find((li) => li.querySelector("[data-page=sound]")).querySelector("p").append(talk);
-  quiet();
-};
-narrow.addEventListener("change", placeTalk);
-placeTalk();
-// On a phone the window lets fingers through to scroll the page, so a tap is passed on.
-$("app").addEventListener("click", (e) => {
-  if (!narrow.matches || talk.contains(e.target)) return;
-  const { left, top, width } = app.getBoundingClientRect(), scale = width / app.offsetWidth;
-  inFrame(app)?.press((e.clientX - left) / scale, (e.clientY - top) / scale);
-});
+talk.hidden = !navigator.mediaDevices?.getUserMedia;
+narrow.addEventListener("change", () => ears && quiet());
 
 addEventListener("scroll", follow, { passive: true });
 follow();
-/** Where all the pages are shown below each other, their names are headings and there is nothing to press. */
-const wide = matchMedia("(min-width: 1021px), (min-height: 500px)");
-const head = () => tabs.forEach((tab, i) => chapters[i].firstElementChild.replaceChildren(wide.matches ? tab : tab.textContent));
-wide.addEventListener("change", head);
-head();
 
 tabs.forEach((tab, i) => {
-  tab.onclick = () => scrollTo({ top: tour.offsetTop + step() * (i + (innerWidth > 1020 ? .3 : .15)), behavior: still.matches ? "auto" : "smooth" });
+  tab.onclick = () => scrollTo({ top: tour.offsetTop + step() * (i + .3), behavior: still.matches ? "auto" : "smooth" });
 });
 
-/* On a phone the cards are a row to swipe, and these dots say which one it is. */
-{
-  const row = document.querySelector(".cards"), spots = document.createElement("div");
-  spots.className = "spots";
-  spots.ariaHidden = "true";
-  spots.append(...[...row.children].map(() => document.createElement("i")));
-  row.after(spots);
-  const mark = () => {
-    const at = row.scrollWidth > row.clientWidth ? row.scrollLeft / (row.scrollWidth - row.clientWidth) : 0;
-    [...spots.children].forEach((spot, i, all) => spot.classList.toggle("now", i === Math.round(at * (all.length - 1))));
-  };
-  row.addEventListener("scroll", mark, { passive: true });
-  mark();
+/* The page for a phone, with balls of colour as in the app. They are fetched only where they are shown. */
+
+/** What orbs.js needs from the app's own code. */
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
 }
+
+/** Call seen with whether any of it is on the screen, whenever that changes. */
+const whenSeen = (node, seen, threshold = 0) => new IntersectionObserver(([s]) => seen(s.isIntersecting), { threshold }).observe(node);
+
+function colour() {
+  /** A press from the middle of its side, as a sound that goes through. */
+  const push = (orb, x) => {
+    const { left, top, width, height } = orb.node.getBoundingClientRect();
+    orb.press({ clientX: left + width * x, clientY: top + height / 2 });
+  };
+  const every = (node, ms, act) => {
+    let clock;
+    whenSeen(node, (seen) => {
+      node.classList.toggle("unseen", !seen); // nothing is drawn out of sight
+      clearInterval(clock);
+      if (seen && !still.matches) clock = setInterval(act, ms);
+    });
+  };
+
+  // Sound goes from the one to the other.
+  const [from, to] = [[11, "teal"], [18.3, "sunset"]].map(([seed, look]) => {
+    const orb = new Orb(seed);
+    orb.wear(look);
+    orb.node.onpointerdown = (e) => orb.press(e);
+    return orb;
+  });
+  $("hear").append(from.node, to.node);
+  every($("hear"), 2600, () => {
+    push(from, .75);
+    setTimeout(() => push(to, .2), 260);
+  });
+
+  // One scene after the other, or the next with a tap.
+  const scenes = [["Call", "ember"], ["Work", "green"], ["Movie night", "pink"]], ball = new Orb(52), name = el("b");
+  let now = -1;
+  const next = () => {
+    now = (now + 1) % scenes.length;
+    name.textContent = scenes[now][0];
+    ball.wear(scenes[now][1]);
+    reveal([name], 16);
+  };
+  next();
+  $("scene").append(ball.node, name);
+  ball.node.onclick = next;
+  every($("scene"), 3400, next);
+}
+
+let coloured = false;
+function open() {
+  if (coloured || !narrow.matches) return;
+  coloured = true;
+  document.head.append(el("script", { src: $("phone").dataset.src, onload: colour }));
+}
+narrow.addEventListener("change", open);
+open();
+
+whenSeen($("copied"), (seen) => $("copied").classList.toggle("play", seen), .5);
 
 /* The cards that show what they are about, once when they come into view and again under the mouse */
 
