@@ -6,8 +6,8 @@
 <p align="center">
   <a href="https://github.com/heyvivek123/sidestep/releases/latest/download/Rybbon-Mac.dmg"><b>Download for Mac</b></a> &nbsp;·&nbsp;
   <a href="https://github.com/heyvivek123/sidestep/releases/latest/download/Rybbon-Setup.exe"><b>Download for Windows</b></a> &nbsp;·&nbsp;
-  <a href="https://heyvivek123.github.io/sidestep/">Try it in your browser</a> &nbsp;·&nbsp;
-  <a href="https://heyvivek123.github.io/sidestep/guide.html">Guide</a>
+  <a href="https://rybbon.app/">Try it in your browser</a> &nbsp;·&nbsp;
+  <a href="https://rybbon.app/guide.html">Guide</a>
 </p>
 
 Rybbon joins the computers on your desk, so a Mac and a PC feel like one. Move the cursor off the edge of one
