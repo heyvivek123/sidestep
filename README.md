@@ -208,11 +208,11 @@ memory only and is empty again when Rybbon closes. It leaves out what password m
 edit it, or add a new one, which starts with the sound as it is set now. Turning a scene off brings back what was there before.
 
 **A light runs along the side** of the screen where the cursor crosses, in the colours of the computer it goes to. It stays off
-over full screen games and videos, and can be turned off with **Edge light** under **Settings**.
+over full screen games and videos, and can be turned off with **Edge light** under **Settings**, **Cursor**.
 
-**Low power mode** under **Settings** stops everything that moves on that computer: animations, the edge light and live
-graphs. It also looks for changes less often, and sends fewer frames of its screen and camera. The **Low power** tab turns it
-on by itself on low battery or on a schedule. Turning it off by hand holds until the reason has passed.
+**Low power** under **Settings** stops everything that moves on that computer: animations, the edge light and live
+graphs. It also looks for changes less often, and sends fewer frames of its screen and camera. It can also turn
+on by itself, on low battery or on a schedule. Turning it off by hand holds until the reason has passed.
 
 **Listen to one computer on another** from the **Sound** page: choose where it plays and where you hear it.
 The first computer goes quiet meanwhile, unless you keep it playing there too. Sharing a Mac's sound needs

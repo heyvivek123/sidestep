@@ -145,7 +145,8 @@ Sentence case, no full stop on buttons and labels. A button starts with a verb.
 | Share the sound, Share the microphone, Share the camera | Play the sound there |
 | Connected, Offline, Here, In control | Online |
 | Main computer: the one with the mouse and keyboard | Host, server, role |
-| Desk, Files, Sound, Camera, Scenes, Copied, Settings, Low power | Any other name for these pages |
+| Desk, Files, Sound, Camera, Scenes, Copied, Settings | Any other name for these pages |
+| General, Computers, Cursor, Low power | Any other name for the parts of Settings. Each has two cards or three, of five rows at most |
 
 Keys are named as on the main computer: Option on a Mac, Alt on Windows. Dates: 24 December 2026 in a sentence, 24 Dec in a list.
 

@@ -1452,7 +1452,7 @@ function renderShortcuts() {
   const lines = [[desk.name, "1"], ...desk.devices.slice(0, 8).map((d, i) => [d.name, String(i + 2)]),
     ["Bring the cursor back", "Esc"], ["Lock the cursor where it is", "0"]];
   keep($("shortcuts"), [keys, lines], () => lines.map(([name, key]) => el("div", { className: "line-row" },
-    el("span", { textContent: name }), el("span", { className: "keys" }, ...[...keys, key].map((k) => el("kbd", { textContent: k }))))));
+    el("span", { textContent: name }), el("span", { className: "combo" }, ...[...keys, key].map((k) => el("kbd", { textContent: k }))))));
 }
 
 function renderUpdate() {
@@ -1480,22 +1480,23 @@ function renderUpdate() {
   $("update-progress").value = u.progress;
 }
 
+const TABS = ["general", "computers", "cursor", "power"];
 let tab = "general"; // of the settings
 
-/** Low power mode, in both tabs. */
-function renderPower() {
-  const p = state.power, clock = (time) => new Date("2000-01-01T" + time).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  for (const name of ["general", "power"]) {
+function showTab() {
+  if (tab === "cursor" && !desk) tab = "general";
+  for (const name of TABS) {
     $("set-" + name).hidden = tab !== name;
     $("tab-" + name).setAttribute("aria-selected", tab === name);
     $("tab-" + name).tabIndex = tab === name ? 0 : -1;
   }
-  $("power-hint").hidden = tab !== "power";
+}
+
+function renderPower() {
+  const p = state.power, clock = (time) => new Date("2000-01-01T" + time).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   const has = Boolean(state.battery), comes = [p.battery && has && `at ${p.below}% battery`, p.schedule && `at ${clock(p.from)}`].filter(Boolean);
   const why = p.why === "hand" ? "Until you turn it off" : p.why === "battery" ? "Until this computer is charging" : p.why === "schedule" ? `Until ${clock(p.to)}`
     : p.refused ? "You turned it off for now" : comes.length ? "Turns on " + comes.join(" or ") : "";
-  say($("power-note"), why || "No animations or live graphs");
-  $("power-on").checked = p.low;
   $("power-tile").className = `aura ${state.look}`;
   say($("power-title"), p.low ? "Low power is on" : "Low power is off");
   say($("power-why"), why || (has ? `Battery at ${state.battery.percent}%` : "Turn it on whenever you like"));
@@ -1513,20 +1514,25 @@ function drawBelow() {
   drawDots($("power-below-value"), $("power-below").value + "%");
 }
 
+let ownColour; // the line with it, once built
+
 function renderSettings() {
+  showTab();
   renderPower();
   if (document.activeElement !== $("name")) $("name").value = state.name;
   $("appearance").value = state.appearance;
-  if (!$("own-look").firstChild) $("own-look").append(lookPicker("mine", (look) => run("set_look", { id: null, look })));
+  if (!ownColour) {
+    ownColour = colourLine("mine", (look) => run("set_look", { id: null, look }));
+    $("own-look").append(...ownColour.nodes);
+  }
   const guest = state.role === "guest", main = guest ? desk?.name : "this one";
   for (const node of document.querySelectorAll(".for-desk")) node.hidden = !desk;
   $("main-row").hidden = !guest || !state.hosts.length;
   say($("role-now"), guest ? "Controlled from another computer" : "Plugged into this computer");
   say($("main-name"), state.hosts?.map((h) => h.name).join(", ") || "");
-  $("look-row").hidden = !desk;
   say($("lock-label"), `Lock them all when I lock ${main}`);
   say($("full-label"), guest ? `Stay on ${main} in full screen apps` : "Stay here in full screen apps");
-  showLooks($("own-look").firstChild, state.look);
+  ownColour.show(state.look);
   $("autostart").checked = state.autostart;
   // Those are up to each computer. The rest is the same for all of them.
   for (const key of OWN) $(key).checked = state[key];
@@ -1545,7 +1551,6 @@ function drawDelay() {
 }
 
 const power = (key, value) => run("set_power", { changes: { [key]: value } });
-$("power-on").onchange = (e) => power("on", e.target.checked);
 $("power-go").onclick = () => power("on", !state.power.low);
 for (const key of ["battery", "schedule"]) $("power-" + key).onchange = (e) => power(key, e.target.checked);
 $("power-below").oninput = drawBelow;
@@ -1562,11 +1567,12 @@ for (const key of ["from", "to"]) {
   field.onblur = async () => { await save(); field.value = state.power[key]; };
   field.onkeydown = (e) => e.key === "Enter" && field.blur();
 }
-for (const name of ["general", "power"]) {
-  $("tab-" + name).onclick = () => { if (tab !== name) { tab = name; renderPower(); reveal($("set-" + name).children); } };
+for (const name of TABS) {
+  $("tab-" + name).onclick = () => { if (tab !== name) { tab = name; showTab(); reveal($("set-" + name).children); } };
   $("tab-" + name).onkeydown = (e) => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-    const other = $("tab-" + (name === "power" ? "general" : "power"));
+    const there = TABS.filter((one) => desk || one !== "cursor"), step = e.key === "ArrowLeft" ? -1 : 1;
+    const other = $("tab-" + there[(there.indexOf(name) + step + there.length) % there.length]);
     other.focus();
     other.click();
   };
@@ -1600,7 +1606,7 @@ for (const button of document.querySelectorAll("[data-role]")) {
   button.onclick = () => run("set_role", { role: button.dataset.role });
 }
 for (const button of document.querySelectorAll("[data-page]")) {
-  button.onclick = () => { adding = false; show(button.dataset.page); };
+  button.onclick = () => { adding = false; tab = "general"; show(button.dataset.page); };
 }
 $("another").onclick = () => { adding = true; show("desk"); };
 $("stop-adding").onclick = () => { adding = false; show("desk"); };

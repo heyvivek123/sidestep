@@ -7,7 +7,7 @@
 <title>Rybbon</title>
 <link rel="icon" href="../icon.png">
 <link rel="stylesheet" href="shared.css?v=c79e420e">
-<link rel="stylesheet" href="app.css?v=65c9e135">
+<link rel="stylesheet" href="app.css?v=510f04a9">
 </head>
 <body>
 <svg hidden>
@@ -209,10 +209,11 @@
       <header>
         <h1 class="unseen">Settings</h1>
         <div class="heads" role="tablist" aria-label="Settings">
-          <button role="tab" id="tab-general" aria-controls="set-general">Settings</button>
+          <button role="tab" id="tab-general" aria-controls="set-general">General</button>
+          <button role="tab" id="tab-computers" aria-controls="set-computers">Computers</button>
+          <button role="tab" id="tab-cursor" class="for-desk" aria-controls="set-cursor">Cursor</button>
           <button role="tab" id="tab-power" aria-controls="set-power">Low power</button>
         </div>
-        <p id="power-hint" class="soft">Turns off animations, the edge light and live graphs.</p>
       </header>
       <div class="set" id="set-general" role="tabpanel" aria-labelledby="tab-general">
         <div class="card rows">
@@ -225,23 +226,41 @@
               <option value="system">Match system</option>
             </select><svg><use href="#i-down"/></svg></span>
           </label>
-          <div class="line-row" id="look-row"><span>Gradient</span><div id="own-look"></div></div>
+          <div id="own-look" class="for-desk"></div>
+          <label>Start when I log in <input type="checkbox" class="switch" id="autostart"></label>
+        </div>
+        <div class="card rows" id="update">
+          <h2>Updates</h2>
+          <div class="line-row">
+            <span><span id="update-title"></span><span id="update-more" class="soft" role="status"></span></span>
+            <button id="update-go"></button>
+          </div>
+          <label id="auto-row"><span>Update automatically<span class="soft">Once nothing has been in use for 5 minutes</span></span>
+            <input type="checkbox" class="switch" id="auto_update"></label>
+          <progress id="update-progress" max="1" aria-label="Download" hidden></progress>
+        </div>
+        <div class="row start">
+          <button id="quit" class="white">Quit Rybbon</button>
+        </div>
+      </div>
+      <div class="set" id="set-computers" role="tabpanel" aria-labelledby="tab-computers">
+        <div class="card rows">
+          <h2>Connection</h2>
           <div class="line-row"><span>Mouse and keyboard<span id="role-now" class="soft"></span></span>
             <button id="change-role" class="white">Change</button></div>
           <div class="line-row" id="main-row"><span>Main computer<span id="main-name" class="soft"></span></span>
             <button id="another" class="white">Connect another</button></div>
-          <label><span>Low power mode<span id="power-note" class="soft"></span></span>
-            <input type="checkbox" class="switch" id="power-on"></label>
-          <label>Start when I log in <input type="checkbox" class="switch" id="autostart"></label>
-        </div>
-        <div class="card rows">
-          <h2>With your other computers</h2>
-          <label>Share copied text and images <input type="checkbox" class="switch" id="clipboard"></label>
-          <label>Let the others see this screen <input type="checkbox" class="switch" id="share_screen"></label>
           <label class="for-desk"><span>Keep my computers awake<span class="soft">While they are connected</span></span>
             <input type="checkbox" class="switch" id="keep_awake"></label>
           <label class="for-desk"><span id="lock-label"></span> <input type="checkbox" class="switch" id="lock_together"></label>
         </div>
+        <div class="card rows">
+          <h2>Sharing</h2>
+          <label>Share copied text and images <input type="checkbox" class="switch" id="clipboard"></label>
+          <label>Let the others see this screen <input type="checkbox" class="switch" id="share_screen"></label>
+        </div>
+      </div>
+      <div class="set" id="set-cursor" role="tabpanel" aria-labelledby="tab-cursor">
         <div class="card rows for-desk">
           <h2>Crossing the edge</h2>
           <label><span>Edge light<span id="light-note" class="soft"></span></span>
@@ -258,24 +277,12 @@
           <h2>Shortcuts</h2>
           <div id="shortcuts"></div>
         </div>
-        <div class="card rows" id="update">
-          <h2>Updates</h2>
-          <div class="line-row">
-            <span><span id="update-title"></span><span id="update-more" class="soft" role="status"></span></span>
-            <button id="update-go"></button>
-          </div>
-          <label id="auto-row"><span>Update automatically<span class="soft">Once nothing has been in use for 5 minutes</span></span>
-            <input type="checkbox" class="switch" id="auto_update"></label>
-          <progress id="update-progress" max="1" aria-label="Download" hidden></progress>
-        </div>
-        <div class="row start">
-          <button id="quit" class="white">Quit Rybbon</button>
-        </div>
       </div>
       <div class="set" id="set-power" role="tabpanel" aria-labelledby="tab-power">
         <div class="card saver">
           <div id="power-tile"><div class="label"><b id="power-title"></b><span id="power-why"></span></div></div>
           <button id="power-go"></button>
+          <p class="soft">Turns off animations, the edge light and live graphs.</p>
         </div>
         <div class="card rows" id="power-battery-card">
           <h2>On low battery</h2>
@@ -331,6 +338,6 @@
 <script src="graphs.js?v=a85b1893"></script>
 <script src="devices.js?v=830a748e"></script>
 <script src="orbs.js?v=d1dc41fc"></script>
-<script src="app.js?v=5022d9c0"></script>
+<script src="app.js?v=52c37410"></script>
 </body>
 </html>

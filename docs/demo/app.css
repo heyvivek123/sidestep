@@ -363,10 +363,12 @@ button.screen.lifted { z-index: 3; scale: 1.08; cursor: grabbing; transition: sc
 .saver .aura { display: grid; align-content: center; min-height: 190px; padding: var(--s5); }
 .saver .aura b { font-size: var(--text-tab); }
 .set .card.saver { padding: var(--s4); }
+.saver p { text-align: center; }
 .set input[type="time"] { width: 132px; }
 .set { columns: 2 380px; column-gap: var(--s4); margin-bottom: calc(-1 * var(--s4)); }
 .set .card { break-inside: avoid; margin-bottom: var(--s4); padding: var(--s4) var(--s5) var(--s2); }
-.set .start { column-span: all; margin-bottom: var(--s4); }
+.set #update { margin-bottom: 0; }
+.set .start { column-span: all; padding-top: var(--s4); margin-bottom: var(--s4); }
 .set h2 { padding-bottom: var(--s1); }
 .set h2 + * { border-top: 0; }
 .set label > span > .soft, .set .line-row > span > .soft, #full-label, #update-title { display: block; }
@@ -376,13 +378,14 @@ button.screen.lifted { z-index: 3; scale: 1.08; cursor: grabbing; transition: sc
 .set .volume input { width: 100%; }
 .set .volume + label, .set label + .volume { border-top: 1px solid var(--line); }
 .set .rows input:not(.switch, [type="range"]), .set .select { width: min(200px, 55%); }
-.set .looks { gap: var(--s3) var(--s2); margin: var(--s2) 0; }
+#own-look { border-block: 1px solid var(--line); }
+.set .looks { padding: var(--s1) 4px var(--s5); }
 .set progress { margin: var(--s1) 0 var(--s3); }
 .set .line-row button { flex: none; }
 .set .card .white { background: var(--ground); }
 .set #update-more.error { color: var(--danger); }
 #shortcuts .line-row:first-child { border-top: 0; }
-.keys { display: flex; gap: var(--s1); }
+.combo { display: flex; gap: var(--s1); }
 .route .rows { padding: 0; }
 .route .select { width: 250px; }
 .route .rows label:first-child { min-height: 44px; }
