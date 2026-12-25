@@ -161,6 +161,9 @@ class Updates:
         except urllib.error.HTTPError as e:
             if e.code == 404:
                 raise UpdateError("No versions have been published yet.") from None
+            print(f"Looking for updates: GitHub said {e.code}")
+            if e.code in (403, 429):  # it counts everyone who shares this internet connection
+                raise UpdateError("GitHub was asked too often from your internet connection. Try again in an hour.") from None
             raise UpdateError("The update server is not answering. Try again later.") from None
         except OSError:
             raise UpdateError("Rybbon could not look for updates. Check the internet connection.") from None
@@ -175,7 +178,12 @@ class Updates:
             self.error = "This copy cannot update itself. Install the new version by hand."
             return
         try:
-            await self.check()
+            try:
+                await self.check()
+            except UpdateError:
+                if not self.found:
+                    raise
+                self.error = None  # what was found before will do, its checksum is known too
             if not self.found:
                 return
             self.status, self.moved = "downloading", 0
