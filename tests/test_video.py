@@ -80,6 +80,15 @@ def test_a_busy_screen_fits_the_way_there():
     assert rate > 6 and late < 160, (rate, late)
 
 
+def test_a_still_screen_gets_sharp():
+    """However few bits there are while everything moves."""
+    size, few = (1920, 1080), 2_500_000
+    given = [video.allowed(few, size, again) for again in range(video.REPEATS, -1, -1)]
+    assert given[:video.SETTLED] == [few] * video.SETTLED  # it may just be a short pause
+    assert set(given[video.SETTLED:]) == {video.bitrate(*size)} and len(given) - video.SETTLED > 10
+    assert video.allowed(None, size, 0) is None
+
+
 def test_pictures_wait_for_the_ones_before():
     from sidestep.screens import _Way
     way = _Way()

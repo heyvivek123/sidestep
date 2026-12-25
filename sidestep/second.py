@@ -35,6 +35,11 @@ class ExtraScreen:
         self._viewers = set()  # the connections that show it
         self._lock = asyncio.Lock()
         self._giving_up = None
+        self._let_sleep()  # had the last run no time for it
+
+    def _let_sleep(self):
+        """Where a closed lid does not matter while the extra screen is there, it matters again."""
+        getattr(self.extra, "let_sleep", lambda: None)()
 
     def _wanted(self, id_, width):
         """How that computer is to have it: its size, the side of the desktop, and how large things are, or None to
@@ -162,6 +167,7 @@ class LentScreen(ExtraScreen):
         self.id = None
         if self.extra:
             await self._off()
+            self._let_sleep()
 
 
 class SecondScreen(ExtraScreen):
@@ -313,6 +319,7 @@ class SecondScreen(ExtraScreen):
         self._finish()
         if self.extra:
             await self._off()
+            self._let_sleep()
 
     def _wanted(self, id_, width):
         link = self.host.links.get(id_)

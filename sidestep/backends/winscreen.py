@@ -12,7 +12,7 @@ from ctypes import wintypes as w
 from PIL import Image
 
 from ..screens import ScreenError, shrink
-from ..video import RATE, REPEATS
+from ..video import RATE, REPEATS, allowed
 from .com import Com, Failed, P, guid, library
 
 TIMEOUT, LOST = 0x887A0027, 0x887A0026
@@ -375,7 +375,7 @@ class Camera:
             picture = self._encoder.last()
         if picture:
             key, self.key = self.key, False
-            self._next = picture, key, self.bits, begun, time.perf_counter() - begun if new else None
+            self._next = picture, key, allowed(self.bits, self._encoder.size, self._again), begun, time.perf_counter() - begun if new else None
 
     def _make(self, picture, key, bits, begun, fetched):
         """Runs beside the rest."""

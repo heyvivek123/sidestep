@@ -9,7 +9,7 @@ import pytest
 
 from sidestep.backends import winscreen
 from sidestep.backends.winscreen import WAYS, Camera
-from sidestep.video import RATE, REPEATS
+from sidestep.video import RATE, REPEATS, bitrate
 
 
 pytestmark = pytest.mark.skipif(sys.platform == "darwin", reason="the Macs of GitHub stop now and then, and this is about time")
@@ -141,13 +141,15 @@ def test_no_more_than_the_screen_shows(camera):
 
 def test_a_still_screen_gets_sharp_and_then_rests(camera):
     Chip.still = True
-    packets = film(camera, .8)
+    packets = film(camera, 1.2)
     assert [p.number for p in packets] == [1] * (1 + REPEATS)
     begun = time.monotonic()
     assert camera.take(.2) is None and .15 < time.monotonic() - begun < .35
     camera.key, camera.bits = True, 3  # a new window needs a picture that stands by itself
     packet = camera.take(.5)[0]
-    assert packet.key and packet.bits == 3 and not camera.key
+    assert packet.key and packet.bits == bitrate(2560, 1600) and not camera.key  # nothing else needs the way there
+    Chip.still = False
+    assert {p.bits for p in film(camera, .3)[2:]} == {3}  # but what moves makes do with less
 
 
 def test_the_quickest_way_stays(camera, capsys):

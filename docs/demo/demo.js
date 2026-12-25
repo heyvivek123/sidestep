@@ -18,7 +18,7 @@ window.demo = (() => {
     transfers: [], watched_by: [], controlled: false, found: [], cable: {},
     copied: [
       { id: 3, from: PC, at: start - 40, text: "Dinner on Saturday, table for four" },
-      { id: 2, from: MAC, at: start - 300, text: "https://heyvivek123.github.io/sidestep/" },
+      { id: 2, from: MAC, at: start - 300, text: "https://rybbon.app/" },
       { id: 1, from: PC, at: start - 1500, text: "Book the early train to Sintra" }],
     update: { version: VERSION, able: true, status: "idle", error: null, checked: true, latest: null, progress: 0 },
     hosts: [{ id: PC, name: "Windows PC", look: "teal", online: true, version: VERSION, status: null }],
