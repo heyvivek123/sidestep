@@ -48,8 +48,9 @@ main > section + section { margin-top: var(--space); }
 
 .nav { display: flex; align-items: center; gap: var(--s6); height: 88px; }
 .nav nav { display: flex; gap: clamp(16px, 2vw, 32px); margin-left: auto; }
-.nav nav a, .foot-links nav a { text-decoration: none; color: var(--soft); padding: var(--s3) 0; transition: color .2s; }
-.nav nav a:hover, .nav nav a[aria-current], .foot-links nav a:hover { color: var(--ink); }
+.nav nav a, .foot-links nav :is(a, button) { text-decoration: none; color: var(--soft); padding: var(--s3) 0; transition: color .2s; }
+.foot-links .look { display: none; min-height: 0; border-radius: 0; background: none; font: inherit; } /* on phones, where the bar has no room for it */
+.nav nav a:hover, .nav nav a[aria-current], .foot-links nav :is(a, button):hover { color: var(--ink); }
 .theme { flex: none; width: var(--control); padding: 0; }
 .theme svg { width: 20px; }
 .theme .sun, [data-theme="dark"] .theme .moon { display: none; }
@@ -224,16 +225,19 @@ main > .page-head + * { margin-top: 0; }
 /* A phone or tablet: one thing after the other down the middle, and no app to try, as its pages are too small to read there. */
 @media (max-width: 1020px) {
   :root { --space: clamp(96px, 13vw, 128px); --inside: 40px; } /* between two parts, and from words to their picture */
-  .wide, .tour, .more:has(.cards), .nav [href*="#features"], .again { display: none; } /* one button to download, at the top */
+  .wide, .tour, .more:has(.cards), .nav [href*="#features"] { display: none; }
   .narrow { display: block; }
 
   /* All of it on the first screen, the computers as large as they can be. */
-  .nav { height: 72px; gap: var(--s4); }
-  .hero { grid-template-columns: minmax(0, 1fr); gap: var(--s6); min-height: 0; padding: clamp(44px, 8svh, 88px) 0 0; justify-items: center; text-align: center; }
+  /* It stays in sight, with the button to download, and what scrolls goes by behind it. */
+  .nav { position: sticky; top: 0; z-index: 10; height: 72px; gap: var(--s4); }
+  .nav::before { content: ""; position: absolute; inset: 0 calc(50% - 50vw); z-index: -1; background: color-mix(in srgb, var(--ground) 84%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+  .nav .button[aria-current] { display: none; } /* it is this page */
+  .hero { grid-template-columns: minmax(0, 1fr); gap: var(--s6); min-height: 0; padding: clamp(48px, 11svh, 104px) 0 0; justify-items: center; text-align: center; }
   .hero-side { justify-items: center; gap: var(--s6); padding: 0; }
   .hero h1 { font-size: min(var(--text-display), 12.2vw); }
   .hero .lead { max-width: 32ch; color: var(--soft); text-wrap: balance; }
-  .stage { justify-self: center; align-self: center; width: min(100%, var(--size) * 1.42); margin: 0; --size: clamp(160px, min(72vw, 92svh - 380px), 520px); height: calc(var(--size) * 1.2); margin-block: calc(var(--inside) - var(--s6) + var(--size) * -.1) calc(var(--size) * -.2); padding: 0; } /* the computers are drawn from a tenth to the whole of --size */
+  .stage { justify-self: center; align-self: center; width: min(100%, var(--size) * 1.42); margin: 0; --size: clamp(160px, min(72vw, 89svh - 310px), 520px); height: calc(var(--size) * 1.2); margin-block: calc(var(--inside) - var(--s6) + var(--size) * -.1) calc(var(--size) * -.2); padding: 0; } /* the computers are drawn from a tenth to the whole of --size */
   .computer, #mac { height: var(--size); } /* room to turn */
   .stage :is(.name, .hint) { display: none; }
 
@@ -283,12 +287,13 @@ main > .page-head + * { margin-top: 0; }
   .foot-links p { max-width: 36ch; text-wrap: balance; }
 }
 @media (max-width: 560px) {
-  .nav nav { display: none; } /* the guide is in the footer */
-  .nav .theme { margin: 0 -14px 0 auto; background: none; } /* the sign itself at the edge of the page */
+  .nav nav, .nav .look { display: none; } /* they are in the footer */
+  .foot-links .look { display: inline; }
+  .nav .button { position: relative; min-height: 40px; margin-left: auto; padding: 0 18px; }
+  .nav .button::after { content: ""; position: absolute; inset: -4px 0; } /* a finger needs more than one sees */
   .page-head .buttons, .system .buttons { display: grid; width: 100%; }
   .more dl > div, .keys div { grid-template-columns: 1fr; }
   .system .button, #elsewhere .button { width: 100%; }
-  .nav .button:not(.theme) { padding: 0 var(--s4); }
 }
 /* The coloured card grows into place while it is scrolled in. */
 @media (max-width: 1020px) and (prefers-reduced-motion: no-preference) {

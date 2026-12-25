@@ -15,7 +15,8 @@ reveal(document.querySelectorAll("[data-in]"));
 /* Light or dark. The app on the front page and the computers above it follow. */
 const isDark = () => document.documentElement.dataset.theme === "dark";
 function dress() {
-  $("theme").setAttribute("aria-pressed", isDark());
+  document.querySelector(".theme").setAttribute("aria-pressed", isDark());
+  document.querySelector(".foot-links .look").textContent = isDark() ? "Light mode" : "Dark mode";
   document.querySelector("meta[name=theme-color]").content = isDark() ? "#111215" : "#eceef0";
   for (const picture of document.querySelectorAll("[data-dark]")) {
     const from = picture.localName === "source" ? "srcset" : "src";
@@ -28,11 +29,13 @@ function wear(look) {
   const change = () => { document.documentElement.dataset.theme = look; dress(); };
   if (document.startViewTransition && !still.matches) document.startViewTransition(change); else change();
 }
-$("theme").onclick = () => {
-  const look = isDark() ? "light" : "dark";
-  try { localStorage.look = look; } catch { /* then only until the page is closed */ }
-  wear(look);
-};
+for (const button of document.querySelectorAll("button.look")) {
+  button.onclick = () => {
+    const look = isDark() ? "light" : "dark";
+    try { localStorage.look = look; } catch { /* then only until the page is closed */ }
+    wear(look);
+  };
+}
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (e) => {
   try { if (localStorage.look) return; } catch { /* nothing was kept */ }
   wear(e.matches ? "dark" : "light");
