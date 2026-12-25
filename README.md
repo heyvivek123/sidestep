@@ -21,7 +21,7 @@ and the camera cross over too. It is free, needs no account, and nothing goes th
 
 | Version | What changed |
 | --- | --- |
-| **0.19** | **A Windows PC as a second screen of a Mac**, so the second screen works both ways. **Update now** no longer needs GitHub to answer twice. PCs that cannot use the quick way to capture a screen send video too. |
+| **0.19** | **A Windows PC as a second screen of a Mac**, so the second screen works both ways. **Update now** no longer needs GitHub to answer twice. PCs that cannot use the quick way to capture a screen send video too. 0.19.1: the picture gets sharp again by itself when the Wi-Fi was slow for a moment, and the MacBook can be closed while the PC is its screen. |
 | **0.18** | **A second screen:** a MacBook as an extra screen of a Windows PC, over Wi-Fi. 0.18.1 made it smoother by using the quickest video encoder of the graphics card. |
 | **0.17** | **Camera and Scenes** are shown with balls of colour, and Desk and Scenes are calmer. Earphones on a USB adapter are found too. See screen stays quick when everything on it moves. |
 | **0.16** | **See screen as video**, at up to 60 frames a second, in place of single pictures. **Follow my earphones:** sound moves to the computer you plug them into. The Sound page has balls of colour that move with the sound, and there are eight new gradients. |
