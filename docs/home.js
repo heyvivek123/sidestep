@@ -705,7 +705,7 @@ function open() {
   } else {
     new IntersectionObserver((all, watch) => { // shortly before it comes into view
       if (all.at(-1).isIntersecting) { watch.disconnect(); orbs().then(colourWide); }
-    }, { rootMargin: "100% 0px" }).observe($("routes"));
+    }, { rootMargin: "100% 0px" }).observe($("send"));
   }
 }
 narrow.addEventListener("change", open);
