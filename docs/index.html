@@ -22,12 +22,12 @@
   if (document.referrer.startsWith(location.origin)) document.documentElement.classList.add("inside");
 </script>
 <link rel="stylesheet" href="demo/shared.css?v=c79e420e">
-<link rel="stylesheet" href="site.css?v=79c1bd0b">
+<link rel="stylesheet" href="site.css?v=61271bf8">
 <script src="site.js?v=ac48587e" defer></script>
 <script src="demo/graphs.js?v=a85b1893" defer></script>
 <script src="demo/devices.js?v=3ecf8995" defer></script>
-<script src="home.js?v=93224d2a" defer></script>
-<script src="lock.js?v=dd5e160f" defer></script>
+<script src="home.js?v=3ca5849a" defer></script>
+<script src="lock.js?v=22192048" defer></script>
 </head>
 <body>
 <a class="skip" href="#top">Skip to content</a>
@@ -62,28 +62,6 @@
   </div>
 </section>
 
-<section class="wrap phone" id="phone" data-src="demo/orbs.js?v=83005fcf">
-  <article>
-    <h2>Share sound</h2>
-    <p>Your PC plays through the MacBook’s earphones, or the other way round.</p>
-    <div class="show both" id="hear"></div>
-  </article>
-  <article>
-    <h2>Copy and paste</h2>
-    <p>Text and images cross by themselves. Files arrive in Downloads.</p>
-    <div class="show" id="copied"><div class="papers" aria-hidden="true"><div class="paper teal"></div><div class="paper"><span>Copied on MacBook</span><p>Dinner on Saturday, table for four</p></div></div></div>
-  </article>
-  <article>
-    <h2>Switch scenes</h2>
-    <p>One press sets where your sound and microphone go.</p>
-    <div class="show" id="scenes"></div>
-  </article>
-  <div class="rest">
-    <h2>There’s more</h2>
-    <ul><li>MacBook camera on Windows</li><li>See the other screen</li><li>Cursor lock for games</li><li>Quick panel</li></ul>
-  </div>
-</section>
-
 <section class="tour" id="features">
   <div class="tour-pin wrap">
     <div class="tour-side">
@@ -100,28 +78,40 @@
   </div>
 </section>
 
-<section class="wide balls" id="send">
-  <header class="wrap"><h2>Send files</h2><p class="lead">Drop files or whole folders on the other computer. They go straight across your network and arrive in Downloads.</p></header>
-  <div class="wrap sorting" id="tray">
-    <div class="ring"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><p><span class="dots"></span>of 12 files<span class="soft">on Windows PC</span></p></div>
-    <p class="soft drop">Drag an orb into the ring, or press it.</p>
+<section class="wrap narrow shots">
+  <h2>See the app</h2>
+  <p>The same window on Mac and Windows.</p>
+  <div class="screens" id="screens" tabindex="0" role="region" aria-label="Pages of the app">
+    <figure><img src="img/desk.webp?v=4f0ee5f5" data-dark="img/desk-dark.webp?v=2f4944e8" width="780" height="1360" loading="lazy" alt="The Desk page: a monitor and a laptop side by side, with the response time below"><figcaption>Desk</figcaption></figure>
+    <figure><img src="img/files.webp?v=29628b4f" data-dark="img/files-dark.webp?v=493e96ce" width="780" height="1360" loading="lazy" alt="The Files page: a computer to drop files on, and a folder on its way at 66%"><figcaption>Files</figcaption></figure>
+    <figure><img src="img/sound.webp?v=a7c267ab" data-dark="img/sound-dark.webp?v=512c23a8" width="780" height="1360" loading="lazy" alt="The Sound page: two balls of colour, for where it plays and where it is heard"><figcaption>Sound</figcaption></figure>
+    <figure><img src="img/camera.webp?v=2e924391" data-dark="img/camera-dark.webp?v=21ddfead" width="780" height="1360" loading="lazy" alt="The Camera page: two balls of colour melted into one while the camera is used"><figcaption>Camera</figcaption></figure>
+    <figure><img src="img/scenes.webp?v=2040c3f4" data-dark="img/scenes-dark.webp?v=7f620f32" width="780" height="1360" loading="lazy" alt="The Scenes page: the scene Call is on, with its settings below"><figcaption>Scenes</figcaption></figure>
   </div>
 </section>
 
-<section class="wide balls" id="routes">
-  <header class="wrap"><h2>Share sound</h2><p class="lead">Your PC plays through the MacBook’s earphones, or the other way round. The microphone can cross too.</p></header>
+<section class="balls" id="send" data-src="demo/orbs.js?v=83005fcf">
+  <header class="wrap"><h2>Send files</h2><p class="lead">Drop files or whole folders on the other computer. <span class="wide">They go straight across your network and arrive in Downloads.</span></p></header>
+  <div class="wrap sorting" id="tray">
+    <div class="ring"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><p><span class="dots"></span>of 12 files<span class="soft">on Windows PC</span></p></div>
+    <p class="soft drop"><span class="wide">Drag an orb into the ring, or press it.</span><span class="narrow">Press an orb to send it.</span></p>
+  </div>
+</section>
+
+<section class="balls" id="routes">
+  <header class="wrap"><h2>Share sound</h2><p class="lead">Your PC plays through the MacBook’s earphones, or the other way round. <span class="wide">The microphone can cross too.</span></p></header>
   <div class="routes wrap"></div>
 </section>
 
-<section class="wide balls" id="switch">
-  <header class="wrap"><h2>Switch scenes</h2><p class="lead">One press sets where your sound and microphone go. Three are ready, and you can add your own.</p></header>
+<section class="balls" id="switch">
+  <header class="wrap"><h2>Switch scenes</h2><p class="lead">One press sets where your sound and microphone go. <span class="wide">Three are ready, and you can add your own.</span></p></header>
   <div class="orbit"></div>
 </section>
 
 <section class="wrap more" id="more">
   <h2>There’s more</h2>
+  <p class="lead ask">Press a button to see what else Rybbon does.</p>
   <div class="capsules">
-    <p class="lead ask">Press a button to see what else Rybbon does.</p>
     <article class="capsule" data-orb="teal">
       <div class="groove"><div class="trail teal"><h3>Second screen</h3></div><button class="sign" aria-expanded="false" aria-controls="capsule-1" aria-label="Show Second screen"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="12" height="9" rx="2"/><path d="M17 9h2.5a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2"/></svg></button></div>
       <div class="told" id="capsule-1">
@@ -165,30 +155,18 @@
   </div>
 </section>
 
-<section class="wrap narrow shots">
-  <h2>See the app</h2>
-  <p>The same window on Mac and Windows.</p>
-  <div class="screens" id="screens" tabindex="0" role="region" aria-label="Pages of the app">
-    <figure><img src="img/desk.webp?v=4f0ee5f5" data-dark="img/desk-dark.webp?v=2f4944e8" width="780" height="1360" loading="lazy" alt="The Desk page: a monitor and a laptop side by side, with the response time below"><figcaption>Desk</figcaption></figure>
-    <figure><img src="img/files.webp?v=29628b4f" data-dark="img/files-dark.webp?v=493e96ce" width="780" height="1360" loading="lazy" alt="The Files page: a computer to drop files on, and a folder on its way at 66%"><figcaption>Files</figcaption></figure>
-    <figure><img src="img/sound.webp?v=a7c267ab" data-dark="img/sound-dark.webp?v=512c23a8" width="780" height="1360" loading="lazy" alt="The Sound page: two balls of colour, for where it plays and where it is heard"><figcaption>Sound</figcaption></figure>
-    <figure><img src="img/camera.webp?v=2e924391" data-dark="img/camera-dark.webp?v=21ddfead" width="780" height="1360" loading="lazy" alt="The Camera page: two balls of colour melted into one while the camera is used"><figcaption>Camera</figcaption></figure>
-    <figure><img src="img/scenes.webp?v=2040c3f4" data-dark="img/scenes-dark.webp?v=7f620f32" width="780" height="1360" loading="lazy" alt="The Scenes page: the scene Call is on, with its settings below"><figcaption>Scenes</figcaption></figure>
-  </div>
-</section>
-
 <section class="wrap">
-  <div class="private aura teal">
+  <div class="private">
     <h2><span class="wide">What you share stays on your network</span><span class="narrow">Stays on your network</span></h2>
     <div class="safe">
-      <canvas id="lock" class="wide" aria-hidden="true"></canvas>
-      <div class="tag wide"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.6-3.8 3.4-6 7-6s6.4 2.2 7 6"/></svg><b>No account</b><span>Nothing to sign up for</span></div>
-      <div class="tag wide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.4-8A5.5 5.5 0 0 1 17 9.5a4.2 4.2 0 0 1 0 8.5z"/></svg><b>No cloud</b><span>Directly connected</span></div>
-      <div class="tag"><svg class="wide" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3"/></svg><b class="wide">Pairing code</b><p id="code" class="dots" aria-label="A pairing code of six digits"></p><span class="wide">Only for your computers</span></div>
-      <div class="tag wide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/></svg><b>Encrypted</b><span>With TLS 1.3</span></div>
+      <canvas id="lock" aria-hidden="true"></canvas>
+      <div class="tag"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.6-3.8 3.4-6 7-6s6.4 2.2 7 6"/></svg><b>No account</b><span>Nothing to sign up for</span></div>
+      <div class="tag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.4-8A5.5 5.5 0 0 1 17 9.5a4.2 4.2 0 0 1 0 8.5z"/></svg><b>No cloud</b><span>Directly connected</span></div>
+      <div class="tag"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3"/></svg><b>Pairing code</b><p id="code" class="dots" aria-label="A pairing code of six digits"></p><span>Only for your computers</span></div>
+      <div class="tag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/></svg><b>Encrypted</b><span>With TLS 1.3</span></div>
     </div>
     <p class="wide">Your computers talk to each other directly, and only to the ones you paired.</p>
-    <p class="narrow">No account, no cloud. Only computers paired with your code can connect.</p>
+    <p class="narrow">Your computers talk directly to each other.</p>
   </div>
 </section>
 

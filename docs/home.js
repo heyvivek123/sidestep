@@ -79,7 +79,7 @@ class Light {
 /* The computers. Dragging one turns it, dragging its name moves it, and the cursor crosses wherever they meet. */
 
 const stage = $("stage"), OTHER = { pc: "mac", mac: "pc" }, OPPOSITE = { left: "right", right: "left", top: "bottom", bottom: "top" };
-const narrow = matchMedia("(max-width: 1020px)"); // a phone or tablet, which has a page of its own
+const narrow = matchMedia("(max-width: 1020px)"), small = matchMedia("(max-width: 640px)"); // a phone or tablet, and a phone alone
 const START = narrow.matches ? { pc: { x: .36, y: .37, yaw: .34 }, mac: { x: .66, y: .63, yaw: -.46 } }
   : { pc: { x: .365, y: .42, yaw: .3 }, mac: { x: .64, y: .46, yaw: -.42 } };
 const computers = {};
@@ -267,7 +267,7 @@ function openable() {
 
 /* What comes into view arrives as in the app: one by one, from the right */
 
-const arriving = [...document.querySelectorAll(".phone article > :not(.show), .rest > *, .more h2, .capsules, .private h2, .private > p, .tag, .get > *")];
+const arriving = [...document.querySelectorAll((narrow.matches ? ".balls > header > *, .shots > :not(.screens), " : "") + ".more h2, .capsules, .private h2, .private > p, .tag, .get > *")];
 if (!still.matches) {
   for (const node of arriving) node.classList.add("later");
   const watch = new IntersectionObserver((seen) => {
@@ -407,20 +407,6 @@ const SCENES = [
 ];
 const scene = ([name, look, seed], place) => el("div", {}, ball(seed, look, place).node, el("b", { textContent: name }));
 
-/** The page for a phone. */
-function colourPhone() {
-  // What is played on the one is heard on the other.
-  const both = [ball(11, colours[0]), ball(18.3, colours[1])];
-  $("hear").append(...both.map((orb) => orb.node));
-  both.forEach((orb, i) => orb.node.addEventListener("pointerdown", () => setTimeout(() => {
-    const { left, top, width, height } = both[1 - i].node.getBoundingClientRect();
-    both[1 - i].press({ clientX: left + width * (i ? .8 : .2), clientY: top + height / 2 });
-  }, 260)));
-
-  $("scenes").append(...SCENES.slice(0, 3).map((one) => scene(one, $("scenes"))));
-  roll($("scenes"), 1.28, .22, .09, 1);
-}
-
 /** Sound for them to move to, though nobody hears it: these notes over and over, while they are on the screen. Each says how long
     it is until the next one, how strong it is and how high, from 0 for a deep drum to 1 for a hiss. */
 function tune(node, level, notes) {
@@ -496,8 +482,12 @@ function sorting(node) {
   /** Where a hollow is, in balls from the middle. The first starts at the top, and they go round with the clock. */
   const round = (n) => (n / 12 + turn) * 2 * Math.PI;
   const spot = (n) => [Math.sin(round(n)) * AROUND, -Math.cos(round(n)) * AROUND];
-  /** Where a file waits: in two columns at the edge of the page, one half on the right and the other straight across from it. */
+  /** Where a file waits: on a large screen in two columns at the edge of the page, one half on the right and the other straight across from it. */
   function beside(i) {
+    if (small.matches) { // in two rows below the ring, the first to leave at the ends
+      const column = [0, 5, 1, 4, 2, 3][i % 6];
+      return [((i < 6 ? column : 5 - column) - 2.5) * 1.166, 3.9 + (i < 6 ? 0 : 1.166)];
+    }
     const right = node.offsetWidth / 2 / size - .5 - (i % 6 < 3 ? STEP : 0), down = (i % 3 - 1) * STEP;
     return i < 6 ? [right, down] : [-right, -down];
   }
@@ -615,16 +605,17 @@ function sorting(node) {
   whenSeen(node, (now) => { if (now !== seen) { seen = now; next(1200); } }, .4);
 }
 
-/** The large page has both ways that sound can go, files on their way, and the scenes. */
-function colourWide() {
+/** Files on their way, both ways that sound can go, and the scenes. */
+function colour() {
   document.querySelector(".routes").append(route(["Playing on", "Heard on"], 11, colours, { notes: BEAT, level: .5 }),
     route(["Microphone on", "Used on"], 31, colours.slice(2), { notes: TALK, level: .3, swapped: true }));
   sorting($("tray"));
   fillTray();
   const ring = document.querySelector("#switch .orbit");
   // Whether the ring is on the screen counts for all of them: Safari loses sight of single ones that go round in space.
-  ring.append(...SCENES.map((one) => scene(one, ring)));
-  orbit(ring, { wide: .56, deep: 1.9, tilt: .17, gone: 0, drift: .022, pull: .1 });
+  // On a narrow screen there are fewer, on a circle that is wider than the screen, so that they stay large.
+  ring.append(...SCENES.slice(0, small.matches ? 8 : 12).map((one) => scene(one, ring)));
+  orbit(ring, { wide: () => (small.matches ? .66 : .56), deep: 1.9, tilt: .17, gone: 0, drift: .022, pull: .1 });
 }
 
 /** Something that moves on by itself while it is on the screen: faster while the page is scrolled down, and back while it is
@@ -666,7 +657,7 @@ function orbit(node, { wide, deep, tilt, ...how }) {
     item.classList.toggle("back", front < -.2);
   }));
   const start = () => {
-    far = node.clientWidth * wide;
+    far = node.clientWidth * wide();
     node.style.perspective = far * deep + "px";
     place();
   };
@@ -674,49 +665,16 @@ function orbit(node, { wide, deep, tilt, ...how }) {
   still.addEventListener("change", start);
 }
 
-/** A row without an end, that goes to the right. The style says how wide an item is, and apart how many of those it is from one
-    to the next. How far they have come is in widths of the row. */
-function roll(row, apart, gone, drift, pull) {
-  const items = [...row.children];
-  let width = 0, one = 0;
-  const place = ride(row, { gone, drift, pull }, (gone) => {
-    const every = one * apart, whole = items.length * every;
-    items.forEach((item, i) => {
-      item.style.translate = `${((((gone * width + i * every) % whole + whole) % whole) - one).toFixed(1)}px 0`;
-    });
-  });
-  const start = () => {
-    row.classList.toggle("rolls", !still.matches);
-    if (still.matches) { for (const item of items) item.style.translate = ""; return; }
-    [width, one] = [row.clientWidth, items[0].offsetWidth];
-    place();
-  };
-  start();
-  still.addEventListener("change", start);
-  addEventListener("resize", start);
-}
+/* Shortly before the first of them come into view, or once they have been passed. */
+new IntersectionObserver((all, watch) => {
+  if (!all.at(-1).isIntersecting) return;
+  watch.disconnect();
+  document.head.append(el("script", { src: $("send").dataset.src, onload: colour }));
+}, { rootMargin: "99999px 0px 100% 0px" }).observe($("send"));
 
-let fetched;
-const orbs = () => fetched ??= new Promise((done) => document.head.append(el("script", { src: $("phone").dataset.src, onload: done })));
-
-const coloured = {}; // which of the two pages has them
-function open() {
-  const page = narrow.matches ? "phone" : "wide";
-  if (coloured[page]) return;
-  coloured[page] = true;
-  if (page === "phone") {
-    orbs().then(colourPhone);
-    $("screens").scrollLeft = ($("screens").scrollWidth - $("screens").clientWidth) / 2; // the third of five first
-  } else {
-    new IntersectionObserver((all, watch) => { // shortly before it comes into view, or once it has been passed
-      if (all.at(-1).isIntersecting) { watch.disconnect(); orbs().then(colourWide); }
-    }, { rootMargin: "99999px 0px 100% 0px" }).observe($("send"));
-  }
-}
-narrow.addEventListener("change", open);
-open();
-
-whenSeen($("copied"), (seen) => $("copied").classList.toggle("play", seen), .5);
+const middlePage = () => { $("screens").scrollLeft = ($("screens").scrollWidth - $("screens").clientWidth) / 2; }; // the third of five first
+narrow.addEventListener("change", middlePage);
+middlePage();
 
 /* The button on top of a groove lets an orb roll down in it. It stays there, and beside the tray is told what was pressed last. */
 
@@ -765,6 +723,10 @@ for (const one of capsules) {
     one.offsetWidth; // so that it is told anew when it was open already
     one.classList.add("open", "full");
     rollDown(one);
+    if (narrow.matches) { // it is told below the tray there, which may be below the screen
+      const low = one.querySelector(".told").getBoundingClientRect().bottom + 24 - innerHeight, most = one.getBoundingClientRect().top - 88;
+      if (Math.min(low, most) > 0) setTimeout(() => scrollBy({ top: Math.min(low, most), behavior: still.matches ? "auto" : "smooth" }), 450);
+    }
   });
 }
 

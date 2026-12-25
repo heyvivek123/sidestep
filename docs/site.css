@@ -94,8 +94,8 @@ main > section + section { margin-top: var(--space); }
 .flat .face { position: relative; width: 100%; height: auto; aspect-ratio: 16 / 10; }
 .flat :is(.hint, .beacon, .name span) { display: none; }
 
-/* A phone has a calmer page of its own, see below. */
-.phone, .narrow { display: none; }
+/* What only a phone or tablet has. */
+.narrow { display: none; }
 
 /* The app, page by page */
 /* The app belongs to what is above it, so it is closer than two other parts are. The room below the computers and above the
@@ -178,7 +178,7 @@ main > .balls + .more:has(.capsules) { margin-top: var(--space); }
    Until then there is only a plus: the sign and the name come with the orb, on its colours, which stay behind it as a light that
    fades towards it. What was pressed last is told beside the tray. --at is how far down the orb has come. */
 @property --at { syntax: "<number>"; inherits: true; initial-value: 1; }
-.more:has(.capsules) { container-type: inline-size; grid-template-columns: 1fr auto; }
+.more:has(.capsules) { position: relative; container-type: inline-size; grid-template-columns: 1fr auto; }
 .capsules { --groove: clamp(68px, 6.5vw, 98px); position: relative; display: flex; gap: calc(var(--groove) * .27); padding: calc(var(--groove) * .36); border-radius: calc(var(--groove) * .86); background: var(--card); box-shadow: inset 0 1px 0 var(--line), var(--shadow-large); }
 .groove { position: relative; width: var(--groove); height: calc(var(--groove) * 4.6); border-radius: var(--round); overflow: hidden; background: var(--ground); color: var(--soft); --deep: .17; --shine: .5; }
 [data-theme="dark"] .groove { --deep: .85; --shine: .09; }
@@ -211,8 +211,8 @@ main > .balls + .more:has(.capsules) { margin-top: var(--space); }
 .open .lines [pathLength] { animation: drawn 1.3s .4s cubic-bezier(.45, 0, .2, 1) backwards; }
 .open .lines [pathLength]:nth-child(n + 3) { animation-delay: .65s; }
 @keyframes drawn { from { stroke-dashoffset: 1; } }
-.ask { position: absolute; right: 100%; top: calc(var(--text-title) * 1.06 + var(--s5)); width: calc(100cqw - 6.8 * var(--groove)); transition: opacity .3s; }
-.capsules:has(.open) .ask { opacity: 0; }
+.ask { position: absolute; left: 0; top: calc(var(--text-title) * 1.06 + var(--s5)); width: calc(100cqw - 6.8 * var(--groove)); transition: opacity .3s; }
+.more:has(.open) .ask { opacity: 0; }
 .told > b { display: block; margin-top: var(--s8); font-size: var(--text-heading); font-weight: 400; line-height: 1.1; letter-spacing: -.025em; }
 .told > p { margin-top: var(--s2); max-width: 34ch; color: var(--soft); font-size: var(--text-lead); line-height: 1.4; min-height: 4.2em; }
 /* All five have the same frame. */
@@ -220,40 +220,34 @@ main > .balls + .more:has(.capsules) { margin-top: var(--space); }
 .lines .lit { fill: var(--lime);  stroke: none; transform-box: fill-box; transform-origin: center; }
 .lines .dashed { stroke-dasharray: 5 9; opacity: .4; }
 .lines .lit { scale: clamp(0, 6 * var(--at) - 5, 1); }
-.papers { position: relative; height: 190px; }
-.paper { position: absolute; left: 50%; bottom: 0; width: 200px; height: 172px; margin-left: -72px; padding: var(--s4); border-radius: var(--round-inner); background-color: var(--raised); box-shadow: var(--shadow-small); rotate: 4deg; }
-.paper.teal { margin-left: -128px; bottom: 14px; rotate: -7deg; }
-.paper span { color: var(--soft); font-size: var(--text-small); }
-.paper p { margin-top: var(--s2); line-height: 1.3; letter-spacing: -.012em; }
-.play .paper { animation: paper .8s cubic-bezier(.22, 1, .36, 1) backwards; }
-.play .paper + .paper { animation-delay: .22s; }
-@keyframes paper { from { translate: 60px 0; filter: blur(6px); opacity: 0; } }
 #code circle { transition: opacity .28s; }
 #code .off { opacity: 0; }
 .later { opacity: 0; }
 
-/* The padlock and its tags. On a phone there is a coloured card with the code alone. */
+/* The padlock and its tags */
 .private { display: grid; text-align: start; }
 .private p { font-size: var(--text-lead); }
 #code { gap: clamp(4px, .5vw, 6px); }
+.private > p { color: var(--soft); }
+.safe { position: relative; height: clamp(500px, 44vw, 640px); }
+.safe::before { content: ""; position: absolute; inset: 4% 8%; background: radial-gradient(closest-side, rgb(60 80 92 / .26), transparent); }
+#lock { position: absolute; left: 50%; bottom: -3%; height: 118%; aspect-ratio: 1 / 1.2; translate: -50% 0; -webkit-mask: linear-gradient(#000 66%, transparent 90%); mask: linear-gradient(#000 66%, transparent 90%); pointer-events: none; }
+.bare::before, .bare #lock { display: none; }
+.tag { position: absolute; display: grid; grid-template-columns: auto 1fr; align-items: center; justify-items: start; gap: var(--s2) 10px; padding: var(--s4) 18px; border-radius: 22px; background: color-mix(in srgb, var(--raised) 94%, transparent); box-shadow: var(--shadow-small); }
+.tag:nth-of-type(1) { left: 0; top: 13%; }
+.tag:nth-of-type(2) { right: 0; top: 13%; }
+.tag:nth-of-type(3) { left: 0; bottom: 8%; }
+.tag:nth-of-type(4) { right: 0; bottom: 8%; }
+.tag svg:not(.dots svg) { width: 34px; padding: var(--s2); border-radius: 50%; background: var(--ground); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.tag b { font-weight: 500; }
+.tag > :is(span, p) { grid-column: 1 / -1; }
+.tag > span { color: var(--soft); font-size: var(--text-small); }
+#code { height: 40px; margin: var(--s1) 0; }
 @media (min-width: 1021px) {
-  .private { grid-template: "words lock" 1fr "more lock" 1fr / 1fr 1.2fr; gap: var(--s6) clamp(32px, 6vw, 80px); background: none; color: var(--ink); }
+  .private { grid-template: "words lock" 1fr "more lock" 1fr / 1fr 1.2fr; gap: var(--s6) clamp(32px, 6vw, 80px); }
   .private h2 { align-self: end; max-width: 12ch; }
-  .private > p { grid-area: more; max-width: 32ch; color: var(--soft); }
-  .safe { grid-area: lock; position: relative; height: clamp(500px, 44vw, 640px); }
-  .safe::before { content: ""; position: absolute; inset: 4% 8%; background: radial-gradient(closest-side, rgb(60 80 92 / .26), transparent); }
-  #lock { position: absolute; left: 50%; bottom: -3%; height: 118%; aspect-ratio: 1 / 1.2; translate: -50% 0; -webkit-mask: linear-gradient(#000 66%, transparent 90%); mask: linear-gradient(#000 66%, transparent 90%); pointer-events: none; }
-  .bare::before, .bare #lock { display: none; }
-  .tag { position: absolute; display: grid; grid-template-columns: auto 1fr; align-items: center; justify-items: start; gap: var(--s2) 10px; padding: var(--s4) 18px; border-radius: 22px; background: color-mix(in srgb, var(--raised) 94%, transparent); box-shadow: var(--shadow-small); }
-  .tag:nth-of-type(1) { left: 0; top: 13%; }
-  .tag:nth-of-type(2) { right: 0; top: 13%; }
-  .tag:nth-of-type(3) { left: 0; bottom: 8%; }
-  .tag:nth-of-type(4) { right: 0; bottom: 8%; }
-  .tag svg:not(.dots svg) { width: 34px; padding: var(--s2); border-radius: 50%; background: var(--ground); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-  .tag b { font-weight: 500; }
-  .tag > :is(span, p) { grid-column: 1 / -1; }
-  .tag > span { color: var(--soft); font-size: var(--text-small); }
-  #code { height: 40px; margin: var(--s1) 0; }
+  .private > p { grid-area: more; max-width: 32ch; }
+  .safe { grid-area: lock; }
 }
 @media (min-width: 1021px) and (max-width: 1240px) {
   .tag { padding: var(--s3) 14px; }
@@ -320,8 +314,9 @@ main > .page-head + * { margin-top: 0; }
 /* A phone or tablet: one thing after the other down the middle, and no app to try, as its pages are too small to read there. */
 @media (max-width: 1020px) {
   :root { --space: clamp(96px, 13vw, 128px); --between: 40px; } /* between two parts, and from words to their picture */
-  .wide, .tour, .more:has(.capsules), .nav [href*="#features"] { display: none; }
+  .wide, .tour, .nav [href*="#features"] { display: none; }
   .narrow { display: block; }
+  span.narrow { display: inline; }
 
   /* All of it on the first screen, the computers as large as they can be. */
   /* It stays in sight, with the button to download, and what scrolls goes by behind it. */
@@ -340,23 +335,42 @@ main > .page-head + * { margin-top: 0; }
   .computer, #mac { height: var(--size); } /* room to turn */
   .stage :is(.name, .hint) { display: none; }
 
-  .phone { display: grid; gap: var(--space); justify-items: center; text-align: center; }
-  .phone article { display: grid; justify-items: center; align-content: start; width: min(100%, 400px); }
-  .phone h2, .private h2, .shots h2, .start h2 { max-width: none; font-size: clamp(34px, 9.2vw, 44px); line-height: 1.04; }
-  .phone article > p, .shots > p { max-width: 36ch; margin-top: var(--s4); color: var(--soft); text-wrap: balance; }
-  .show { display: grid; place-items: center; width: 100%; margin-top: var(--between); }
-  .both { grid-template-columns: 1fr 1fr; }
-  #scenes { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); }
-  #scenes > div { display: grid; justify-items: center; gap: var(--s4); width: 100%; }
-  #scenes b { font-weight: 500; line-height: 1.2; white-space: nowrap; }
-  #scenes.rolls { --row: min(100vw, 480px); display: block; position: relative; width: var(--row); height: calc(var(--row) * .36 + 38px); margin-inline: calc(50% - var(--row) / 2); overflow: hidden; overflow: clip; animation: none; }
-  #scenes.rolls > div { position: absolute; top: 0; left: 0; width: 36%; will-change: translate; }
-  #copied { position: relative; top: 10px; height: 202px; } /* the turned corner sticks out above */
-  #copied .papers { width: 256px; text-align: left; }
-  #copied .paper { left: auto; right: 0; width: 212px; height: 184px; margin: 0; }
-  #copied .paper.teal { right: auto; left: 0; }
-  .rest { width: 100%; }
-  .rest ul { display: grid; gap: var(--s3); margin-top: var(--s6); padding: 0; list-style: none; color: var(--soft); font-size: var(--text-lead); line-height: 1.3; letter-spacing: -.012em; }
+  /* The heading of a part, one sentence, and its picture, all down the middle. */
+  :is(.balls, .shots, .start, .private) h2, .more:has(.capsules) h2 { max-width: none; font-size: clamp(34px, 9.2vw, 44px); line-height: 1.04; }
+  .balls, .more:has(.capsules), .shots, .private { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--between); justify-items: center; text-align: center; }
+  main > :is(.balls, .balls + section, .balls + .more:has(.capsules)) { margin-top: var(--space); }
+  .balls > header { grid-template-columns: minmax(0, 1fr); gap: var(--s4); justify-items: center; }
+  .balls .lead, .shots > p, .private > p, .ask { max-width: 32ch; color: var(--soft); font-size: var(--text-body); line-height: 1.45; text-wrap: balance; }
+  .shots > p, .private > p { margin-top: calc(var(--s4) - var(--between)); }
+
+  .file { touch-action: pan-y; } /* the page can be scrolled with a finger on them */
+  .routes { width: 100%; }
+  .balls { --orb: 17vw; }
+
+  /* The tray is as wide as the page, and what was pressed is told below it, where room is made for it the first time. */
+  .capsules { --groove: min((100vw - 40px) / 6.8, 76px, max(44px, 14svh)); --told: 252px; margin-bottom: 0; transition: margin-bottom var(--glide); }
+  .capsules:has(.open) { margin-bottom: var(--told); }
+  .groove { height: calc(var(--groove) * 5.9); }
+  .groove h3 { font-size: var(--text-body); }
+  .sign::after { content: ""; position: absolute; inset: -24% -24% auto; height: calc(var(--groove) * 5.9); } /* all of the groove can be pressed */
+  .groove:has(.sign) { -webkit-tap-highlight-color: transparent; }
+  .more:has(.capsules) .ask { position: static; width: auto; margin-top: calc(var(--s4) - var(--between)); opacity: 1; }
+  .told { right: auto; left: 50%; top: 100%; bottom: auto; width: min(100cqw, 360px); margin-left: calc(min(100cqw, 360px) / -2); padding-top: var(--between); }
+  .told > .lines { width: 184px; margin-inline: auto; }
+  .told > b { margin-top: var(--s6); }
+  .told > p { max-width: 30ch; margin-inline: auto; font-size: var(--text-body); min-height: 0; text-wrap: balance; }
+
+  /* The padlock with its tags in the corners. */
+  .private > p { order: 1; }
+  .safe { order: 2; width: 100%; max-width: 460px; height: clamp(300px, 84vw, 400px); }
+  .safe.bare { height: 190px; }
+  .tag { gap: var(--s1) var(--s2); padding: var(--s2) var(--s3) var(--s2) var(--s2); border-radius: var(--round-inner); }
+  .tag b { font-size: var(--text-small); }
+  .tag svg:not(.dots svg) { width: 30px; padding: 7px; }
+  .tag > span { display: none; }
+  .tag:nth-of-type(-n + 2) { top: 10%; }
+  .tag:nth-of-type(n + 3) { bottom: 4%; }
+  #code { height: 22px; gap: 2.5px; margin: var(--s1) var(--s1) var(--s2); }
 
   /* One screen in the middle, and those beside it look in from both sides. */
   .shots { display: grid; justify-items: center; text-align: center; }
@@ -369,31 +383,18 @@ main > .page-head + * { margin-top: 0; }
   .start { display: grid; justify-items: center; gap: var(--between); }
   .start .steps { width: 100%; }
   .start .steps li { padding: var(--s5) 0; text-wrap: balance; }
-
-  .private { grid-template-columns: minmax(0, 1fr); gap: var(--s6); align-content: center; justify-items: center; min-height: 0; padding: 60px var(--s6); background-size: 100% 132%; background-position: 50% 100%; text-align: center; } /* less of the pale end, for white words */
-  .private h2 { font-size: clamp(27px, 7.9vw, 44px); }
-  #code { height: clamp(40px, 13.4vw, 72px); }
-  .safe + .wide + p { margin-top: calc(var(--s5) - var(--s6)); }
-  .private p { font-size: var(--text-body); line-height: 1.4; max-width: 34ch; text-wrap: balance; }
-  .private p.dots { max-width: 100%; }
 }
-/* A row that ends before the screen does fades out. */
-@media (min-width: 481px) and (max-width: 1020px) {
-  #scenes.rolls { -webkit-mask: linear-gradient(90deg, #0000, #000 14% 86%, #0000); mask: linear-gradient(90deg, #0000, #000 14% 86%, #0000); }
+/* A phone: the files wait below the ring, and the two ways of sound one below the other. */
+@media (max-width: 640px) {
+  .sorting { --file: min((100vw - 40px) / 7, 64px); padding-bottom: calc(var(--file) * 2.8); margin-bottom: 38px; }
+  .sorting .drop { position: absolute; bottom: 0; translate: 0 calc(100% + var(--s4)); margin: 0; }
+  .balls { --orb: min(40vw, 200px); }
+  .routes { grid-template-columns: 1fr; gap: var(--between); min-height: calc(2 * (var(--orb) + 74px) + var(--between)); }
+  #switch .orbit { --orb: 33vw; --middle: .5; height: calc(var(--orb) * 1.35 + var(--s5) + 32px); }
 }
-/* Side by side where there is room for all three. */
 @media (min-width: 760px) and (max-width: 1020px) {
-  .phone { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 var(--s8); }
-  .phone article { grid-row: span 3; grid-template-rows: subgrid; }
-  .phone h2 { font-size: 28px; }
   .start .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 var(--s8); }
   .start .steps li { border-bottom: 0; grid-template-columns: var(--s6) 1fr; padding-bottom: 0; }
-  .show { align-self: center; }
-  .show b { font-size: var(--text-small); }
-  #scenes.rolls { width: 100%; height: 118px; margin-inline: 0; }
-  #copied { top: 0; }
-  #copied .papers { scale: .82; }
-  .rest { grid-column: 1 / -1; margin-top: var(--space); }
 }
 @media (max-width: 800px) {
   .systems, .guide { grid-template-columns: 1fr; }
@@ -420,20 +421,17 @@ main > .page-head + * { margin-top: 0; }
   .system .button, #elsewhere .button { width: 100%; }
   #elsewhere { padding: 0; border-radius: 0; background: none; }
 }
-/* The coloured card grows into place while it is scrolled in. */
 @media (max-width: 1020px) and (prefers-reduced-motion: no-preference) {
   @supports (animation-timeline: view()) {
-    .private, .show { animation: grow linear both; animation-timeline: view(); animation-range: entry 0% entry 90%; }
     .screens figure { animation: pass linear both; animation-timeline: view(inline); }
   }
 }
-@keyframes grow { from { scale: .84; } }
 @keyframes pass { 0%, 100% { scale: .86; opacity: .4; } 50% { scale: 1; opacity: 1; } }
 
 /* A contrast theme of Windows, see shared.css. */
 @media (forced-colors: active) {
   .face { border: 0; forced-color-adjust: none; }
-  .groove, .private, .tag, .tile, .window, #elsewhere, .name { border: 1px solid; }
+  .groove, .tag, .tile, .window, #elsewhere, .name { border: 1px solid; }
   #chapters .now h3 button { outline: 3px solid Highlight; outline-offset: -3px; }
 }
 

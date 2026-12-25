@@ -124,6 +124,13 @@ void main() {
       aim[1] = REST[1] + within((e.clientY - top) / height - .5, -.6, .6) * .34;
       go();
     });
+    // There is no mouse on a phone, so scrolling turns it.
+    addEventListener("scroll", () => {
+      if (!seen || !narrow.matches || still.matches) return;
+      const { top, height } = canvas.getBoundingClientRect();
+      aim[0] = REST[0] + within((top + height / 2) / innerHeight - .5, -.5, .5) * 1.1;
+      go();
+    }, { passive: true });
     part.addEventListener("pointerleave", () => { [aim[0], aim[1]] = REST; go(); });
   }
 }

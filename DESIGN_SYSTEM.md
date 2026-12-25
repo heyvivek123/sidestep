@@ -89,9 +89,10 @@ The website is larger because it is read on phones and from further away. Number
 on every control, and nothing moves when pressed. Selected: `--raised`, or a ring in `--ink`. The icon of the open page is `--ink`
 on `--raised`, the others `--faint`.
 
-**The website on a phone.** The first screen holds the computers and both buttons, and scrolling turns the computers. The app stays in place and
-scrolling goes through its pages and down each of them; a finger on it scrolls the page, so it cannot trap anyone. The cards are a row to
-swipe. On its side a phone has no room for the app and shows pictures instead (`max-height: 499px`).
+**The website on a phone** has the same parts as the large page, in the same order and made by the same code: the ring of files, the
+pairs for sound, the scenes in orbit, the tray and the padlock. All of it is down the middle: a heading, one sentence, the picture. Only
+three things differ. Pictures of the app stand in for the app to try, which is too small to use there. The files wait below the ring.
+What a groove of the tray stands for is told below the tray, where room is made for it with the first press.
 
 **The arrow of the website.** Ink with a white edge on the light page, white with an ink edge on the dark one (`docs/img/cursor*`). A thin
 ribbon follows it in one of seven colours, another one after every reload (`RIBBONS` in `docs/site.js`). It is gone a quarter of a second
