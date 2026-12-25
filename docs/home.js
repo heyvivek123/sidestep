@@ -267,7 +267,7 @@ function openable() {
 
 /* What comes into view arrives as in the app: one by one, from the right */
 
-const arriving = [...document.querySelectorAll(".phone article > :not(.show), .rest > *, .more h2, .card, .private h2, .private p, .get > *")];
+const arriving = [...document.querySelectorAll(".phone article > :not(.show), .rest > *, .more h2, .capsules, .private h2, .private p, .get > *")];
 if (!still.matches) {
   for (const node of arriving) node.classList.add("later");
   const watch = new IntersectionObserver((seen) => {
@@ -301,7 +301,6 @@ function frame(node, wide, ready = () => {}) {
   new IntersectionObserver((all) => { near = all.at(-1).isIntersecting; seen(); }).observe(node);
   return inside;
 }
-frame(document.querySelector(".quick"));
 
 /* Scrolling goes through the pages of the app */
 
@@ -411,7 +410,7 @@ const scene = ([name, look, seed], place) => el("div", {}, ball(seed, look, plac
 /** The page for a phone. */
 function colourPhone() {
   // What is played on the one is heard on the other.
-  const both = [ball(11, "teal"), ball(18.3, "sunset")];
+  const both = [ball(11, colours[0]), ball(18.3, colours[1])];
   $("hear").append(...both.map((orb) => orb.node));
   both.forEach((orb, i) => orb.node.addEventListener("pointerdown", () => setTimeout(() => {
     const { left, top, width, height } = both[1 - i].node.getBoundingClientRect();
@@ -438,10 +437,15 @@ function tune(node, level, notes) {
 const BEAT = [[.6, .95, .05], [.3, .55, .5], [.3, .3, .95], [.6, .8, .1], [.6, .6, .6]];
 const TALK = [[.24, .5, .3], [.2, .35, .6], [.34, .6, .25], [.22, .4, .45], [1.1, .55, .3], [.26, .45, .5], [.3, .6, .3], [1.4, .4, .4]];
 
+/** The colours of the orbs for sound, new with every visit: one of each row, so that no two look alike, in any order. */
+const any = (list) => list.splice(Math.floor(Math.random() * list.length), 1)[0];
+const rows = [["teal", "lagoon"], ["sunset", "ember", "amber", "citrus"], ["green", "meadow", "aurora"], ["violet", "pink", "garnet", "graphite"]];
+const colours = Array.from({ length: 4 }, () => any(any(rows)));
+
 /** Two computers and what goes from the first to the second. The button swaps them, as in the app. If it is sound, notes and level
     say how they move to it, the second a moment later. */
-function route(texts, seed, { notes, level, swapped } = {}) {
-  const looks = { "Windows PC": "teal", MacBook: "sunset" }, node = el("div", { className: "ends" }), sound = notes && tune(node, level, notes);
+function route(texts, seed, [pc, mac], { notes, level, swapped } = {}) {
+  const looks = { "Windows PC": pc, MacBook: mac }, node = el("div", { className: "ends" }), sound = notes && tune(node, level, notes);
   let names = Object.keys(looks), turns = 0;
   if (swapped) names.reverse();
   const ends = texts.map((text, i) => {
@@ -613,10 +617,9 @@ function sorting(node) {
 
 /** The large page has both ways that sound can go, files on their way, and the scenes. */
 function colourWide() {
-  document.querySelector(".routes").append(route(["Playing on", "Heard on"], 11, { notes: BEAT, level: .5 }),
-    route(["Microphone on", "Used on"], 31, { notes: TALK, level: .3, swapped: true }));
+  document.querySelector(".routes").append(route(["Playing on", "Heard on"], 11, colours, { notes: BEAT, level: .5 }),
+    route(["Microphone on", "Used on"], 31, colours.slice(2), { notes: TALK, level: .3, swapped: true }));
   sorting($("tray"));
-  $("lock").append(ball(35, "violet").node);
   const ring = document.querySelector("#switch .orbit");
   // Whether the ring is on the screen counts for all of them: Safari loses sight of single ones that go round in space.
   ring.append(...SCENES.map((one) => scene(one, ring)));
@@ -714,35 +717,22 @@ open();
 
 whenSeen($("copied"), (seen) => $("copied").classList.toggle("play", seen), .5);
 
-/* The cards that show what they are about, once when they come into view and again under the mouse */
+/* One capsule is open. The mouse opens another when it rests on it, a finger or the keyboard by pressing it. */
 
-for (const card of document.querySelectorAll("[data-plays]")) {
-  let playing = false;
-  const start = async () => {
-    if (playing) return;
-    playing = true;
-    card.classList.add("play");
-    await wait(1200);
-    card.classList.remove("play");
-    playing = false;
+const capsules = [...document.querySelectorAll(".capsule")];
+let resting;
+for (const one of capsules) {
+  const open = () => {
+    for (const each of capsules) {
+      each.classList.toggle("open", each === one);
+      each.querySelector("button").setAttribute("aria-expanded", each === one);
+    }
   };
-  new IntersectionObserver((all, watch) => { if (all.at(-1).isIntersecting) { watch.disconnect(); start(); } }, { threshold: .5 }).observe(card);
-  card.addEventListener("pointerenter", (e) => e.pointerType !== "touch" && start());
-}
-/** What is drawn on these follows the mouse: a window, a cursor. The dot of the lock cannot leave its ball. */
-for (const card of document.querySelectorAll("[data-follows]")) {
-  const { style, id } = card.querySelector(".figure");
-  const go = (x, y) => {
-    const far = id === "lock" ? Math.max(1, Math.hypot(x, y)) : 1;
-    style.setProperty("--x", (x / far).toFixed(3));
-    style.setProperty("--y", (y / far).toFixed(3));
-  };
-  card.addEventListener("pointermove", (e) => {
-    const { left, top, width, height } = card.querySelector(".figure").getBoundingClientRect(), part = (at) => Math.min(1, Math.max(-1, 2 * at - 1));
-    if (id === "lock") go((e.clientX - left - width / 2) / 84, (e.clientY - top - height / 2) / 84);
-    else go(part((e.clientX - left) / width), part((e.clientY - top) / height));
+  one.addEventListener("click", open);
+  one.addEventListener("pointerenter", (e) => {
+    clearTimeout(resting);
+    if (e.pointerType === "mouse") resting = setTimeout(open, 90); // not every one that it only passes
   });
-  card.addEventListener("pointerleave", () => go(0, 0));
 }
 /** The code counts on every second while it is on screen, like a digital clock. Only the dots that differ change. */
 {
