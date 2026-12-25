@@ -28,6 +28,7 @@ STRIDE, SEQUENCE = "644b4e48-1e02-4516-b0eb-c01ca9d49ac6", "3c036de7-3ad0-4c9e-9
 IS_ASYNC, UNLOCK = "f81a699a-649a-497d-8c73-29f8fed6ad7a", "e5666d6b-3422-4eb6-a421-da7db1f8e207"
 TEXTURE, ON_CHIP = "6f15aaf2-d208-4e89-9ab4-489535d34f9c", "206b4fc8-fcf9-4c51-afe3-9764369e33a0"
 LOW_LATENCY, NAME = "9c27891a-ed7a-40e1-88e8-b22727a024ee", "314ffbae-5b41-4c95-9c19-4e7d586face3"
+OF_CHIP = "1d39518c-e220-4da8-a07f-ba172552d6b1"
 
 RATE_CONTROL, MEAN = "1c0608e9-370c-4710-8a58-cb6181c42423", "f7222374-2144-4815-b550-a37f8e12ee52"
 MOST, KEY_EVERY = "9651eae4-39b9-4ebf-85ef-d7f444ec7465", "95f31b26-95a4-41aa-9303-246a7fc6eef1"
@@ -238,33 +239,63 @@ def _bytes(sample):
         buffer.free()
 
 
-def _find(codec, hardware):
-    """The first encoder for this, and its name."""
+def _encoders(codec, hardware, chip=None):
+    """What Windows knows for this, the best first. chip: only those of this graphics chip, by its number."""
     kinds = _Kind(guid(VIDEO), guid(NV12)), _Kind(guid(VIDEO), guid(KINDS[codec]))
     list_, count = ctypes.POINTER(P)(), w.UINT()
-    enum = library("mfplat").MFTEnumEx
-    enum.argtypes = [ctypes.c_byte * 16, w.UINT, P, P, P, P]
-    check("encoders", enum(guid(ENCODERS), 0x44 if hardware else 0x41, ctypes.byref(kinds[0]), ctypes.byref(kinds[1]),
-                           ctypes.byref(list_), ctypes.byref(count)))
+    about = guid(ENCODERS), 0x44 if hardware else 0x41, ctypes.byref(kinds[0]), ctypes.byref(kinds[1])
+    if chip:
+        only = P()
+        check("encoders", library("mfplat").MFCreateAttributes(ctypes.byref(only), w.UINT(1)))
+        only = Com(only)
+        try:
+            check("encoders", only.call(26, ctypes.byref(guid(OF_CHIP)), chip, w.UINT(len(chip))))
+            enum = library("mfplat").MFTEnum2
+            enum.argtypes = [ctypes.c_byte * 16, w.UINT, P, P, P, P, P]
+            check("encoders", enum(*about, only.pointer, ctypes.byref(list_), ctypes.byref(count)))
+        finally:
+            only.free()
+    else:
+        enum = library("mfplat").MFTEnumEx
+        enum.argtypes = [ctypes.c_byte * 16, w.UINT, P, P, P, P]
+        check("encoders", enum(*about, ctypes.byref(list_), ctypes.byref(count)))
     found = [Com(P(list_[i])) for i in range(count.value)]
     library("ole32").CoTaskMemFree(list_)
+    return found
+
+
+def _first(codec, hardware, chip, use):
+    """What use(encoder, its name) gives for the first encoder that it does not fail with.
+
+    A PC with two graphics chips has encoders of both, and each only takes pictures from its own.
+    """
+    found = []
+    if chip:
+        try:
+            found = _encoders(codec, hardware, chip)
+        except (Failed, AttributeError):
+            pass  # an old Windows does not know which is whose
+    found, why = found or _encoders(codec, hardware), Failed(f"no encoder for {codec}", 0)
     try:
         for one in found:
             text = ctypes.create_unicode_buffer(128)
             one.call(12, ctypes.byref(guid(NAME)), text, w.UINT(128), None)
             try:
-                return one.get(33, ctypes.byref(guid(TRANSFORM))), text.value or "encoder"
-            except Failed:
-                pass  # such as that of a graphics chip that is turned off
-        raise Failed(f"no encoder for {codec}", 0)
+                return use(one.get(33, ctypes.byref(guid(TRANSFORM))), text.value or "encoder")
+            except Failed as e:
+                why = e  # such as that of a graphics chip that is turned off
+        raise why
     finally:
         for one in found:
             one.free()
 
 
 class Encoder:
-    def __init__(self, source, width, codec, hardware, on_chip=None):
-        """Of pictures of the size source. on_chip is a device and a texture on it to take them from.
+    """Makes video in two steps, which may run at the same time: fetch() gets a picture ready, make() makes it part of the video."""
+
+    def __init__(self, source, width, codec, hardware, on_chip=None, chip=None):
+        """Of pictures of the size source. on_chip is a device and a texture on it to take them from, chip the number of
+        the graphics chip that they are on.
 
         Only then are they made as wide as asked: making them smaller takes the processor longer than all the rest.
         """
@@ -275,6 +306,7 @@ class Encoder:
         self.convert = self.encode = self._manager = self._api = None
         self._headers, self._begun, self._last, self._count = b"", time.perf_counter(), None, 0
         self._texture = on_chip and on_chip[1]
+        self.worked = False
         types = []
 
         def kind(format_, *args, **more):
@@ -292,18 +324,24 @@ class Encoder:
                 ctypes.byref(guid(CONVERTER)), None, 1, ctypes.byref(guid(TRANSFORM)), ctypes.byref(found)))
             self.convert = _Transform(Com(found), kind(RGB, source, STRIDE=source[0] * 4), kind(NV12, size), self._manager)
             self.convert.begin()
-            com, name = _find(codec, hardware)
-            self.how = name + (", all on the chip" if on_chip else "")
             bits = self.bits = bitrate(*size)
-            try:
-                self._api = com.cast(CODEC_API)
-                # Free to use little while little happens. Not every encoder knows all of these.
-                for key, value in ((LOW_LATENCY, True), (RATE_CONTROL, 1), (MEAN, bits), (MOST, bits * 2), (BETWEEN, 0), (KEY_EVERY, 0xFFFFFFFF)):
-                    self._set(key, value)
-            except Failed:
-                pass
-            self.encode = _Transform(com, kind(NV12, size), kind(KINDS[codec], size, BITRATE=bits, PROFILE_IS=PROFILE[codec]), self._manager)
-            self.encode.begin()
+
+            def settle(com, name):
+                self.how = name + (", all on the chip" if on_chip else "")
+                try:
+                    self._api = com.cast(CODEC_API)
+                    # Free to use little while little happens. Not every encoder knows all of these.
+                    for key, value in ((LOW_LATENCY, True), (RATE_CONTROL, 1), (MEAN, bits), (MOST, bits * 2), (BETWEEN, 0), (KEY_EVERY, 0xFFFFFFFF)):
+                        self._set(key, value)
+                except Failed:
+                    pass
+                try:
+                    self.encode = _Transform(com, kind(NV12, size), kind(KINDS[codec], size, BITRATE=bits, PROFILE_IS=PROFILE[codec]), self._manager)
+                    self.encode.begin()
+                except BaseException:
+                    self._let_go()
+                    raise
+            _first(codec, hardware, chip if on_chip else None, settle)
         except BaseException:
             self.close()
             raise
@@ -324,7 +362,11 @@ class Encoder:
                 self._set(key, value)
 
     def add(self, address, pitch, key=False):
-        """The next picture, from memory. Gives what is ready, which is mostly this one."""
+        """The next picture, from memory, in one go. Gives what is ready, which is mostly this one."""
+        return self.make(self.fetch(address, pitch), key)
+
+    def fetch(self, address, pitch):
+        """Get the next picture ready, from memory, for make()."""
         width, height = self.source
         sample, buffer = _sample(width * height * 4, self._even())
         try:
@@ -341,21 +383,21 @@ class Encoder:
             buffer.free()
             sample.free()
             raise
-        return self._convert(sample, buffer, key)
+        return self._convert(sample, buffer)
 
-    def add_texture(self, key=False):
-        """The next picture, from the texture."""
+    def fetch_texture(self):
+        """The same from the texture."""
         size = self.source[0] * self.source[1] * 4
         surface = _new("DXGISurfaceBuffer", ctypes.byref(guid(TEXTURE)), self._texture.pointer, w.UINT(0), w.BOOL(False))
         surface.call(6, w.DWORD(size))
-        return self._convert(*_sample(size, self._even(), surface), key)
+        return self._convert(*_sample(size, self._even(), surface))
 
     def _even(self):
         """Times at the same distance, or the converter leaves some out."""
         self._count += 1
         return self._count * 10_000_000 // RATE
 
-    def _convert(self, sample, buffer, key):
+    def _convert(self, sample, buffer):
         try:
             made = self.convert.work(sample)
         finally:
@@ -366,24 +408,32 @@ class Encoder:
         self._last = made[-1] if made else None
         for more in made[:-1]:
             more.free()
-        return self.again(key)
+        return self.last()
+
+    def last(self):
+        """The last picture once more. Making it part of the video again makes it sharper, and brings out one that was held back."""
+        return self._last and self._last.share()
 
     def _now(self):
         return int((time.perf_counter() - self._begun) * 10_000_000)
 
-    def again(self, key=False):
-        """The last picture once more, which makes it sharper, and brings out one that was held back."""
-        if not self._last:
+    def make(self, picture, key=False):
+        """The packets that are ready once this picture is in the video. key: it is to stand by itself."""
+        if not picture:
             return []
-        if key and self._api:
-            self._set(KEY_NOW, 1)
-        self._last.call(36, ctypes.c_longlong(self._now()))
-        self._last.call(38, ctypes.c_longlong(10_000_000 // RATE))
-        packets = []
-        for sample in self.encode.work(self._last):
-            packets.append(self._pack(_bytes(sample)))
-            sample.free()
-        return packets
+        try:
+            if key and self._api:
+                self._set(KEY_NOW, 1)
+            picture.call(36, ctypes.c_longlong(self._now()))
+            picture.call(38, ctypes.c_longlong(10_000_000 // RATE))
+            packets = []
+            for sample in self.encode.work(picture):
+                packets.append(self._pack(_bytes(sample)))
+                sample.free()
+            self.worked = self.worked or bool(packets)
+            return packets
+        finally:
+            picture.free()
 
     def _pack(self, data):
         key = is_key(data, self.codec)
@@ -404,17 +454,22 @@ class Encoder:
         kind.free()
         return found
 
+    def _let_go(self):
+        if self._api:
+            self._api.free()
+            self._api = None
+        if self.encode:
+            self.encode.close()
+            self.encode = None
+
     def close(self):
         if self._last:
             self._last.free()
             self._last = None
-        if self._api:
-            self._api.free()
-            self._api = None
-        for part in (self.encode, self.convert):
-            if part:
-                part.close()
-        self.encode = self.convert = None
+        self._let_go()
+        if self.convert:
+            self.convert.close()
+            self.convert = None
         if self._manager:
             self._manager.free()
             self._manager = None

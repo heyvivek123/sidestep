@@ -5,6 +5,8 @@ Where that does not work, such as on a turned monitor, the slower way that alway
 
 import ctypes
 import time
+from collections import Counter, deque
+from concurrent.futures import ThreadPoolExecutor, wait
 from ctypes import wintypes as w
 
 from PIL import Image, ImageGrab
@@ -18,13 +20,22 @@ FACTORY = "770aae78-f26f-4dba-a829-253c83d1b387"
 # How to make video, the best first: the format, whether the graphics chip makes it, and whether it also gets the picture ready.
 WAYS = ("hevc", True, True), ("h264", True, True), ("hevc", True, False), ("h264", True, False), ("h264", False, False)
 MULTITHREAD = "9b7e4e00-342c-4106-a19f-4f2704f689f0"
-_useless = []  # those that did not work here
+TRIED = 60  # pictures after which it is known how quick a way is
+ENOUGH, SLOW = .02, .025  # seconds for a picture: that keep up, and where any other way is worth a try
+ENDURED = 3  # failures of a way that has worked
+# By graphics chip, as a PC can have two, and each of its screens belongs to one of them.
+_failed = Counter()
+_paces = {}  # by size as well: seconds for a picture
 OUTPUT = "00cddea8-939b-4b83-a340-a685226666cc"
 TEXTURE = "6f15aaf2-d208-4e89-9ab4-489535d34f9c"
 
 
 class _OutputDesc(ctypes.Structure):
     _fields_ = [("name", w.WCHAR * 32), ("area", w.RECT), ("attached", w.BOOL), ("rotation", w.UINT), ("monitor", w.HMONITOR)]
+
+
+class _AdapterDesc(ctypes.Structure):
+    _fields_ = [("name", w.WCHAR * 128), ("about", w.UINT * 4), ("memory", ctypes.c_size_t * 3), ("number", ctypes.c_byte * 8)]
 
 
 class _TextureDesc(ctypes.Structure):
@@ -61,6 +72,9 @@ class _Duplication:
             raise Failed("factory", code)
         factory = self._hold(Com(found))
         adapter, output = self._find(factory, area)
+        about = _AdapterDesc()
+        adapter.call(8, ctypes.byref(about))
+        self.chip = about.name, bytes(about.number)
         device, context = P(), P()
         for flags in (0x820, 0x20):  # for video, where it can do that
             code = library("d3d11").D3D11CreateDevice(
@@ -107,11 +121,11 @@ class _Duplication:
         return self.device, self.texture
 
     def grab(self, timeout):
-        """Get the newest picture for read(). False when nothing changes in this time."""
-        end = time.monotonic() + timeout
-        while (left := end - time.monotonic()) > 0:
+        """Get the newest picture for read(). False when nothing changes in this time. With 0 it does not wait at all."""
+        end, left = time.monotonic() + timeout, timeout
+        while left >= 0:
             frame, resource = _Frame(), P()
-            code = self.source.call(8, w.UINT(max(1, int(left * 1000))), ctypes.byref(frame), ctypes.byref(resource))
+            code = self.source.call(8, w.UINT(timeout and max(1, int(left * 1000))), ctypes.byref(frame), ctypes.byref(resource))
             if code & 0xFFFFFFFF == TIMEOUT:
                 return False
             if code < 0:
@@ -128,6 +142,7 @@ class _Duplication:
                 self.source.call(14)
             if changed:
                 return True
+            left = end - time.monotonic()
         return False
 
     def read(self, use):
@@ -156,7 +171,9 @@ class Camera:
     def __init__(self, width, near, video=()):
         self.width, self.area = width, _monitor(near or (0, 0))
         self._encoder, self._due, self._again = None, 0.0, 0
-        self._ways = [way for way in WAYS if way[0] in video and way not in _useless]
+        self._video, self._ways, self._way = video, [], None
+        self._maker = self._making = self._next = None  # what makes the video, what it is at, and what comes after that
+        self._took = []  # seconds to fetch and to make each picture, until that is judged
         self.key = False  # whether the next picture has to stand by itself
         self.bits = None  # that a video may take a second, if it is to be fewer than usual
         self._last, self._fast, self._tried = None, None, 0.0
@@ -167,6 +184,7 @@ class Camera:
         self._tried = time.monotonic()
         try:
             self._fast = _Duplication(self.area)
+            self._ways = [way for way in WAYS if way[0] in self._video and _failed[self._fast.chip, way] < ENDURED]
         except Failed as e:
             # Not allowed for a moment while Windows shows the lock screen or asks for an administrator, and
             # not possible while another part of this app has it, for one more computer that looks.
@@ -210,47 +228,128 @@ class Camera:
         return data
 
     def _film(self, timeout):
-        now = time.monotonic()
-        self._due = max(self._due + 1 / RATE, now - 1 / RATE)
-        time.sleep(max(0, self._due - now))
-        new = self._fast.grab(min(timeout, .05) if self._again or self.key else timeout)
-        begun = time.perf_counter()
-        if not new and not (self._encoder and (self._again or self.key)):
-            return None
-        try:
-            if not self._encoder:
-                from .winvideo import Encoder
-                codec, chip, all_on_chip = self._ways[0]
-                self._encoder = Encoder(self._fast.size, self.width, codec, chip, self._fast.on_chip() if all_on_chip else None)
-                print(f"Screen: video of {self._encoder.size[0]} x {self._encoder.size[1]} by {self._encoder.how}")
-            key, self.key = self.key, False
-            if self.bits and self.bits != self._encoder.bits:
-                self._encoder.limit(self.bits)
-            if new:
-                self._again = REPEATS
-                packets = self._encoder.add_texture(key) if self._fast.texture else self._fast.read(lambda address, pitch: self._encoder.add(address, pitch, key))
+        """While one picture is made into video, the next one is fetched already, as both take their time."""
+        end = time.monotonic() + timeout
+        while True:
+            packets = None
+            try:
+                if self._making and (self._next or self._making.done()):
+                    making, self._making = self._making, None
+                    packets = making.result()
+                if self._next and not self._making:
+                    self._making, self._next = self._maker.submit(self._make, *self._next), None
+                if packets:
+                    if len(self._took) >= TRIED:
+                        self._judge()
+                    return packets
+            except OSError as e:
+                return self._give_up(e)
+            now = time.monotonic()
+            if now >= end:
+                return None
+            early = self._due - now
+            if self._making:
+                # Waiting for a picture would keep the graphics chip from what it is at, so only a glance now and then.
+                time.sleep(max(.0005, min(early, .001)))
+                new = early <= 0 and not self._making.done() and self._fast.grab(0)
+            elif early > 0:
+                time.sleep(min(early, end - now))
+                continue
             else:
-                self._again -= self._again > 0
-                packets = self._encoder.again(key)
-        except OSError as e:
-            print(f"Screen: no video with {' '.join(map(str, self._ways[0]))} ({e})")
-            _useless.append(self._ways.pop(0))
-            self._end_film()
-            self._fast.close()  # and open again, for a first picture
-            self._fast = None
-            self._start()
-            return None
+                new = self._fast.grab(min(end - now, .05) if self._again or self.key else end - now)
+            if new or self._encoder and not self._making and (self._again or self.key):
+                self._due = max(self._due, time.monotonic() - 2 / RATE) + 1 / RATE
+                try:
+                    self._fetch(new)
+                except OSError as e:
+                    return self._give_up(e)
+
+    def _fetch(self, new):
+        """Get a picture ready: the new one, or else the last one again."""
+        begun = time.perf_counter()
+        if not self._encoder:
+            from .winvideo import Encoder
+            self._way = codec, chip, all_on_chip = self._best()
+            self._encoder = Encoder(self._fast.size, self.width, codec, chip, self._fast.on_chip() if all_on_chip else None, self._fast.chip[1])
+            self._maker = self._maker or ThreadPoolExecutor(1)
+            print(f"Screen: video of {self._encoder.size[0]} x {self._encoder.size[1]} by {self._encoder.how}, on {self._fast.chip[0]}")
+        if new:
+            self._again = REPEATS
+            picture = self._encoder.fetch_texture() if self._fast.texture else self._fast.read(self._encoder.fetch)
+        else:
+            self._again -= self._again > 0
+            picture = self._encoder.last()
+        if picture:
+            key, self.key = self.key, False
+            self._next = picture, key, self.bits, begun, time.perf_counter() - begun if new else None
+
+    def _make(self, picture, key, bits, begun, fetched):
+        """Runs beside the rest."""
+        start = time.perf_counter()
+        if bits and bits != self._encoder.bits:
+            self._encoder.limit(bits)
+        packets = self._encoder.make(picture, key)
+        now = time.perf_counter()
         for packet in packets:
-            packet.took = time.perf_counter() - begun
-        return packets or None
+            packet.took = now - begun
+        if fetched is not None:
+            self._took.append((fetched, now - start))
+        return packets
+
+    def _best(self):
+        """The first way that keeps up, or else the quickest."""
+        paces = {way: _paces.get((self._fast.chip, self._size(), way)) for way in self._ways}
+        best = min((way for way in paces if paces[way]), key=paces.get, default=None)
+        for way, pace in paces.items():
+            if pace is None:
+                # Those that leave more to the processor only get a turn where the graphics chip is far too slow.
+                if not best or way[2] == best[2] or paces[best] > SLOW:
+                    return way
+            elif pace <= ENOUGH:
+                return way
+        return best
+
+    def _size(self):
+        return self._fast.size, self.width
+
+    def _judge(self):
+        """Whether this way keeps up at this size. If not, another one has a turn."""
+        fetching, making = (sorted(times)[len(times) // 2] for times in zip(*self._took[TRIED // 4:]))
+        self._took = deque(maxlen=0)  # once is enough
+        _paces[self._fast.chip, self._size(), self._way] = max(fetching, making)
+        print(f"Screen: {fetching * 1000:.1f} ms to fetch a picture, {making * 1000:.1f} to make it part of the video")
+        if self._best() != self._way:
+            self._start_over()
+
+    def _give_up(self, why):
+        print(f"Screen: no video with {' '.join(map(str, self._way))} on {self._fast.chip[0]} ({why})")
+        # One that has worked may just have been in the way of something, such as another screen that was plugged in.
+        _failed[self._fast.chip, self._way] += 1 if self._encoder and self._encoder.worked else ENDURED
+        self._start_over()
+
+    def _start_over(self):
+        self._end_film()
+        self._fast.close()  # and open again, for a first picture
+        self._fast = None
+        self._start()
 
     def _end_film(self):
+        if self._making:
+            wait([self._making])
+            self._making = None
+        if self._next:
+            self._next[0].free()
+            self._next = None
         if self._encoder:
             self._encoder.close()
             self._encoder = None
+        self._took = []
 
     def close(self):
         self._end_film()
+        if self._maker:
+            self._maker.shutdown()
+            self._maker = None
         if self._fast:
             self._fast.close()
             self._fast = None

@@ -37,6 +37,22 @@ def step(n=0):
 step(); root.mainloop()
 """])
     time.sleep(2)
+    from sidestep.backends import winscreen, winvideo
+    begun = time.perf_counter()
+    for _ in range(20):
+        display.area()
+    print(f"Looking where it is: {(time.perf_counter() - begun) * 50:.1f} ms")
+    screen, got, begun = winscreen._Duplication(area), 0, time.monotonic()
+    while time.monotonic() - begun < 3:
+        got += screen.grab(.5)
+    print(f"It belongs to {screen.chip}, and changes {got / 3:.0f} times a second")
+    winvideo._start()
+    for hardware, chip in ((True, screen.chip[1]), (True, None), (False, None)):
+        found = winvideo._encoders("h264", hardware, chip)
+        print(f"Encoders, {'graphics chip' if hardware else 'any'}{', only this one' if chip else ''}: {len(found)}")
+        for one in found:
+            one.free()
+    screen.close()
     for video in ((), ("h264",)):
         camera = Camera(1920, (area[0] + 10, area[1] + 10), video)
         assert camera.area == area, (camera.area, area)

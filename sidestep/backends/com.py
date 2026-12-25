@@ -53,6 +53,11 @@ class Com:
     def cast(self, kind):
         return self.get(0, ctypes.byref(guid(kind)))
 
+    def share(self):
+        """The same once more, to be freed by itself."""
+        self.call(1, returns=w.ULONG)
+        return Com(self.pointer)
+
     def free(self):
         if self.pointer:
             self.call(2, returns=w.ULONG)
