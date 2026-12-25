@@ -87,7 +87,7 @@ const START = narrow.matches ? { pc: { x: .36, y: .37, yaw: .34 }, mac: { x: .66
 const computers = {};
 let on = null, own = false, round = 0, front = 1;
 
-if (narrow.matches) Device.hurried = 560; // they turn while the page is scrolled, which must stay smooth
+Device.hurried = narrow.matches ? 560 : 680; // less fine while they turn, which nobody sees, but which must stay smooth
 
 class Computer {
   constructor(id) {
@@ -293,15 +293,16 @@ const inFrame = (frame) => (frame.contentDocument?.readyState === "complete" ? f
 
 function frame(node, wide, ready = () => {}) {
   const inside = node.querySelector("iframe");
-  let near = false; // whether any of it can be seen
+  let near = false, scale = 1; // whether any of it can be seen, and how large
   const fit = () => {
     if (!wide) return;
-    const across = wide(node.clientWidth), scale = node.clientWidth / across;
+    const across = wide(node.clientWidth);
+    scale = node.clientWidth / across;
     Object.assign(inside.style, { width: across + "px", height: node.clientHeight / scale + "px", scale: String(scale) });
   };
   addEventListener("look", () => inFrame(inside)?.look(document.documentElement.dataset.theme));
-  const seen = () => inFrame(inside)?.seen(near);
-  new ResizeObserver(fit).observe(node);
+  const seen = () => inFrame(inside)?.seen(near, scale);
+  new ResizeObserver(() => { fit(); seen(); }).observe(node);
   inside.onload = () => { seen(); if (inFrame(inside)) ready(); };
   new IntersectionObserver((all) => {
     if (all.at(-1).isIntersecting && inside.offsetWidth && !inside.src) inside.src = inside.dataset.src;
@@ -666,7 +667,10 @@ function orbit(node, { wide, deep, tilt, ...how }) {
   const place = ride(node, how, (gone) => items.forEach((item, i) => {
     const turn = 2 * Math.PI * (gone + i / items.length), front = Math.cos(turn);
     item.style.transform = `translate3d(${(Math.sin(turn) * far).toFixed(1)}px, ${(front * far * tilt).toFixed(1)}px, ${((front - 1) * far).toFixed(1)}px)`;
-    item.style.setProperty("--near", ((front + 1) / 2).toFixed(3));
+    const near = Math.round((front + 1) * 100) / 200;
+    if (near === item.near) return; // too little to be seen
+    item.near = near;
+    item.style.setProperty("--near", near);
     item.classList.toggle("back", front < -.2);
   }));
   const start = () => {

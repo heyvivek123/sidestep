@@ -191,6 +191,7 @@ class Orb {
   static all = [];
   static going = false;
   static quick = false;
+  static shown = 1; // how large they are seen: the website's window with the app is smaller than it is
   static asleep = false; // the website says so once its window with the app is out of sight
   static resting = () => false; // the app's window says so once nobody has used it for a while
 
@@ -271,7 +272,7 @@ class Orb {
   get lively() { return this.sound || this.tones.melt < 1 || this.pushes.length > 0; }
 
   draw() {
-    const side = Math.round(this.canvas.clientWidth * Math.min(SHARP, devicePixelRatio || 1));
+    const side = Math.round(this.canvas.clientWidth * Math.min(SHARP, devicePixelRatio || 1) * Orb.shown);
     const tool = side && this.tones.now && brush("orb", ORB, ["size", "time", "seed", "loud", "busy", "gone", "tones", "pushes", "starts"]);
     if (!tool) return;
     const { canvas, gl, at } = tool;
@@ -379,7 +380,7 @@ class Pair {
   }
 
   draw() {
-    const { clientWidth: wide, clientHeight: high } = this.canvas, sharp = Math.min(SHARP, devicePixelRatio || 1);
+    const { clientWidth: wide, clientHeight: high } = this.canvas, sharp = Math.min(SHARP, devicePixelRatio || 1) * Orb.shown;
     const tool = wide && this.tones[0].now && brush("pair", PAIR, ["size", "time", "seed", "apart", "joined", "flow", "beat", "one", "two"]);
     if (!tool) return;
     const { canvas, gl, at } = tool, size = [Math.round(wide * sharp), Math.round(high * sharp)];

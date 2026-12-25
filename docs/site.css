@@ -442,4 +442,4 @@ main > .page-head + * { margin-top: 0; }
   cursor: url(img/cursor-dark.svg) 5 4, url(img/cursor-dark.png) 5 4, auto; /* Firefox */
   cursor: -webkit-image-set(url(img/cursor-dark.png) 1x, url(img/cursor-dark@2x.png) 2x) 5 4, auto; /* the others: Safari does not draw the svg */
 }
-.ribbon { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
+.ribbon { position: fixed; left: 0; top: 0; z-index: -1; pointer-events: none; }

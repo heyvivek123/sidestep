@@ -113,10 +113,10 @@ const ribbon = (() => {
 let points = [], pen = null, drawing = false;
 
 function drawRibbon() {
-  const now = performance.now(), { canvas } = pen;
-  pen.clearRect(0, 0, canvas.width, canvas.height);
+  const now = performance.now();
   points = points.filter((p) => now - p.at < LIFE);
   drawing = points.length > 0;
+  fitRibbon();
   if (!drawing) return;
   requestAnimationFrame(drawRibbon);
   // Evened out twice, so that quick turns stay round.
@@ -150,11 +150,21 @@ function drawRibbon() {
   pen.arc(end.x, end.y, half(end), 0, 7);
   pen.fill();
 }
+/** An empty picture just large enough for the ribbon, where it is. It grows in steps, so that it is not made anew all the time. */
 function fitRibbon() {
-  const scale = devicePixelRatio || 1;
-  pen.canvas.width = innerWidth * scale;
-  pen.canvas.height = innerHeight * scale;
-  pen.scale(scale, scale);
+  const { canvas } = pen, scale = devicePixelRatio || 1;
+  const [x, y] = ["x", "y"].map((way) => Math.floor(Math.min(...points.map((p) => p[way]))) - WIDTH);
+  const [wide, high] = [["x", x], ["y", y]].map(([way, from]) => Math.ceil((Math.max(...points.map((p) => p[way])) + WIDTH - from) / 128) * 128);
+  canvas.hidden = !drawing;
+  if (!drawing) return;
+  if (canvas.width !== Math.round(wide * scale) || canvas.height !== Math.round(high * scale)) {
+    [canvas.width, canvas.height] = [Math.round(wide * scale), Math.round(high * scale)];
+    Object.assign(canvas.style, { width: wide + "px", height: high + "px" });
+  }
+  canvas.style.translate = `${x}px ${y}px`;
+  pen.setTransform(1, 0, 0, 1, 0, 0);
+  pen.clearRect(0, 0, canvas.width, canvas.height);
+  pen.setTransform(scale, 0, 0, scale, -x * scale, -y * scale);
 }
 addEventListener("pointermove", (e) => {
   if (e.pointerType !== "mouse" || still.matches) return;
@@ -164,8 +174,6 @@ addEventListener("pointermove", (e) => {
     canvas.ariaHidden = "true";
     document.body.append(canvas);
     pen = canvas.getContext("2d");
-    fitRibbon();
-    addEventListener("resize", fitRibbon);
   }
   const at = performance.now();
   // Back from the app on the page, which has a mouse of its own: a new ribbon, not one across the window.

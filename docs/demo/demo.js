@@ -217,10 +217,10 @@ window.demo = (() => {
     listen: (sound) => { ear = sound; if (sound) pages.sound(); },
     look: (value) => { s.appearance = value; if (state && !sleep) refresh(); },
     /** Out of sight, it stops asking for news, and with that everything it draws. */
-    seen: (yes) => {
+    seen: (yes, shown) => {
       if (!yes) sleep ||= new Promise((done) => { awake = done; });
       else if (sleep) { sleep = null; awake(); }
-      if (typeof Orb !== "undefined") { Orb.asleep = !yes; Orb.go(); }
+      if (typeof Orb !== "undefined") { [Orb.asleep, Orb.shown] = [!yes, Math.min(1, shown)]; Orb.go(); }
     },
     get sleep() { return sleep; },
   };
