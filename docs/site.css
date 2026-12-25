@@ -174,24 +174,25 @@ main > .tour + .balls { margin-top: calc(var(--even) - (100vh - var(--app)) / 2)
 .more { display: grid; gap: var(--gap); }
 /* Tall ones side by side, of which one is open. What is told in it is always as wide as the open one, so that no line breaks
    anew while it opens. */
-.capsules { --shut: clamp(92px, 9.2vw, 132px); container-type: inline-size; display: flex; gap: var(--s4); height: clamp(440px, 34vw, 500px); }
+@media (min-width: 1280px) { .more:has(.capsules) { grid-template-columns: auto minmax(0, 940px); justify-content: space-between; align-items: center; } .more:has(.capsules) h2 { white-space: nowrap; } }
+.capsules { --shut: clamp(72px, 6.6vw, 92px); container-type: inline-size; display: flex; gap: var(--s4); height: clamp(330px, 26vw, 370px); }
 .capsule { flex: 0 0 var(--shut); position: relative; border-radius: calc(var(--shut) / 2); color: var(--white); overflow: hidden; cursor: pointer; transition: flex-grow .7s cubic-bezier(.22, 1, .36, 1); }
 .capsule.open { flex-grow: 1; cursor: auto; }
 .capsule:has(:focus-visible) { outline: 2px solid var(--ink); outline-offset: 3px; }
 .sign { position: absolute; top: calc(var(--shut) * .24); left: calc(var(--shut) * .24); width: calc(var(--shut) * .52); padding: calc(var(--shut) * .14); border-radius: 50%; background: rgb(255 255 255 / .22); fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.capsule h3 { position: absolute; left: 0; bottom: calc(var(--shut) * .36); width: var(--shut); display: grid; justify-items: center; }
+.capsule h3 { font-size: var(--text-lead); position: absolute; left: 0; bottom: calc(var(--shut) * .36); width: var(--shut); display: grid; justify-items: center; }
 .capsule button { min-height: 0; padding: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; white-space: nowrap; writing-mode: vertical-rl; rotate: 180deg; outline: none; }
 .sign, .capsule h3 { transition: opacity .35s .2s; }
 .open .sign, .open h3 { opacity: 0; transition: opacity .15s; }
-.told { position: absolute; inset: 0 auto 0 0; width: calc(100cqw - 4 * var(--shut) - 4 * var(--s4)); display: grid; grid-template-rows: 1fr auto auto; --gap: clamp(28px, 3vw, 44px); padding: var(--gap); visibility: hidden; opacity: 0; transition: opacity .2s, visibility 0s .2s; }
+.told { position: absolute; inset: 0 auto 0 0; width: calc(100cqw - 4 * var(--shut) - 4 * var(--s4)); display: grid; grid-template-rows: 1fr auto auto; --gap: clamp(24px, 2.4vw, 34px); padding: var(--gap); visibility: hidden; opacity: 0; transition: opacity .2s, visibility 0s .2s; }
 .open .told { visibility: visible; opacity: 1; transition: opacity .4s .15s; }
-.told > b { margin-top: var(--gap); font-size: var(--text-section); font-weight: 400; line-height: 1.1; letter-spacing: -.025em; }
-.told > p { margin-top: var(--s3); max-width: 46ch; font-size: var(--text-lead); font-weight: 500; line-height: 1.4; min-height: 2.8em; }
+.told > b { margin-top: var(--gap); font-size: var(--text-heading); font-weight: 400; line-height: 1.1; letter-spacing: -.025em; }
+.told > p { text-wrap: balance; margin-top: var(--s2); max-width: 46ch; font-size: var(--text-body); font-weight: 500; line-height: 1.4; min-height: 2.8em; }
 .open .told > :is(b, p) { animation: told .7s .12s cubic-bezier(.22, 1, .36, 1) backwards; }
 .open .told > p { animation-delay: .2s; }
 @keyframes told { from { translate: 36px 0; filter: blur(6px); opacity: 0; } }
 /* All five have the same frame, as far from the top as from the title. The lines draw themselves, and then the green light goes on. */
-.lines { place-self: center; width: 70%; height: 70%; min-height: 0; overflow: visible; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.lines { place-self: center; width: 60%; height: 60%; min-height: 0; overflow: visible; fill: none; stroke: currentColor; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
 .lines .lit { fill: var(--lime); stroke: none; transform-box: fill-box; transform-origin: center; }
 .lines .dashed { stroke-dasharray: 5 9; opacity: .4; }
 .lines [pathLength] { stroke-dasharray: 1; }
