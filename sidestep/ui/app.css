@@ -313,7 +313,7 @@ button.screen.lifted { z-index: 3; scale: 1.08; cursor: grabbing; transition: sc
 .slider-line .dots { height: 16px; }
 /* The computer as a ball, with its name below, as the scenes have it. In a low window the ball is smaller */
 .panel .hero { display: grid; justify-items: center; gap: var(--s4); padding: var(--s3) 0 var(--s2); text-align: center; }
-.panel .hero .orb { width: clamp(112px, 23vh, 184px); }
+.panel .hero .orb { width: clamp(104px, 19vh, 152px); }
 .panel .hero .label b { font-size: var(--text-tab); }
 .panel > button { width: 100%; flex: none; }
 .panel .two { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--s2); }
