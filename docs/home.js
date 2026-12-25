@@ -561,73 +561,21 @@ whenSeen($("copied"), (seen) => $("copied").classList.toggle("play", seen), .5);
 
 /* The cards that show what they are about, once when they come into view and again under the mouse */
 
-/** Call draw with 0 to 1 over this many milliseconds. */
-function play(ms, draw) {
-  if (still.matches) { draw(1); return Promise.resolve(); }
-  return new Promise((done) => {
-    const start = performance.now();
-    requestAnimationFrame(function tick(time) {
-      const t = within((time - start) / ms, 0, 1);
-      draw(t);
-      if (t < 1) requestAnimationFrame(tick); else done();
-    });
-  });
-}
-
-function drawGauge(canvas, value) {
-  const s = sheet(canvas);
-  if (!s) return;
-  const { g, width, height } = s, at = (v) => height - 40 - ((v - 10) / 40) * (height - 80);
-  g.fillStyle = g.strokeStyle = getComputedStyle(canvas).color;
-  g.font = "500 15px Urbanist, sans-serif";
-  g.textBaseline = "middle";
-  for (let v = 10; v <= 50; v += 2) {
-    const long = v % 10 === 0;
-    g.globalAlpha = long ? 1 : .6;
-    g.lineWidth = long ? 1.6 : 1;
-    line(g, [[width * .62 - (long ? 8 : 0), at(v)], [width * .62 + 14, at(v)]]);
-    if (long) g.fillText(v + "%", 14, at(v));
-  }
-  g.globalAlpha = 1;
-  g.lineWidth = 1.6;
-  line(g, [[width * .4, at(value)], [width - 12, at(value)]]);
-  dot(g, width * .62, at(value), 12, "rgb(220 247 43 / .4)");
-  dot(g, width * .62, at(value), 6.5, "#dcf72b");
-}
-
-const shows = {
-  "lock-card": () => 2600,
-  "copy-card": () => 1200,
-  "power-card": (card) => play(2600, (t) => {
-    const left = 41 - 21 * (1 - (1 - t) ** 2), low = Math.round(left) <= 20;
-    drawDots($("charge"), Math.round(left) + "%");
-    drawGauge(card.querySelector(".gauge canvas"), left);
-    const state = card.querySelector(".badge"), text = low ? "Low power is on" : "Low power is off";
-    if (state.textContent !== text) { state.textContent = text; reveal([state], 10); }
-    state.classList.toggle("on", low);
-  }),
-  "update-card": (card) => play(2600, (t) => {
-    drawDots($("minutes"), String(Math.min(5, Math.floor(t * 5.02))));
-    drawBurst(card.querySelector(".dial canvas"), t);
-  }),
-};
+const shows = { "lock-card": 2600, "copy-card": 1200 }; // milliseconds
 for (const card of document.querySelectorAll("[data-plays]")) {
-  const show = shows[[...card.classList].find((name) => shows[name])];
+  const time = shows[[...card.classList].find((name) => shows[name])];
   let playing = false;
   const start = async () => {
     if (playing) return;
     playing = true;
     card.classList.add("play");
-    const busy = show(card);
-    await (typeof busy === "number" ? wait(busy) : busy);
+    await wait(time);
     card.classList.remove("play");
     playing = false;
   };
   new IntersectionObserver((all, watch) => { if (all.at(-1).isIntersecting) { watch.disconnect(); start(); } }, { threshold: .5 }).observe(card);
   card.addEventListener("pointerenter", (e) => e.pointerType !== "touch" && start());
 }
-drawDots($("charge"), "20%");
-drawDots($("minutes"), "5");
 /** The code counts on every second while it is on screen, like a digital clock. Only the dots that differ change. */
 {
   const code = $("code");

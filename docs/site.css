@@ -153,7 +153,7 @@ iframe { display: block; border: 0; transform-origin: 0 0; }
 .cards { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--s5); }
 .card { position: relative; grid-column: span 5; display: grid; grid-template-columns: minmax(0, 1fr); align-content: space-between; gap: var(--s6); min-height: 400px; padding: var(--inside); border-radius: var(--round-card); overflow: hidden; }
 .card:not(.aura) { background: var(--card); }
-.peek-card, .lock-card, .power-card { grid-column: span 7; }
+.peek-card, .lock-card { grid-column: span 7; }
 .card h3 + p { margin-top: var(--s3); color: var(--soft); max-width: 40ch; line-height: 1.45; }
 .panel-card { justify-items: center; }
 .panel-card > div:first-child { width: 100%; }
@@ -185,18 +185,6 @@ iframe { display: block; border: 0; transform-origin: 0 0; }
 .play .paper { animation: paper .8s cubic-bezier(.22, 1, .36, 1) backwards; }
 .play .paper + .paper { animation-delay: .22s; }
 @keyframes paper { from { translate: 60px 0; filter: blur(6px); opacity: 0; } }
-.card .dots { height: 62px; gap: var(--s2); }
-.power-card { grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--s8); }
-.power-card > div:first-child { grid-column: 1; }
-.figure { grid-column: 1; align-self: end; display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s3); }
-.figure .soft { flex: 1; min-width: 90px; }
-.figure .badge { order: -1; margin-right: 100%; }
-.gauge { position: relative; grid-column: 2; grid-row: 1 / span 2; width: 112px; min-height: 330px; border-radius: var(--round); background: linear-gradient(0deg, #eb5c52 0%, #f29e66 42%, #c7d6e0 78%, #a9c0d2 100%); /* coral, deeper at the top for white numbers */ }
-.gauge canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.dial { position: relative; justify-self: center; width: 240px; height: 240px; }
-.dial canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.dial p { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: var(--s2); }
-.dial .dots { height: 46px; }
 #code circle { transition: opacity .28s; }
 #code .off { opacity: 0; }
 .later { opacity: 0; }
