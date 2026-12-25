@@ -347,18 +347,15 @@ main > .page-head + * { margin-top: 0; }
   .routes { width: 100%; }
   .balls { --orb: 17vw; }
 
-  /* The tray is as wide as the page, and what was pressed is told below it, where room is made for it the first time. */
-  .capsules { --groove: min((100vw - 40px) / 6.8, 76px, max(44px, 14svh)); --told: 252px; margin-bottom: 0; transition: margin-bottom var(--glide); }
-  .capsules:has(.open) { margin-bottom: var(--told); }
+  /* The tray is as wide as the page. Its grooves have the orb, its colours and the name alone, and nothing is told beside it. */
+  .capsules { --groove: min((100vw - 40px) / 6.8, 76px, max(44px, 14svh)); }
   .groove { height: calc(var(--groove) * 5.9); }
   .groove h3 { font-size: var(--text-body); }
   .sign::after { content: ""; position: absolute; inset: -24% -24% auto; height: calc(var(--groove) * 5.9); } /* all of the groove can be pressed */
   .groove:has(.sign) { -webkit-tap-highlight-color: transparent; }
   .more:has(.capsules) .ask { position: static; width: auto; margin-top: calc(var(--s4) - var(--between)); opacity: 1; }
-  .told { right: auto; left: 50%; top: 100%; bottom: auto; width: min(100cqw, 360px); margin-left: calc(min(100cqw, 360px) / -2); padding-top: var(--between); }
-  .told > .lines { width: 184px; margin-inline: auto; }
-  .told > b { margin-top: var(--s6); }
-  .told > p { max-width: 30ch; margin-inline: auto; font-size: var(--text-body); min-height: 0; text-wrap: balance; }
+  .told { display: none; }
+  .open .sign { background: rgb(255 255 255 / .34); color: var(--white); } /* as those pressed before */
 
   /* The padlock with its tags in the corners. */
   .private > p { order: 1; }

@@ -716,6 +716,10 @@ function fillTray() {
 
 for (const one of capsules) {
   one.querySelector("button").addEventListener("click", () => {
+    if (narrow.matches && one.orb) { // nothing is told there, so it answers with a ripple
+      const { left, top, width } = one.orb.node.getBoundingClientRect();
+      one.orb.press({ clientX: left + width / 2, clientY: top + width / 2 });
+    }
     for (const each of capsules) {
       each.classList.remove("open");
       each.querySelector("button").setAttribute("aria-expanded", each === one);
@@ -723,10 +727,6 @@ for (const one of capsules) {
     one.offsetWidth; // so that it is told anew when it was open already
     one.classList.add("open", "full");
     rollDown(one);
-    if (narrow.matches) { // it is told below the tray there, which may be below the screen
-      const low = one.querySelector(".told").getBoundingClientRect().bottom + 24 - innerHeight, most = one.getBoundingClientRect().top - 88;
-      if (Math.min(low, most) > 0) setTimeout(() => scrollBy({ top: Math.min(low, most), behavior: still.matches ? "auto" : "smooth" }), 450);
-    }
   });
 }
 

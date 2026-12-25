@@ -92,7 +92,7 @@ on `--raised`, the others `--faint`.
 **The website on a phone** has the same parts as the large page, in the same order and made by the same code: the ring of files, the
 pairs for sound, the scenes in orbit, the tray and the padlock. All of it is down the middle: a heading, one sentence, the picture. Only
 three things differ. Pictures of the app stand in for the app to try, which is too small to use there. The files wait below the ring.
-What a groove of the tray stands for is told below the tray, where room is made for it with the first press.
+The grooves of the tray show the orb and the name alone, without the drawing and the words beside it.
 
 **The arrow of the website.** Ink with a white edge on the light page, white with an ink edge on the dark one (`docs/img/cursor*`). A thin
 ribbon follows it in one of seven colours, another one after every reload (`RIBBONS` in `docs/site.js`). It is gone a quarter of a second
