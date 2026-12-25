@@ -438,28 +438,24 @@ function tune(node, level, notes) {
 const BEAT = [[.6, .95, .05], [.3, .55, .5], [.3, .3, .95], [.6, .8, .1], [.6, .6, .6]];
 const TALK = [[.24, .5, .3], [.2, .35, .6], [.34, .6, .25], [.22, .4, .45], [1.1, .55, .3], [.26, .45, .5], [.3, .6, .3], [1.4, .4, .4]];
 
-/** Two computers that go round each other, and what goes from the first to the second, which hears it a moment later. The button
-    below swaps them, as in the app. */
+/** Two computers and what goes from the first to the second, which hears it a moment later. The button swaps them, as in the app. */
 function route(texts, notes, level, seed, swapped) {
-  const looks = { "Windows PC": "teal", MacBook: "sunset" }, node = el("div", { className: "route" }), sound = tune(node, level, notes);
+  const looks = { "Windows PC": "teal", MacBook: "sunset" }, node = el("div", { className: "ends" }), sound = tune(node, level, notes);
   let names = Object.keys(looks), turns = 0;
   if (swapped) names.reverse();
-  const both = texts.map((text, i) => ball(seed + i * 7.3, looks[names[i]], node, sound, i * 220));
-  const says = texts.map((text) => ({ dot: el("i"), name: el("b") }));
-  const show = () => says.forEach(({ dot, name }, i) => { dot.className = "aura " + looks[names[i]]; name.textContent = names[i]; });
+  const ends = texts.map((text, i) => {
+    const end = { orb: ball(seed + i * 7.3, looks[names[i]], node, sound, i * 220), name: el("b", { textContent: names[i] }) };
+    node.append(el("div", {}, end.orb.node, el("span", { className: "soft", textContent: text }), end.name));
+    return end;
+  });
   const swap = el("button", { type: "button", ariaLabel: "Swap the two computers", title: "Swap" });
   swap.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 8.5h14M14.5 4.5l4 4-4 4M19.5 15.5h-14M9.5 11.5l-4 4 4 4"/></svg>';
   swap.onclick = () => {
     names.reverse();
     swap.firstChild.style.rotate = ++turns * 180 + "deg";
-    both.forEach((orb, i) => orb.wear(looks[names[i]], sound));
-    show();
+    ends.forEach(({ orb, name }, i) => { orb.wear(looks[names[i]], sound); name.textContent = names[i]; });
   };
-  show();
-  const [from, to] = says.map(({ dot, name }, i) => el("p", {}, el("span", { className: "soft", textContent: texts[i] }), el("span", {}, dot, name)));
-  const space = el("div", { className: "orbit" }, ...both.map((orb) => el("div", {}, orb.node)));
-  node.append(space, el("div", { className: "says" }, from, swap, to));
-  orbit(space, { wide: .36, deep: 3.2, tilt: .3, gone: swapped ? .6 : .85, drift: .075, pull: .12 });
+  node.append(swap);
   return node;
 }
 

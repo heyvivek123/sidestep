@@ -124,17 +124,13 @@ iframe { display: block; border: 0; transform-origin: 0 0; }
 .balls { --orb: max(7vw, min(16vw, 300px)); display: grid; gap: calc(var(--space) / 2); }
 .tour + .balls { margin-top: calc(var(--space) - (100vh - var(--app)) / 2); }
 .balls > header { display: grid; grid-template-columns: 1.2fr 1fr; gap: var(--gap); align-items: end; }
-.routes { display: grid; grid-template-columns: 1fr 1fr; justify-items: center; min-height: calc(var(--orb) * 1.17 + 90px); }
 .balls b { font-size: var(--text-lead); font-weight: 500; line-height: 1.2; letter-spacing: -.012em; white-space: nowrap; }
-.route { display: grid; justify-items: center; gap: var(--s8); }
-.route .orbit { --middle: .45; width: calc(var(--orb) * 2); height: calc(var(--orb) * 1.17); }
-.says { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: var(--s6); }
-.says p { display: grid; justify-items: start; }
-.says p:first-child { justify-items: end; }
-.says p > span + span { display: flex; align-items: center; gap: var(--s2); }
-.says i { width: 14px; height: 14px; border-radius: 50%; }
-.says button { width: var(--control); padding: 0; background: var(--raised); }
-.says svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; transition: rotate var(--spring); }
+.routes { display: grid; grid-template-columns: 1fr 1fr; justify-items: center; min-height: calc(var(--orb) + 80px); }
+.ends { position: relative; display: grid; grid-template-columns: repeat(2, var(--orb)); gap: var(--s2); }
+.ends > div { display: grid; justify-items: center; align-content: start; }
+.ends .orb { margin-bottom: var(--s5); }
+.ends button { position: absolute; left: 50%; top: calc(var(--orb) / 2); translate: -50% -50%; width: var(--control); padding: 0; background: var(--raised); box-shadow: 0 0 0 6px var(--ground); }
+.ends svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; transition: rotate var(--spring); }
 
 /* They go round in space, see home.js. --middle is how far down the middle of their circle is, in orbs: those at the back are
    above it, and those in front below. --near is 1 in front and 0 at the back, where they fade a little. All of them are behind
