@@ -457,7 +457,7 @@ function route(texts, seed, { notes, level, swapped } = {}) {
     ends.forEach(({ orb, name }, i) => { orb.wear(looks[names[i]], sound); name.textContent = names[i]; });
   };
   node.append(swap);
-  return { node, orbs: ends.map((end) => end.orb) };
+  return node;
 }
 
 const ICONS = {
@@ -465,42 +465,128 @@ const ICONS = {
   page: '<path d="M7 3.5h6.5L18.5 8.5v9a3 3 0 0 1-3 3H7.5a3 3 0 0 1-3-3v-11a3 3 0 0 1 3-3zM13.5 3.8V8.5h4.7"/>',
   folder: '<path d="M3.5 8a2.5 2.5 0 0 1 2.5-2.5h3.2l2.3 2.5H18a2.5 2.5 0 0 1 2.5 2.5v6A2.5 2.5 0 0 1 18 19H6a2.5 2.5 0 0 1-2.5-2.5z"/>',
 };
-const FILES = [["photo", "Beach.jpg", "4.2 MB", "aura violet"], ["page", "Trip plan.pdf", "860 KB", ""], ["folder", "Holiday", "84 photos", "aura garnet"], ["page", "Budget.xlsx", "120 KB", ""]];
+const FILES = [
+  ["photo", "Beach.jpg", "violet", 35], ["page", "Trip plan.pdf", "teal", 11], ["folder", "Holiday", "ember", 52], ["photo", "Garden.jpg", "green", 67],
+  ["page", "Budget.xlsx", "lagoon", 23], ["photo", "Party.jpg", "pink", 41], ["folder", "Music", "garnet", 29], ["page", "Recipe.pdf", "amber", 14],
+  ["photo", "Lake.jpg", "aurora", 83], ["page", "Letter.docx", "graphite", 46], ["folder", "Work", "citrus", 58], ["photo", "Forest.jpg", "meadow", 72],
+];
+// Where they lie in the bowl, in balls from its middle and from its floor. The first are at the bottom.
+const HEAP = [[-1.35, .16], [1.35, .16], [-.46, .12], [.46, .12], [-1.5, .92], [1.5, .94], [-.62, .84], [.6, .82], [0, 1.3], [-.95, 1.56], [.98, 1.58], [.06, 2.06]];
 
-/** Files on their way: each comes out from behind the first computer and goes in behind the second, which shows that it has arrived. */
-function sending(where) {
-  const { node, orbs } = route(["Sent from", "Arrives on"], 53, { swapped: true });
-  const files = FILES.map(([icon, name, size, look]) => {
-    const file = el("div", { className: "file " + look, ariaHidden: "true" }, el("b", { textContent: name }), el("span", { textContent: size }));
-    file.insertAdjacentHTML("afterbegin", `<svg viewBox="0 0 24 24">${ICONS[icon]}</svg>`);
-    return file;
+/** Files as balls. They go from the bowl of one computer to the tray of the other, one after the other, until that is full. Then
+    it starts anew. A press sends one across, or back, and they can be dragged as well. */
+function sorting(node) {
+  const bowl = node.querySelector(".bowl"), hollows = [...node.querySelectorAll(".tray i")], held = hollows.map(() => null);
+  let timer, seen = false, size = 0;
+  const files = FILES.map(([icon, name, look, seed], i) => {
+    const orb = ball(seed, look, node), item = el("div", { className: "file", tabIndex: 0, role: "button" }, el("div", {}, orb.node));
+    item.firstChild.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[icon]}</svg>`);
+    return { orb, item, name, i };
   });
-  node.classList.add("lane");
-  node.append(...files);
-  where.append(node);
-  const come = files.map(() => 0);
-  let way = 0, near = 1; // pixels from the middle of one ball to that of the other, and how close to one a file is small
-  const place = ride(node, { gone: .125, drift: .06, pull: .06 }, (gone) => files.forEach((file, i) => {
-    const at = ((gone + i / files.length) % 1 + 1) % 1, size = within(Math.min(at, 1 - at) * way / near, 0, 1);
-    file.style.transform = `translate(${(at * way).toFixed(1)}px, ${(Math.sin(at * 2 * Math.PI + i * 2) * 10).toFixed(1)}px) rotate(${((i % 2 ? 5 : -5) * size).toFixed(2)}deg) scale(${(.6 + .4 * size).toFixed(3)})`;
-    if (come[i] > .9 && at < .1) {
-      const { left, top, width, height } = orbs[1].node.getBoundingClientRect();
-      orbs[1].press({ clientX: left + width * .2, clientY: top + height / 2 });
+  const at = (file) => held.indexOf(file); // which hollow it is in, or -1
+
+  /** Show which hollow is the next to get one, or none. */
+  const aim = (n) => hollows.forEach((hollow, i) => hollow.classList.toggle("next", i === n));
+
+  /** Put it where it belongs, or that far away from there. */
+  function put(file, [x, y] = [0, 0]) {
+    const n = at(file);
+    if (n < 0) {
+      x += bowl.offsetLeft + bowl.offsetWidth / 2 + (HEAP[file.i][0] - .5) * size;
+      y += bowl.offsetTop + bowl.offsetHeight - (HEAP[file.i][1] + 1) * size;
+    } else {
+      const { offsetLeft, offsetTop, offsetParent } = hollows[n];
+      x += offsetParent.offsetLeft + offsetLeft;
+      y += offsetParent.offsetTop + offsetTop;
     }
-    come[i] = at;
-  }));
-  new ResizeObserver(() => {
-    near = orbs[0].node.offsetWidth;
-    way = node.clientWidth - near;
-    place();
-  }).observe(node);
+    file.item.style.translate = `${x.toFixed(1)}px ${y.toFixed(1)}px`;
+    file.item.style.zIndex = n < 0 ? file.i + 1 : 1;
+    file.item.ariaLabel = `${file.name}, on ${n < 0 ? "MacBook. Send it" : "Windows PC. Take it back"}`;
+  }
+
+  /** Have it fly to that hollow, or into the bowl. */
+  function move(file, n) {
+    if (at(file) >= 0) held[at(file)] = null;
+    if (n >= 0) held[n] = file;
+    put(file);
+    if (still.matches) return;
+    if (n >= 0) aim(n);
+    file.item.style.zIndex = 20;
+    file.item.firstChild.animate([{}, { translate: "0 -45%", scale: 1.06, offset: .45 }, {}], { duration: 900, easing: "ease-in-out" });
+    setTimeout(() => {
+      if (file.item.classList.contains("held")) return; // caught on its way
+      put(file);
+      if (hollows[n]?.classList.contains("next")) aim();
+      const { left, top, width } = file.item.getBoundingClientRect();
+      if (at(file) >= 0) file.orb.press({ clientX: left + width / 2, clientY: top + width / 2 });
+    }, 900);
+  }
+
+  /** The free hollow nearest to a file that is over the tray, or -1. */
+  function under(file) {
+    const middle = (one) => { const { left, top, width, height } = one.getBoundingClientRect(); return [left + width / 2, top + height / 2, width / 2, height / 2]; };
+    const [x, y] = middle(file.item), [left, top, wide, high] = middle(node.querySelector(".tray"));
+    if (Math.abs(x - left) > wide || Math.abs(y - top) > high) return -1;
+    const away = (n) => { const [a, b] = middle(hollows[n]); return Math.hypot(a - x, b - y); };
+    return held.flatMap((one, n) => (one && one !== file ? [] : [n])).sort((a, b) => away(a) - away(b))[0] ?? -1;
+  }
+
+  const next = (after) => { clearTimeout(timer); if (seen && !still.matches) timer = setTimeout(step, after); };
+  function step() {
+    const n = held.indexOf(null);
+    if (n >= 0) {
+      move(files.findLast((file) => at(file) < 0), n);
+      next(held.includes(null) ? 1300 : 3600);
+    } else {
+      files.forEach((file, i) => setTimeout(() => move(file, -1), i * 70));
+      next(3200);
+    }
+  }
+
+  for (const file of files) {
+    const { item } = file, press = () => { move(file, at(file) < 0 ? held.indexOf(null) : -1); next(6000); };
+    let from, far;
+    item.onpointerdown = (e) => {
+      if (e.button) return;
+      item.setPointerCapture(e.pointerId);
+      [from, far] = [[e.clientX, e.clientY], 0];
+      clearTimeout(timer);
+    };
+    item.onpointermove = (e) => {
+      if (!from) return;
+      const by = [e.clientX - from[0], e.clientY - from[1]];
+      far = Math.max(far, Math.hypot(...by));
+      if (far < 5) return;
+      item.classList.add("held");
+      put(file, by);
+      item.style.zIndex = 30;
+      aim(under(file));
+    };
+    item.onpointerup = item.onpointercancel = (e) => {
+      if (!from) return;
+      from = null;
+      item.classList.remove("held");
+      if (far < 5) { if (e.type === "pointerup") press(); else next(6000); return; }
+      const n = under(file);
+      if (at(file) >= 0) held[at(file)] = null;
+      if (n >= 0) held[n] = file;
+      aim();
+      put(file);
+      next(6000);
+    };
+    item.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); press(); } };
+  }
+  files.slice(-2).reverse().forEach((file, n) => { held[n] = file; }); // so that it shows at once what this is
+  node.append(...files.map((file) => file.item));
+  new ResizeObserver(() => { size = hollows[0].offsetWidth; node.classList.add("resting"); files.forEach((file) => put(file)); node.offsetWidth; node.classList.remove("resting"); }).observe(node);
+  whenSeen(node, (now) => { if (now !== seen) { seen = now; next(1200); } }, .4);
 }
 
 /** The large page has both ways that sound can go, files on their way, and the scenes. */
 function colourWide() {
-  document.querySelector(".routes").append(route(["Playing on", "Heard on"], 11, { notes: BEAT, level: .5 }).node,
-    route(["Microphone on", "Used on"], 31, { notes: TALK, level: .3, swapped: true }).node);
-  sending(document.querySelector("#send > div"));
+  document.querySelector(".routes").append(route(["Playing on", "Heard on"], 11, { notes: BEAT, level: .5 }),
+    route(["Microphone on", "Used on"], 31, { notes: TALK, level: .3, swapped: true }));
+  sorting($("tray"));
   const ring = document.querySelector("#switch .orbit");
   // Whether the ring is on the screen counts for all of them: Safari loses sight of single ones that go round in space.
   ring.append(...SCENES.map((one) => scene(one, ring)));
