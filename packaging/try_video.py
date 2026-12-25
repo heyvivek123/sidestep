@@ -121,11 +121,14 @@ for codec in films:
     away = [sum(one) / 3 for one in away]
     best = min(range(len(sent)), key=away.__getitem__)
     off = away[-1]
-    print(f"shows picture {best + 1} of {len(sent)} ({away[best]:.1f} of 255 from it), {off:.1f} from the last, {away[0]:.1f} from the first")
+    print(f"shows picture {best + 1} of {len(sent)} ({away[best]:.2f} of 255 from it), {off:.2f} from the last, {away[0]:.1f} from the first")
     ages = json.loads(ask("JSON.stringify(ages)"))
     print("how old each was:", ages)
     assert codec in found[2] and found[4], f"{codec} does not play"
-    assert best == len(sent) - 1 and off < 9, "it shows something else"
+    # A screen where little happens has pictures that are as good as the same, and then any of them may come out nearest.
+    # One that is behind and looks different is nearer by just that difference.
+    assert off - away[best] < .3 and off < 9, "it shows something else"
+    assert away[0] - off > 1, "the video hardly changes, so this says nothing"
     # One that holds pictures back shows each of them a turn late, so never sooner than PACE. These Macs stop now and
     # then for up to a second, so what counts is the best stretch: most of ten in a row.
     stretch = min(sorted(ages[i:i + 10])[5] for i in range(len(ages) - 9))
