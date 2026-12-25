@@ -372,7 +372,7 @@ tabs.forEach((tab, i) => {
   tab.onclick = () => scrollTo({ top: tour.offsetTop + step() * (i + .3), behavior: still.matches ? "auto" : "smooth" });
 });
 
-/* The page for a phone, with balls of colour as in the app. They are fetched only where they are shown. */
+/* Balls of colour as in the app. They are fetched only where they are shown. */
 
 /** What orbs.js needs from the app's own code. */
 function el(tag, props = {}, ...children) {
@@ -384,19 +384,32 @@ function el(tag, props = {}, ...children) {
 /** Call seen with whether any of it is on the screen, whenever that changes. */
 const whenSeen = (node, seen, threshold = 0) => new IntersectionObserver(([s]) => seen(s.isIntersecting), { threshold }).observe(node);
 
-/** They drift by themselves, and a finger pushes them about. */
-function colour() {
-  const ball = (seed, look, place) => {
-    const orb = new Orb(seed);
-    orb.wear(look);
-    orb.node.onpointerdown = (e) => orb.press(e);
-    whenSeen(place || orb.node, (seen) => {
-      orb.node.classList.toggle("unseen", !seen); // nothing is drawn out of sight
-      if (seen) Orb.go();
-    });
-    return orb;
-  };
+/** One that drifts by itself, and that a finger or the mouse pushes about. */
+function ball(seed, look, place) {
+  const orb = new Orb(seed);
+  orb.wear(look);
+  orb.node.onpointerdown = (e) => orb.press(e);
+  // Once when the mouse moves onto it, but not when it only rolls by under one that stands still.
+  let over = false;
+  orb.node.onpointermove = (e) => { if (e.pointerType === "mouse" && !over) { over = true; orb.press(e); } };
+  orb.node.onpointerleave = () => { over = false; };
+  whenSeen(place || orb.node, (seen) => {
+    orb.node.classList.toggle("unseen", !seen); // nothing is drawn out of sight
+    if (seen) Orb.go();
+  });
+  return orb;
+}
 
+// The three scenes that Rybbon starts with, and what someone may have added, up to the twelve there is room for. Each has its own colours.
+const SCENES = [
+  ["Call", "ember", 52], ["Work", "green", 67], ["Movie night", "pink", 41], ["Gaming", "lagoon", 23],
+  ["Focus", "amber", 14], ["Music", "violet", 35], ["Reading", "meadow", 72], ["Podcast", "garnet", 29],
+  ["Study", "teal", 11], ["Party", "citrus", 58], ["Late night", "graphite", 46], ["Streaming", "aurora", 83],
+];
+const scene = ([name, look, seed], place) => el("div", {}, ball(seed, look, place).node, el("b", { textContent: name }));
+
+/** The page for a phone. */
+function colourPhone() {
   // What is played on the one is heard on the other.
   const both = [ball(11, "teal"), ball(18.3, "sunset")];
   $("hear").append(...both.map((orb) => orb.node));
@@ -405,33 +418,41 @@ function colour() {
     both[1 - i].press({ clientX: left + width * (i ? .8 : .2), clientY: top + height / 2 });
   }, 260)));
 
-  // The three scenes that Rybbon starts with.
-  $("scenes").append(...[["Call", "ember", 52], ["Work", "green", 67], ["Movie night", "pink", 41]].map(([name, look, seed]) =>
-    el("div", {}, ball(seed, look, $("scenes")).node, el("b", { textContent: name }))));
-  roll($("scenes"));
+  $("scenes").append(...SCENES.slice(0, 3).map((one) => scene(one, $("scenes"))));
+  roll($("scenes"), .36, .46, .22, .09, 1);
 }
 
-/** A row without an end, that goes to the right by itself: faster while the page is scrolled down, and back while it is scrolled up. */
-function roll(row) {
+/** The large page has them from one side of the window to the other. */
+function colourWide() {
+  const row = document.querySelector("#switch .row");
+  row.append(...SCENES.map((one) => scene(one)));
+  roll(row, .22, .28, .33, .05, .6); // slower, as it is so much wider
+}
+
+/** A row without an end, that goes to the right by itself: faster while the page is scrolled down, and back while it is scrolled up.
+    one is how wide an item is, as in the style, and every how far it is from one to the next. gone is how far they have come:
+    at first the second one is in the middle. All of these are in widths of the row. drift is how much of that they go in a
+    second by themselves, and pull how strongly scrolling takes them along. */
+function roll(row, one, every, gone, drift, pull) {
   const items = [...row.children];
-  let width = 0, gone = .22, pull = 0, last = 0, from = 0, seen = false; // gone: how far, in widths of the row. At first the second one is in the middle
+  let width = 0, pulled = 0, last = 0, from = 0, seen = false;
 
   function step(time) {
     if (!seen) return;
     const past = Math.min(.1, (time - last) / 1000);
     if (past > 0) {
       const scrolled = (scrollY - from) / past / innerHeight; // screens a second
-      pull += (within(scrolled * .9 - (scrolled < 0 ? .3 : 0), -3, 3) - pull) * (1 - Math.exp(-past * 7));
-      gone += (.09 + pull) * past;
+      pulled += (within(scrolled * .9 - (scrolled < 0 ? .3 : 0), -3, 3) - pulled) * (1 - Math.exp(-past * 7));
+      gone += (drift + pull * pulled) * past;
       [last, from] = [time, scrollY];
       place();
     }
     requestAnimationFrame(step);
   }
   function place() {
-    const whole = items.length * .46; // as in the style: one takes .36 of the row, and .1 lies between two
+    const whole = items.length * every;
     items.forEach((item, i) => {
-      item.style.translate = `${((((gone + i * .46) % whole + whole) % whole - .36) * width).toFixed(1)}px 0`;
+      item.style.translate = `${((((gone + i * every) % whole + whole) % whole - one) * width).toFixed(1)}px 0`;
     });
   }
   function start() {
@@ -446,17 +467,27 @@ function roll(row) {
   whenSeen(row, (now) => {
     if (now === seen || still.matches) return;
     seen = now;
-    [last, from, pull] = [performance.now(), scrollY, 0];
+    [last, from, pulled] = [performance.now(), scrollY, 0];
     if (seen) requestAnimationFrame(step);
   });
 }
 
-let coloured = false;
+let fetched;
+const orbs = () => fetched ??= new Promise((done) => document.head.append(el("script", { src: $("phone").dataset.src, onload: done })));
+
+const coloured = {}; // which of the two pages has them
 function open() {
-  if (coloured || !narrow.matches) return;
-  coloured = true;
-  document.head.append(el("script", { src: $("phone").dataset.src, onload: colour }));
-  $("screens").scrollLeft = ($("screens").scrollWidth - $("screens").clientWidth) / 2; // the third of five first
+  const page = narrow.matches ? "phone" : "wide";
+  if (coloured[page]) return;
+  coloured[page] = true;
+  if (page === "phone") {
+    orbs().then(colourPhone);
+    $("screens").scrollLeft = ($("screens").scrollWidth - $("screens").clientWidth) / 2; // the third of five first
+  } else {
+    new IntersectionObserver(([s], watch) => { // shortly before it comes into view
+      if (s.isIntersecting) { watch.disconnect(); orbs().then(colourWide); }
+    }, { rootMargin: "100% 0px" }).observe($("switch"));
+  }
 }
 narrow.addEventListener("change", open);
 open();

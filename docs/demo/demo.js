@@ -35,6 +35,7 @@ window.demo = (() => {
         { id: "work", name: "Work", look: "green", sets: { sound: ends(PC, MAC), mic: { on: false } } },
         { id: "movie", name: "Movie night", look: "pink", sets: { sound: ends(MAC, PC), mic: { on: false } } }],
       camera: { on: false, from: MAC, to: PC, device: "", names: ["MacBook Camera"], givers: [MAC], takers: [PC], status: "off", detail: "" },
+      second: { able: true, id: null, status: "off", of: null, lenders: [MAC] }, // either can be a screen of the other
     },
   };
   const desk = s.desk, only = "That works in the installed app. This one runs inside the website.";
@@ -74,6 +75,7 @@ window.demo = (() => {
       Object.assign(s.power, changes, { refused: changes.on === false && was });
     },
     set_sound: ({ name, changes }) => turn(name, changes.follow ? { ...changes, ...ends(PC, MAC) } : changes), // the earphones are in the MacBook
+    set_second_screen: ({ id, on }) => Object.assign(desk.second, { id: on ? id : null, status: on ? "on" : "off", of: on && id === PC ? MAC : null }),
     set_camera: ({ changes }) => {
       Object.assign(desk.camera, changes);
       desk.camera.status = !desk.camera.on ? "off" : desk.camera.status === "live" ? "live" : "ready";
