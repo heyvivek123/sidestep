@@ -10,7 +10,7 @@ In any older format it would put a grey rim around the icon and a shadow under t
 from math import cos, radians, sin
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw
 
 ROOT = Path(__file__).parent.parent
 S = 1024
@@ -68,12 +68,22 @@ def draw(word="rybbon", pen=106, gap=-16, width=700, paper=True):
     return image.resize((S, S), Image.LANCZOS)
 
 
+def menu_bar():
+    """For the menu bar of a Mac: a tile with the first letter cut out. Only what is solid counts, macOS gives it its colour."""
+    tile = Image.new("L", (S, S))
+    ImageDraw.Draw(tile).rounded_rectangle((57, 57, S - 58, S - 58), 222, fill=255)
+    image = Image.new("RGBA", (S, S), "black")
+    image.putalpha(ImageChops.subtract(tile, draw("r", pen=118, width=390, paper=False).getchannel("A")))
+    return image
+
+
 if __name__ == "__main__":
     full, small = draw(), draw("r", pen=118, width=390)
     at = lambda n: (full if n >= 48 else small).resize((n, n), Image.LANCZOS)
     # In browser tabs and beside the clock.
     for path in ("sidestep/ui/icon.png", "docs/icon.png"):
         small.resize((256, 256), Image.LANCZOS).save(ROOT / path, optimize=True)
+    menu_bar().resize((54, 54), Image.LANCZOS).save(ROOT / "sidestep/ui/menu.png", optimize=True)
     sizes = (16, 24, 32, 48, 64, 128, 256)
     at(256).save(ROOT / "packaging/icon.ico", sizes=[(n, n) for n in sizes], append_images=[at(n) for n in sizes[:-1]])
     draw(width=870, paper=False).save(ROOT / "packaging/Rybbon.icon/Assets/rybbon.png", optimize=True)

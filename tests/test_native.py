@@ -162,3 +162,12 @@ def test_finds_the_systems_certificates():
 def test_battery(backend):
     power = backend.battery()
     assert power is None or (0 <= power["percent"] <= 100 and isinstance(power["charging"], bool))
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="for a Mac")
+def test_the_menu_bar_has_the_icon_of_rybbon():
+    from sidestep.tray import menu_icon
+
+    image = menu_icon()
+    assert image.isValid() and image.isTemplate()  # so macOS makes it white or black to suit the bar
+    assert tuple(image.size()) == (18, 18)

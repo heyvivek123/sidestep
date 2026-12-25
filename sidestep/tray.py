@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 ICON = Path(__file__).parent / "ui" / "icon.png"
+MENU_ICON = ICON.with_name("menu.png")  # for the menu bar of a Mac
 
 
 def install(show, open_panel, go_local, quit_app, may_end):
@@ -89,10 +90,8 @@ def _install_macos(show, open_panel, go_local, quit_app, may_end):
             target, "powerOff:", AppKit.NSWorkspaceWillPowerOffNotification, None)
         item = _mac["item"] = AppKit.NSStatusBar.systemStatusBar().statusItemWithLength_(
             AppKit.NSSquareStatusItemLength)
-        image = AppKit.NSImage.imageWithSystemSymbolName_accessibilityDescription_(
-            "cursorarrow.motionlines", "Rybbon")
         button = item.button()
-        button.setImage_(image)
+        button.setImage_(menu_icon())
         button.setTarget_(target)
         button.setAction_("clicked:")
         button.sendActionOn_(AppKit.NSEventMaskLeftMouseUp | AppKit.NSEventMaskRightMouseUp)
@@ -108,6 +107,16 @@ def _install_macos(show, open_panel, go_local, quit_app, may_end):
 
     AppHelper.callAfter(build)
     return lambda: None  # goes away with the app
+
+
+def menu_icon():
+    """The icon in the menu bar. A template: macOS makes it white or black to suit the bar."""
+    import AppKit
+    image = AppKit.NSImage.alloc().initWithContentsOfFile_(str(MENU_ICON))
+    image.setSize_((18, 18))
+    image.setTemplate_(True)
+    image.setAccessibilityDescription_("Rybbon")
+    return image
 
 
 def in_dock(on):

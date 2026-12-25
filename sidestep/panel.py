@@ -144,6 +144,7 @@ class _Mac(Panel):
         if not self.clicks:
             self.clicks = AppKit.NSEvent.addGlobalMonitorForEventsMatchingMask_handler_(
                 AppKit.NSEventMaskLeftMouseDown | AppKit.NSEventMaskRightMouseDown, lambda event: self._close())
+            hold_menu_bar(True)
 
     def _where(self):
         frame, icon = self.panel.frame(), _icon_window().frame()
@@ -155,6 +156,7 @@ class _Mac(Panel):
         if self.clicks:
             AppKit.NSEvent.removeMonitor_(self.clicks)
             self.clicks = None
+            hold_menu_bar(False)
         self.panel.orderOut_(None)
 
     def _drop(self):
@@ -165,9 +167,21 @@ class _Mac(Panel):
         self.panel = self.view = self.key = None
 
 
-def _icon_window():
+def hold_menu_bar(on):
+    """Keep a menu bar that hides by itself in place, as it does for a menu. This is what menus tell the system."""
+    import AppKit
+    AppKit.NSDistributedNotificationCenter.defaultCenter().postNotificationName_object_userInfo_deliverImmediately_(
+        f"com.apple.HIToolbox.{'begin' if on else 'end'}MenuTrackingNotification", None, None, True)
+    _icon_button().highlight_(on)
+
+
+def _icon_button():
     from .tray import _mac
-    return _mac["item"].button().window()
+    return _mac["item"].button()
+
+
+def _icon_window():
+    return _icon_button().window()
 
 
 _classes = {}

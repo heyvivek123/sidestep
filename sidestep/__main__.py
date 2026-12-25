@@ -227,6 +227,8 @@ class App:
         self.done.set()
         if self.free_timer:
             self.free_timer.cancel()
+        if self.panel:
+            self.panel.close()  # or the menu bar of a Mac would go on waiting for it
         if self.window:
             # Off this thread, which may be the one that has to close the window.
             threading.Timer(0.05, self._destroy).start()
