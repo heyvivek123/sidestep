@@ -15,17 +15,17 @@ WIDTH = 372  # as in ui/app.css
 KEEP = 8  # seconds it stays ready to open again at once
 
 
-def make(window, url, dark):
+def make(window, url, dark, quit_app):
     """The panel for this system, or None. dark() tells whether the page will be dark."""
     kind = {"darwin": _Mac, "win32": _Windows}.get(sys.platform)
-    return kind(window, url, dark) if kind else None
+    return kind(window, url, dark, quit_app) if kind else None
 
 
 class Panel:
     """Everything with an underscore runs on the thread of the system's windows."""
 
-    def __init__(self, window, url, dark):
-        self.window, self.url, self.dark = window, url, dark
+    def __init__(self, window, url, dark, quit_app):
+        self.window, self.url, self.dark, self.quit_app = window, url, dark, quit_app
         self.height = None  # known once the page has drawn itself
         self.visible = False  # or about to be
         self.made = self.shown = False
@@ -100,6 +100,7 @@ class _Mac(Panel):
         self.panel = panel = _mac_panel_class().alloc().initWithContentRect_styleMask_backing_defer_(
             size, AppKit.NSWindowStyleMaskBorderless | AppKit.NSWindowStyleMaskNonactivatingPanel,
             AppKit.NSBackingStoreBuffered, False)
+        panel.quit_app = self.quit_app
         panel.setReleasedWhenClosed_(False)
         panel.setLevel_(AppKit.NSPopUpMenuWindowLevel)
         panel.setHidesOnDeactivate_(False)
@@ -174,10 +175,19 @@ _classes = {}
 
 def _mac_panel_class():
     import AppKit
+    import objc
     if not _classes:
         class SidestepPanel(AppKit.NSPanel):
             def canBecomeKeyWindow(self):  # without a frame the answer would be no
                 return True
+
+            def performKeyEquivalent_(self, event):
+                """Cmd+Q here ends Rybbon. Everywhere else it only closes the window."""
+                keys = event.modifierFlags() & AppKit.NSEventModifierFlagDeviceIndependentFlagsMask
+                if keys & ~AppKit.NSEventModifierFlagCapsLock == AppKit.NSEventModifierFlagCommand and event.charactersIgnoringModifiers().lower() == "q":
+                    self.quit_app()
+                    return True
+                return objc.super(SidestepPanel, self).performKeyEquivalent_(event)
 
         _classes["panel"] = SidestepPanel
     return _classes["panel"]

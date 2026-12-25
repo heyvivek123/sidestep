@@ -222,7 +222,17 @@ try:
     print("host state:", call(host, "state"))
     if os.environ.get("SCREENSHOT"):
         subprocess.run(json.loads(os.environ["SCREENSHOT"]), check=False)
-    for home, env, process in copies:
+    # Cmd+Q in the quick panel ends the app itself, which panel(2) has left open.
+    if sys.platform == "darwin":
+        import Quartz
+        home, _, process = copies[1]
+        for down in (True, False):
+            key = Quartz.CGEventCreateKeyboardEvent(None, 12, down)  # q
+            Quartz.CGEventSetFlags(key, Quartz.kCGEventFlagMaskCommand)
+            Quartz.CGEventPostToPid(process.pid, key)
+        assert process.wait(20) == 0, f"{home.name} exited with {process.returncode}"
+        print("Cmd+Q in the quick panel ends the app")
+    for home, env, process in copies[:1] if sys.platform == "darwin" else copies:
         subprocess.run([program, "--quit"], env=env, timeout=30, check=True)
         assert process.wait(20) == 0, f"{home.name} exited with {process.returncode}"
 finally:

@@ -267,7 +267,7 @@ class App:
         remove = []
 
         def started():
-            self.panel = panel.make(self.window, self.url + "quick", lambda: self.config["appearance"] == "dark")
+            self.panel = panel.make(self.window, self.url + "quick", lambda: self.config["appearance"] == "dark", self.quit)
             remove.append(tray.install(
                 self.show, self.on_panel, self.engine.bring_back, self.quit, self.may_end))
             if hidden:

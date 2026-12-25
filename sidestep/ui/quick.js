@@ -152,7 +152,10 @@ $("quick-volume").onchange = (e) => {
   e.target.blur(); // so that it follows a change made elsewhere
   run("set_sound", { name: "sound", changes: { volume: Number(e.target.value) } });
 };
-addEventListener("keydown", (e) => e.key === "Escape" && post("panel?close").catch(() => {}));
+addEventListener("keydown", (e) => {
+  if (e.key === "Escape") post("panel?close").catch(() => {});
+  if (e.key.toLowerCase() === "q" && e.ctrlKey && !e.altKey && !e.shiftKey) post("quit").catch(() => {}); // on a Mac, panel.py sees to Cmd+Q
+});
 addEventListener("contextmenu", (e) => e.preventDefault());
 document.fonts.ready.then(() => state && measure(true));
 refresh();
