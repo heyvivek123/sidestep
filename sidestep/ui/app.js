@@ -668,6 +668,12 @@ function renderPanel(d) {
   panel.extend.hidden = !desk.online || (d.main ? !lender : !d.online || !desk.second?.able);
   panel.extending.checked = Boolean(second);
   say(panel.extendHint, { installing: "Windows is asking for your permission", opening: "Opening" }[second] || `For ${(d.main ? lender : find(desk.id))?.name}`);
+  // Another computer can be the main one, and the main one can leave that to the only other one.
+  const others = computers().filter((c) => c.id !== d.id && c.online);
+  panel.lead.hidden = !desk.online || (d.main ? !others.length : !d.online);
+  panel.leading.checked = Boolean(d.main);
+  panel.leading.disabled = d.main && others.length > 1;
+  panel.leading.onchange = () => run("set_main", { id: d.main ? others[0].id : d.id });
   panel.colour.show(d.look);
   if (d.main) return;
   if (document.activeElement !== panel.speed) panel.showSpeed(panel.speed.value = d.speed);
@@ -711,7 +717,7 @@ function buildPanel(d) {
       ...foldLine("mouse-keys", "Mouse and keys", el("div", { className: "under" },
         el("label", {}, "Cursor speed", speed, number),
         el("label", {}, `Swap Ctrl and ${{ macos: "Cmd", windows: "Windows key" }[d.os] || "Cmd or Windows key"}`, panel.options.swap_ctrl_meta),
-        el("label", {}, "Reverse scrolling", panel.options.invert_scroll))), panel.extend),
+        el("label", {}, "Reverse scrolling", panel.options.invert_scroll))), panel.lead, panel.extend),
     d.here ? "" : el("button", {
       id: "forget", className: "plain danger", textContent: "Remove computer",
       onclick: () => confirmAction(`Remove ${panel.name.textContent}?`,
@@ -733,10 +739,13 @@ function panelTop(d) {
     send: el("button", { id: "send", className: "white", onclick: () => chooseFiles(d.id) }, icon("file"), "Send files"),
     extending: el("input", { type: "checkbox", className: "switch", id: "extend", onchange: (e) => run("set_second_screen", { id: d.id, on: e.target.checked }) }),
     extendHint: el("span", { className: "soft" }),
+    leading: el("input", { type: "checkbox", className: "switch", id: "lead" }),
     see: el("button", { id: "see", className: "white", onclick: () => seeScreen(d.id) }, icon("eye"), "See screen"),
   };
   top.actions = el("div", { className: "two" }, top.send, top.see);
   top.extend = el("label", { className: "extend" }, el("span", {}, "Second screen", top.extendHint), top.extending);
+  top.lead = el("label", { className: "extend" }, el("span", {}, "Main computer",
+    el("span", { className: "soft", textContent: "Its mouse and keys work on all" })), top.leading);
   top.hero = el("div", { className: "hero" }, top.orb.node, el("div", { className: "label" }, top.name, top.about));
   top.jump.append(top.jumpText, icon("right"));
   return top;
@@ -746,7 +755,7 @@ function panelTop(d) {
 function buildMainPanel(d) {
   panel = panelTop(d);
   $("panel").replaceChildren(panel.hero, panel.jump, panel.actions,
-    el("div", { className: "rows lines" }, ...panel.colour.nodes, panel.extend),
+    el("div", { className: "rows lines" }, ...panel.colour.nodes, panel.lead, panel.extend),
     d.here ? "" : el("button", { id: "forget", className: "plain danger", textContent: "Remove computer", onclick: () => forgetHost(d) }));
 }
 
@@ -1590,6 +1599,8 @@ $("edge_light").onchange = async (e) => {
 $("delay").oninput = drawDelay;
 $("delay").onchange = (e) => setting("edge_delay_ms", Number(e.target.value));
 $("change-role").onclick = () => {
+  const online = desk?.online ? desk.devices.filter((d) => d.online) : [];
+  if (online.length === 1) return run("set_main", { id: online[0].id }); // they stay connected
   const role = state.role === "host" ? "guest" : "host";
   const title = role === "host" ? "Use this computer's mouse and keyboard?" : "Control this computer from another one?";
   confirmAction(title, "The computers connected now will disconnect. They are remembered for when you change back.",

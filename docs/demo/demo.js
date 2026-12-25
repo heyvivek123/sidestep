@@ -63,6 +63,7 @@ window.demo = (() => {
   let call; // the made-up one that uses the camera
   const acts = {
     switch: ({ id }) => { desk.active = id; desk.locked = false; },
+    set_main: () => { throw new Error(only); },
     set_locked: ({ locked }) => { desk.locked = locked; },
     move_device: ({ x, y }) => Object.assign(mac, { x, y }),
     set_device: ({ key, value }) => { mac[key] = value; },

@@ -21,6 +21,7 @@ and the camera cross over too. It is free, needs no account, and nothing goes th
 
 | Version | What changed |
 | --- | --- |
+| **0.21** | **Change the main computer** with one switch on Desk: use the MacBook's trackpad and keys for both, or the mouse of the PC, whenever you like. |
 | **0.20** | **A new quick panel:** the computers and scenes as balls of colour, and round buttons for sound, microphone, camera, second screen, files, the other screen, cursor lock and low power, with the volume. Cmd+Q or Ctrl+Q in it quits Rybbon altogether. The icon on a Mac has no grey rim or shadow any more. 0.20.1: the Mac's menu bar shows the new icon too, and a menu bar that hides by itself stays while the quick panel is open. The computer you choose on Desk is an orb. Settings are in four short parts, and on Sound and Camera only the name of a computer opens the list. The orbs take far less drawing, and Rybbon rests while its window is minimised or left alone. |
 | **0.19** | **A Windows PC as a second screen of a Mac**, so the second screen works both ways. **Update now** no longer needs GitHub to answer twice. PCs that cannot use the quick way to capture a screen send video too. 0.19.1: the picture gets sharp again by itself when the Wi-Fi was slow for a moment, and the MacBook can be closed while the PC is its screen. 0.19.2: the picture is sharp from the start. 0.19.3: sound follows your earphones on the second screen too. |
 | **0.18** | **A second screen:** a MacBook as an extra screen of a Windows PC, over Wi-Fi. 0.18.1 made it smoother by using the quickest video encoder of the graphics card. |
@@ -148,6 +149,7 @@ It has the same parts on a phone:
 | | Feature | What it does |
 | --- | --- | --- |
 | **Control** | One mouse and keyboard | Crosses at the edge where your screens meet |
+| | Change the main computer | Use the mouse, trackpad and keys of the other computer for both, with one switch and no new code |
 | | Lock cursor | Keeps the cursor on one computer while you play |
 | | Shortcuts | Ctrl+Alt+Esc always brings the cursor back. Ctrl+Alt+1, 2 and up jump to a computer |
 | | Edge light | A light along the side where the cursor crosses, in the colours of the computer it goes to |
@@ -206,6 +208,12 @@ its volume), microphone, camera, second screen, cursor lock and low power mode. 
 files and shows the other screen. Cmd+Q (macOS) or Ctrl+Q (Windows) while the panel is open quits Rybbon altogether,
 and so does **Quit** when you right-click the icon. Turn on **Start when I log in** under **Settings** to never think
 about it again.
+
+**Change the main computer** whenever you like: choose the other one on the desk and turn on **Main computer**. Its mouse,
+trackpad and keyboard then work on all of them. Your layout, scenes and sound stay as they are, and there is no new code to type.
+Each computer remembers its own cursor speed. A Windows PC or a Mac may ask once whether Rybbon may accept connections. When the
+two do not find each other, both go back to how it was within half a minute. Computers that are off at that moment come back once
+the first one is the main computer again.
 
 **Send files and folders** by dropping them on a computer in the window, or from the **Files** page.
 They arrive in Downloads. Copied text and images can be pasted on any connected computer.

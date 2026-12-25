@@ -19,8 +19,9 @@ import webbrowser
 from collections import deque
 
 from . import __version__, audio, autostart, light, network, protocol, security
-from .config import LOOKS, pick_look
+from .config import GRID, LOOKS, free_spot, pick_look
 from .copied import Copied
+from .handover import Handover, HandoverError
 from .keymap import SWAP_CTRL_META
 from .power import Power
 from .protocol import Connection, ProtocolError
@@ -36,14 +37,13 @@ NETWORK_ERRORS = (OSError, EOFError, TimeoutError, ProtocolError)
 PAIRING_SECONDS = 300
 PAIRING_ATTEMPTS = 5
 DIRECTIONS = {"left": (-1, 0), "right": (1, 0), "up": (0, -1), "down": (0, 1)}
-GRID = 3  # computers sit on a grid from -3 to 3 around this one
 MODIFIER_KEYS = {side + end for side in ("Control", "Shift", "Alt", "Meta") for end in ("Left", "Right")}
 CORNER = 48  # pixels
 OWN = ("clipboard", "share_screen", "auto_update")  # up to each computer
 SWITCHES = (*OWN, "keep_awake", "lock_together", "stay_full_screen", "ignore_corners", "edge_light")
 DESK_SETTINGS = (*SWITCHES[len(OWN):], "edge_delay_ms")  # decided by the host for all of them
 # What a computer may ask its host to do, so that both windows can do the same.
-SHARED = ("move_device", "set_device", "set_look", "switch", "set_locked", "forget_device",
+SHARED = ("set_main", "move_device", "set_device", "set_look", "switch", "set_locked", "forget_device",
           "start_pairing", "cancel_pairing", "set_setting",
           "set_camera", "set_second_screen", "use_scene", "add_scene", "change_scene", "remove_scene")
 DEVICE_OPTIONS = {
@@ -90,6 +90,7 @@ class Engine:
         self.copied = Copied()
         self.screens = Screens(self)
         self.webcam = Webcam(self)
+        self.handover = Handover(self)
         self._awake = False
         self._commanded = 0.0  # when someone last did something in a window
         self.battery = None  # {"percent", "charging"} where there is one
@@ -472,6 +473,7 @@ class Link:
         self.version = version
         self.sound = self.desk = None  # what its window last heard about sound and the desk
         self.battery = None
+        self.ready = None  # Future for whether it can become the main computer
         self.delays = deque(maxlen=60)  # milliseconds there and back, newest last
 
     def speaks(self, wanted):
@@ -593,7 +595,7 @@ class Host:
 
     def state(self):
         return {
-            "error": self.error or self.notice,
+            "error": self.error or self.notice or self.engine.handover.notice(),
             "code": self._code(None),
             "locked": self.locked,
             "active": self.active.id if self.active else None,
@@ -665,6 +667,15 @@ class Host:
 
     def do_cancel_pairing(self):
         self.code = None
+
+    async def do_set_main(self, id):
+        """Have another computer be the main one, with its own mouse and keyboard."""
+        if id not in self.links:
+            raise UserError("That computer is not connected.")
+        try:
+            await self.engine.handover.give(self, self.links[id])
+        except HandoverError as e:
+            raise UserError(str(e)) from None
 
     def do_move_device(self, id, x, y):
         devices = self.config["devices"]
@@ -919,7 +930,7 @@ class Host:
                         id=self.config["id"], name=self.config["name"], look=self.config["look"])
         devices = self.config["devices"]
         previous = devices.get(id_)
-        x, y = (previous["x"], previous["y"]) if previous else self._free_spot()
+        x, y = (previous["x"], previous["y"]) if previous else free_spot(devices)
         used = [self.config["look"], *(d["look"] for d in devices.values())]
         devices[id_] = {
             "look": previous["look"] if previous else pick_look(used),
@@ -927,13 +938,6 @@ class Host:
             "speed": 1.0, "swap_ctrl_meta": False, "invert_scroll": False,
         }
         self.config.save()
-
-    def _free_spot(self):
-        taken = {(d["x"], d["y"]) for d in self.config["devices"].values()} | {(0, 0)}
-        cells = [(x, y) for x in range(-GRID, GRID + 1) for y in range(-GRID, GRID + 1)]
-        free = [cell for cell in cells if cell not in taken]
-        # Closest first; prefer the same row, then the right-hand side.
-        return min(free, key=lambda c: (abs(c[0]) + abs(c[1]), abs(c[1]), -c[0]))
 
     async def _serve(self, link):
         wifi = await asyncio.to_thread(network.CalmWifi)
@@ -958,6 +962,9 @@ class Host:
                     sent = message.get("at")
                     if isinstance(sent, float):
                         link.delays.append(round(max(0.0, time.monotonic() - sent) * 1000, 1))
+                elif message["t"] == "ready":
+                    if link.ready and not link.ready.done():
+                        link.ready.set_result(message)
                 elif message["t"] == "do":
                     self.engine.spawn(self._obey(link, message))
                 elif message["t"] == "battery":
@@ -1409,6 +1416,10 @@ class Guest:
     def _take_desk(self, id_, desk):
         host = self.config["hosts"][id_]
         self.desks[id_] = desk
+        old = host.get("instead")
+        if old and any(d["id"] == old and d["online"] for d in desk["devices"]):  # that change of the main computer is done
+            del host["instead"]
+            self.engine.spawn(self.do_forget_host(old))
         passing = ("camera", "second", "online", "version", "battery", "delays", "locked", "active", "code", "address", "scene")
         lasting = {k: v for k, v in desk.items() if k not in passing}
         lasting["devices"] = [{k: v for k, v in d.items() if k not in passing} for d in desk["devices"]]
@@ -1784,6 +1795,12 @@ class Guest:
                 answer = self._asked.get(m["n"])
                 if answer and not answer.done():
                     answer.set_result(m["problem"])
+            elif kind == "ready":
+                self.engine.handover.answer(connection)
+            elif kind == "take":
+                self.engine.handover.take(id_, m)
+            elif kind == "follow":
+                self.engine.handover.follow(self, id_, m)
             elif kind == "extend":
                 self.extend(id_, bool(m["on"]))
             elif kind == "lend":

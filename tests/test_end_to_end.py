@@ -14,7 +14,7 @@ import time
 
 import pytest
 
-from sidestep import protocol, transfers
+from sidestep import handover, protocol, transfers
 from sidestep.config import Config
 from sidestep.engine import Engine, UserError
 from sidestep.screens import ScreenError
@@ -95,6 +95,12 @@ def make_engine(directory, screen, monkeypatch, **settings):
         os.environ["DISPLAY"] = screen
         return grab(emit)
     backend.grab = grab_here
+    shortcuts = backend.watch_shortcuts
+
+    def shortcuts_here(emit):
+        os.environ["DISPLAY"] = screen
+        return shortcuts(emit)
+    backend.watch_shortcuts = shortcuts_here
     engine = Engine(config, backend)
     engine.start()
     return engine
@@ -1230,3 +1236,86 @@ def test_the_host_as_a_second_screen_of_the_guest(pair, monkeypatch):
     host.do("forget_device", {"id": mac})
     wait(lambda: view()["status"] == "off" and host.do("state", {})["active"] is None and not extra.now)
     showing.pop().join(5)
+
+
+def main_of(engine):
+    """The main computer, once this one is on a desk with everybody there."""
+    state = engine.do("state", {})
+    desk = state if state["role"] == "host" else state["desk"]
+    return desk and desk.get("online", True) and all(d["online"] for d in desk["devices"]) and desk["devices"] and desk["id"]
+
+
+def test_the_main_computer_can_change_and_change_back(pair, monkeypatch):
+    host, guest = pair
+    h, g = host.config["id"], guest.config["id"]
+    guest.config["port"] = PORT + 7  # both are on one computer here
+    wait(lambda: main_of(guest) == h)
+    host.do("move_device", {"id": g, "x": 1, "y": -1})
+    host.do("set_device", {"id": g, "key": "speed", "value": 1.5})
+    host.do("set_sound", {"name": "mic", "changes": {"on": False, "from": g, "to": h, "volume": 0.5}})
+    guest.do("set_setting", {"key": "edge_delay_ms", "value": 90})
+    scenes = host.do("state", {})["scenes"]
+
+    guest.do("set_main", {"id": g})  # asked for on the one that becomes it
+    wait(lambda: main_of(host) == g and main_of(guest) == g, 15)
+    assert (host.config["role"], guest.config["role"]) == ("guest", "host")
+    state = guest.do("state", {})
+    device = state["devices"][0]
+    assert (device["id"], device["name"], device["x"], device["y"], device["speed"]) == (h, "Host", -1, 1, 1.0)
+    assert state["scenes"] == scenes and state["edge_delay_ms"] == 90 and state["sound"]["mic"]["volume"] == 0.5
+    assert state["look"] == guest.config["look"] and device["look"] == host.config["look"]
+
+    # The mouse of that one now moves the cursor on the other.
+    guest.do("move_device", {"id": h, "x": -1, "y": 0})
+    guest.do("set_device", {"id": h, "key": "speed", "value": 0.5})
+    monkeypatch.setenv("DISPLAY", GUEST)
+    tool(GUEST, "mousemove", 0, 600)
+    wait(lambda: active(guest) == h)
+    wait(lambda: cursor(HOST)[0] > 980)
+    guest.do("switch", {})
+
+    guest.do("set_main", {"id": h})
+    wait(lambda: main_of(host) == h and main_of(guest) == h, 15)
+    device = host.do("state", {})["devices"][0]
+    assert (device["x"], device["y"], device["speed"]) == (1, 0, 1.5)  # as it was here before
+    host.do("set_main", {"id": g})
+    wait(lambda: main_of(host) == g and main_of(guest) == g, 15)
+    assert guest.do("state", {})["devices"][0]["speed"] == 0.5
+
+
+def test_the_main_computer_stays_when_the_other_cannot_take_over(pair, monkeypatch):
+    host, guest = pair
+    h, g = host.config["id"], guest.config["id"]
+    monkeypatch.setattr(guest.backend, "problem", lambda: "blocked")
+    with pytest.raises(UserError, match="may not use its own"):
+        host.do("set_main", {"id": g})
+    monkeypatch.setattr(guest.backend, "problem", lambda: None)
+    monkeypatch.setattr(handover, "WAIT", 2)
+    monkeypatch.setattr(guest, "fingerprint", "0" * 64)  # so that this one will not trust it, and they do not meet
+    guest.config["port"] = PORT + 7
+    host.do("set_main", {"id": g})
+    wait(lambda: "could not take over" in (host.do("state", {}).get("error") or ""), 15)
+    wait(lambda: main_of(host) == h and main_of(guest) == h, 20)
+    assert (host.config["role"], guest.config["role"]) == ("host", "guest")
+    # The same goes for one that cannot even begin.
+    monkeypatch.setattr(guest.backend, "watch_shortcuts", lambda emit: 1 / 0)
+    host.do("set_main", {"id": g})
+    wait(lambda: host.config["role"] == "guest")
+    wait(lambda: main_of(host) == h and main_of(guest) == h, 20)
+
+
+def test_a_third_computer_follows_the_new_main_one(pair, tmp_path, monkeypatch):
+    host, guest = pair
+    guest.config["port"] = PORT + 7
+    third = make_engine(tmp_path / "t", GUEST, monkeypatch, role="guest", port=PORT, name="Third")
+    try:
+        host.do("start_pairing", {})
+        third.do("pair", {"address": "127.0.0.1", "code": host.do("state", {})["code"]})
+        g = guest.config["id"]
+        wait(lambda: len(host.role.links) == 2)
+        host.do("set_main", {"id": g})
+        wait(lambda: all(main_of(one) == g for one in (host, guest, third)), 15)
+        wait(lambda: list(third.config["hosts"]) == [g])
+        assert len(guest.do("state", {})["devices"]) == 2
+    finally:
+        third.stop()

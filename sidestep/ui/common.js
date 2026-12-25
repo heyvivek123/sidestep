@@ -72,6 +72,7 @@ async function run(command, args) {
     await send(command, args);
   } catch (e) {
     toast(e.message);
+    shown = ""; // draw everything again, as a switch has moved already
   }
   await refresh();
 }

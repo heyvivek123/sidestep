@@ -48,6 +48,22 @@ def pick_look(used):
     return random.choice([look for look in LOOKS if used.count(look) == fewest])
 
 
+# What the main computer keeps for each of the others about its mouse and keys.
+OPTIONS = ("speed", "swap_ctrl_meta", "invert_scroll")
+GRID = 3  # computers sit on a grid from -3 to 3 around the main one
+
+
+def free_spot(devices, wanted=None):
+    """That spot if nobody is there, or else the closest free one next to the main computer."""
+    taken = {(d["x"], d["y"]) for d in devices.values()} | {(0, 0)}
+    cells = [(x, y) for x in range(-GRID, GRID + 1) for y in range(-GRID, GRID + 1)]
+    free = [cell for cell in cells if cell not in taken]
+    if wanted in free:
+        return wanted
+    # Closest first; prefer the same row, then the right-hand side.
+    return min(free, key=lambda c: (abs(c[0]) + abs(c[1]), abs(c[1]), -c[0]))
+
+
 def config_dir():
     if os.environ.get("SIDESTEP_HOME"):
         return Path(os.environ["SIDESTEP_HOME"])
