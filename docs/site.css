@@ -224,7 +224,7 @@ main > .page-head + * { margin-top: 0; }
 /* A phone or tablet: one thing after the other down the middle, and no app to try, as its pages are too small to read there. */
 @media (max-width: 1020px) {
   :root { --space: clamp(96px, 13vw, 128px); --inside: 40px; } /* between two parts, and from words to their picture */
-  .wide, .tour, .more:has(.cards), .nav [href*="#features"] { display: none; }
+  .wide, .tour, .more:has(.cards), .nav [href*="#features"], .again { display: none; } /* one button to download, at the top */
   .narrow { display: block; }
 
   /* All of it on the first screen, the computers as large as they can be. */
@@ -239,7 +239,7 @@ main > .page-head + * { margin-top: 0; }
 
   .phone { display: grid; gap: var(--space); justify-items: center; text-align: center; }
   .phone article { display: grid; justify-items: center; align-content: start; width: min(100%, 400px); }
-  .phone h2, .private h2, .get h2 { max-width: none; font-size: clamp(34px, 9.2vw, 44px); line-height: 1.04; }
+  .phone h2, .private h2 { max-width: none; font-size: clamp(34px, 9.2vw, 44px); line-height: 1.04; }
   .phone article > p { max-width: 36ch; margin-top: var(--s4); color: var(--soft); text-wrap: balance; }
   .show { display: grid; place-items: center; width: 100%; margin-top: var(--inside); }
   .both { grid-template-columns: 1fr 1fr; }
@@ -262,8 +262,6 @@ main > .page-head + * { margin-top: 0; }
   #code { height: clamp(40px, 13.4vw, 72px); margin-bottom: var(--s5); }
   .private p { font-size: var(--text-body); line-height: 1.4; max-width: 34ch; text-wrap: balance; }
   .private p.dots { max-width: 100%; }
-  .get { justify-items: center; text-align: center; }
-  .get p { text-wrap: balance; }
 }
 /* Side by side where there is room for all three. */
 @media (min-width: 760px) and (max-width: 1020px) {
@@ -285,7 +283,7 @@ main > .page-head + * { margin-top: 0; }
   .foot-links p { max-width: 36ch; text-wrap: balance; }
 }
 @media (max-width: 560px) {
-  .nav nav, .again { display: none; } /* the guide is in the footer */
+  .nav nav { display: none; } /* the guide is in the footer */
   .nav .theme { margin: 0 -14px 0 auto; background: none; } /* the sign itself at the edge of the page */
   .page-head .buttons, .system .buttons { display: grid; width: 100%; }
   .more dl > div, .keys div { grid-template-columns: 1fr; }
