@@ -463,7 +463,8 @@ function route(texts, notes, level, seed, swapped) {
 function colourWide() {
   document.querySelector(".routes").append(route(["Playing on", "Heard on"], BEAT, .5, 11), route(["Microphone on", "Used on"], TALK, .3, 31, true));
   const ring = document.querySelector("#switch .orbit");
-  ring.append(...SCENES.map((one) => scene(one)));
+  // Whether the ring is on the screen counts for all of them: Safari loses sight of single ones that go round in space.
+  ring.append(...SCENES.map((one) => scene(one, ring)));
   orbit(ring, { wide: .56, deep: 1.9, tilt: .17, gone: 0, drift: .022, pull: .1 });
 }
 
