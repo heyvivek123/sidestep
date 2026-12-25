@@ -471,8 +471,7 @@ const FILES = [
   ["photo", "Lake.jpg", "aurora", 83], ["page", "Letter.docx", "graphite", 46], ["folder", "Work", "citrus", 58], ["photo", "Forest.jpg", "meadow", 72],
 ];
 const AROUND = 2.36; // from the middle of the ring to that of a ball in it, in balls
-// Where they float until they are sent, in balls from the middle of the ring. The other half are straight across from these.
-const AFLOAT = [[3.95, -1.7], [5.35, -1.3], [4.6, -.3], [3.8, .8], [5.5, .6], [4.75, 1.7]];
+const STEP = 1.22; // from one ball to the next, in the ring as well as beside it
 
 /** Files as balls. They go into the ring one after the other, and the number in it counts them. When it is full it starts anew.
     A press sends one there, or back, and they can be dragged as well. */
@@ -491,17 +490,21 @@ function sorting(node) {
 
   /** Where a hollow is, in balls from the middle. The first is at the top, and they go round with the clock. */
   const spot = (n) => [Math.sin(n * Math.PI / 6) * AROUND, -Math.cos(n * Math.PI / 6) * AROUND];
+  /** Where a file waits: in two columns at the edge of the page, one half on the right and the other straight across from it. */
+  function beside(i) {
+    const right = node.offsetWidth / 2 / size - .5 - (i % 6 < 3 ? STEP : 0), down = (i % 3 - 1) * STEP;
+    return i < 6 ? [right, down] : [-right, -down];
+  }
   const count = () => drawDots(number, String(held.filter(Boolean).length));
 
   /** Put it where it belongs, or that far away from there. */
   function put(file, [x, y] = [0, 0]) {
     const n = at(file);
-    const [right, down] = n < 0 ? AFLOAT[file.i % 6].map((far) => (file.i < 6 ? far : -far)) : spot(n);
+    const [right, down] = n < 0 ? beside(file.i) : spot(n);
     x += ring.offsetLeft + ring.offsetWidth / 2 + (right - .5) * size;
     y += ring.offsetTop + ring.offsetHeight / 2 + (down - .5) * size;
     file.item.style.translate = `${x.toFixed(1)}px ${y.toFixed(1)}px`;
     file.item.style.zIndex = 1;
-    file.item.classList.toggle("afloat", n < 0);
     file.item.ariaLabel = `${file.name}, on ${n < 0 ? "MacBook. Send it" : "Windows PC. Take it back"}`;
   }
 
@@ -536,7 +539,8 @@ function sorting(node) {
     // From the top and from the bottom in turn, so that both sides empty alike.
     const n = [0, 6, 1, 7, 2, 8, 3, 9, 4, 10, 5, 11].find((n) => !held[n]) ?? -1;
     if (n >= 0) {
-      move(files.filter((file) => at(file) < 0).sort((a, b) => apart(a.item, hollows[n]) - apart(b.item, hollows[n]))[0], n);
+      const waiting = files.filter((file) => at(file) < 0);
+      move(waiting.find((file) => file.i < 6 === n < 6) || waiting[0], n);
       if (held.includes(null)) next(1300);
       else {
         // A last ripple goes round, as all of them are there.

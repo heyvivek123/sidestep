@@ -138,8 +138,7 @@ iframe { display: block; border: 0; transform-origin: 0 0; }
 .ends button { position: absolute; left: 50%; top: calc(var(--orb) / 2); translate: -50% -50%; width: var(--control); padding: 0; background: var(--raised); box-shadow: 0 0 0 6px var(--ground); }
 .ends svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; transition: rotate var(--spring); }
 /* Files as balls, and a ring with a round hollow for each. The hollows are flat and have a plus, as the round buttons do, and the
-   one that gets the next file is marked as the cursor is. Those not sent yet float a little. */
-@property --float { syntax: "<number>"; inherits: true; initial-value: 0; }
+   one that gets the next file is marked as the cursor is. Those not sent yet wait beside it in rows. */
 .sorting { --file: min(7vw, 104px, 11vh); position: relative; display: grid; justify-items: center; }
 .ring { position: relative; display: grid; place-items: center; width: calc(var(--file) * 5.72); aspect-ratio: 1; }
 .ring p { display: grid; justify-items: center; font-size: var(--text-lead); }
@@ -151,13 +150,10 @@ iframe { display: block; border: 0; transform-origin: 0 0; }
 .ring .next { outline-color: var(--soft); }
 .ring .next::before { opacity: 0; }
 .ring .next::after { opacity: 1; scale: 1; }
-.file { position: absolute; left: 0; top: 0; width: var(--file); height: var(--file); border-radius: 50%; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; transition: translate .9s cubic-bezier(.45, 0, .2, 1), --float .6s; }
-.file.afloat { --float: 1; }
-.file.held { --float: 0; cursor: grabbing; transition: --float .2s; }
+.file { position: absolute; left: 0; top: 0; width: var(--file); height: var(--file); border-radius: 50%; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; transition: translate .9s cubic-bezier(.45, 0, .2, 1); }
+.file.held { cursor: grabbing; transition: none; }
 .resting .file { transition: none; }
-.file > div { position: relative; transition: scale var(--spring); animation: float 2.6s ease-in-out infinite alternate; }
-.file:nth-child(even) > div { animation-duration: 3.3s; animation-direction: alternate-reverse; }
-@keyframes float { from { transform: translateY(calc(var(--float) * -6px)); } to { transform: translateY(calc(var(--float) * 6px)); } }
+.file > div { position: relative; transition: scale var(--spring); }
 .file.held > div { scale: 1.08; }
 .file svg { position: absolute; inset: 0; width: 30%; margin: auto; fill: none; stroke: white; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 .sorting .drop { margin-top: var(--s12); }
