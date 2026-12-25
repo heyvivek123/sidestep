@@ -25,16 +25,15 @@ void main() {
   vec2 at = gl_FragCoord.xy / size;
   float x = at.x * wide, y = at.y;
   float near = exp(-pow((x - hand.x) / .36, 2.)) * hand.y;
-  x -= .4 * hand.z * exp(-pow((x - hand.x) / .5, 2.)) * (.25 + y); // it is dragged along, the top further than the bottom
+  x -= .14 * hand.z * exp(-pow((x - hand.x) / .5, 2.)) * (.25 + y); // it is dragged along, the top further than the bottom
   // Higher up it sways further.
   x += y * (.5 * noise(vec2(x * .8 + 3., time * .21 - y)) + .22 * noise(vec2(x * 2.3 - time * .13, time * .37 + 8. - y * 1.7)));
   // How high it reaches there: long swells, short tongues, and now and then a flare.
   float reach = .29 + .3 * noise(vec2(x * .62 - time * .07, time * .16)) + .18 * noise(vec2(x * 1.7 + time * .11, time * .31 + 20.));
   reach += .22 * smoothstep(.22, .62, noise(vec2(x * .9 + 40., time * .27)));
-  reach += near * .24;
+  reach += near * .1;
   float light = exp(-pow(y / max(.12, reach) * 1.75, 1.5)) * smoothstep(1., .55, y);
   light *= .8 + .75 * noise(vec2(x * 1.3 - time * .19, y * 1.4 - time * .23));
-  light *= 1. + .15 * near;
   // The colours lie side by side, and wander past each other.
   float which = 2. + 5.2 * noise(vec2(x * .42 + time * .045, y * .5 - time * .06)) + 2.2 * noise(vec2(x * 1.1 - time * .08, y * .8 + 60.));
   vec3 color = mix(tones[0], tones[1], smoothstep(0., 1., which));
