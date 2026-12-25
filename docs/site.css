@@ -190,8 +190,8 @@ main > .tour + .balls { margin-top: calc(var(--even) - (100vh - var(--app)) / 2)
 .open .told > :is(b, p) { animation: told .7s .12s cubic-bezier(.22, 1, .36, 1) backwards; }
 .open .told > p { animation-delay: .2s; }
 @keyframes told { from { translate: 36px 0; filter: blur(6px); opacity: 0; } }
-/* All five fill the same frame, as far from the top as from the title. The lines draw themselves, and then the green light goes on. */
-.lines { place-self: center; width: 100%; height: 100%; min-height: 0; overflow: visible; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* All five have the same frame, as far from the top as from the title. The lines draw themselves, and then the green light goes on. */
+.lines { place-self: center; width: 70%; height: 70%; min-height: 0; overflow: visible; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
 .lines .lit { fill: var(--lime); stroke: none; transform-box: fill-box; transform-origin: center; }
 .lines .dashed { stroke-dasharray: 5 9; opacity: .4; }
 .lines [pathLength] { stroke-dasharray: 1; }
