@@ -132,7 +132,7 @@ function applyTheme() {
 /* A window can stay open all day, behind others or beside them. What moves in it rests once nobody has used it for a
    while, and goes on at the first movement of the mouse over it. */
 
-const LEFT_ALONE = 60000, LOOKED_AT = 300000; // milliseconds: with another window in front, and with this one there
+const LEFT_ALONE = 60000, LOOKED_AT = 120000; // milliseconds: with another window in front, and with this one there
 let touched = performance.now();
 let resting = () => performance.now() - touched > (document.hasFocus() ? LOOKED_AT : LEFT_ALONE);
 const wakes = []; // what goes on then
