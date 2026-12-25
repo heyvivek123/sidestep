@@ -203,9 +203,7 @@ class SecondScreen(ExtraScreen):
         if self.of == link.id:
             return
         self._begin(self.host.config["id"], link.id)
-        link.extra, old = None, self.engine.screens.watches.get(("display", link.id))
-        if old:
-            old.task.cancel()  # what the last window knew
+        link.extra, old = None, self._watch(link.id)  # what the last window knew
         self._tell(True)
         self.engine.on_extend(link.id, True)
         self.host.keep_awake()
@@ -238,11 +236,15 @@ class SecondScreen(ExtraScreen):
             if turn == self._turns:
                 self.end(str(e))
 
+    def _watch(self, id_):
+        """What the window here knows of the extra screen of that guest."""
+        return self.engine.screens.watches.get(("display", id_))
+
     async def _follow(self, turn, old):
         """Look after being a screen of a guest, until it ends."""
         fine, why = time.monotonic(), None  # when all was well, and what is wrong since
         while turn == self._turns:
-            link, watch = self.host.links.get(self.of), self.engine.screens.watches.get(("display", self.of))
+            link, watch = self.host.links.get(self.of), self._watch(self.of)
             if watch is old:
                 watch = None
             if watch and watch.status == "failed":
@@ -297,6 +299,8 @@ class SecondScreen(ExtraScreen):
         if why:
             self.host.notice = why
         if of:
+            if watch := self._watch(of):
+                watch.task.cancel()
             self.engine.on_extend(of, False)
             self.host.keep_awake()
         else:

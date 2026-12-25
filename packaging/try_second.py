@@ -71,7 +71,7 @@ def drive(app):
         time.sleep(2)
         second, shower, lender = host.role.second, app.engine.config["id"], other.role.second
         # They share one mouse here, so nobody takes it from the other.
-        host.backend.grab, host.backend.ungrab = lambda emit: True, lambda: None
+        host.backend.grab, host.backend.ungrab, host.backend.still_grabbed = lambda emit: True, lambda: None, lambda: True
         before = other.backend.screen()
         app.hide()  # as it mostly is
         time.sleep(1)

@@ -1,75 +1,76 @@
-"""Give this Mac an extra screen, look at it, and take it away again."""
+"""Give this Mac an extra screen, look at it, and take it away again, on every side of the main one.
 
+As in the app: that runs on the main thread, and this happens on another. macOS only tells an app that runs
+which screens there are.
+"""
+
+import os
 import platform
 import sys
 import threading
 import time
+import traceback
 from pathlib import Path
 
-import objc
-from Foundation import NSDate, NSRunLoop
+import AppKit
+from Foundation import NSDate
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from sidestep.backends import macdisplay, macscreen
 from sidestep.backends.macos import MacBackend
 
-print(platform.mac_ver()[0], platform.machine())
-mac = MacBackend()
-print("before:", mac.screens())
+
+def look():
+    print(platform.mac_ver()[0], platform.machine())
+    mac = MacBackend()
+    before = mac.screens()
+    print("before:", before)
+    for side in ("left", "right", "up", "down"):
+        size = (1920, 1080) if side == "left" else (2560, 1600)
+        begun = time.monotonic()
+        area = macdisplay.turn_on(size, side)
+        print(f"{side}: {area} after {time.monotonic() - begun:.2f} s, now {mac.screens()}")
+        main, extra = mac.screens()
+        assert extra == area and area[2:] == size and main[:2] == (0, 0)
+        assert {"left": area[0] == -size[0], "right": area[0] == main[2], "up": area[1] == -size[1], "down": area[1] == main[3]}[side]
+        middle = area[0] + size[0] // 2, area[1] + size[1] // 2
+        mac.move(*middle)
+        time.sleep(.3)
+        print("the cursor should be at", middle, "and is at", mac.cursor())
+        assert abs(mac.cursor()[0] - middle[0]) < 2 and abs(mac.cursor()[1] - middle[1]) < 2
+        camera = macscreen.Camera(size[0], area[:2], ("h264",))
+        end, got = time.monotonic() + 2, 0
+        while time.monotonic() < end:
+            got += len(camera.take(.5) or [])
+        print("filmed", camera.area, got)
+        camera.close()
+        assert got
+        begun = time.monotonic()
+        macdisplay.turn_off()
+        while len(mac.screens()) > 1:
+            assert time.monotonic() - begun < 5, f"still there: {mac.screens()}"
+            time.sleep(.05)
+        print(f"gone after {time.monotonic() - begun:.2f} s: {mac.screens()}")
+    macdisplay.turn_on((1920, 1080), "left")
+    print("ALL GOOD")  # and it ends while there is one
 
 
-def gone(seconds):
-    begun = time.monotonic()
-    while macdisplay._active() and len(mac.screens()) > 1:
-        if time.monotonic() - begun > seconds:
-            return None
-        time.sleep(.05)
-    return round(time.monotonic() - begun, 2)
+def run():
+    try:
+        look()
+        code = 0
+    except BaseException:
+        traceback.print_exc()
+        code = 1
+    sys.stdout.flush()
+    os._exit(code)
 
 
-def off(name):
-    print(name, "counts", macdisplay._screen.retainCount())
-    begun = time.monotonic()
-    macdisplay.turn_off()
-    print(name, "off took", round(time.monotonic() - begun, 2), "then", gone(3), mac.screens())
-    if len(mac.screens()) > 1:
-        objc.recycleAutoreleasePool()
-        print(name, "with a fresh pool:", gone(3))
-    if len(mac.screens()) > 1:
-        for _ in range(20):
-            NSRunLoop.currentRunLoop().runUntilDate_(NSDate.dateWithTimeIntervalSinceNow_(.1))
-        print(name, "with a run loop:", gone(3), mac.screens())
-
-
-def on(name, size, side):
-    begun = time.monotonic()
-    area = macdisplay.turn_on(size, side)
-    print(name, area, "after", round(time.monotonic() - begun, 2), mac.screens())
-    return area
-
-
-on("plain", (1920, 1080), "left")
-off("plain")
-area = on("filmed", (1920, 1080), "left")
-mac.move(area[0] + 960, area[1] + 540)
-time.sleep(.3)
-print("the cursor is at", mac.cursor())
-camera = macscreen.Camera(1920, area[:2], ("h264",))
-end, got = time.monotonic() + 2, 0
-while time.monotonic() < end:
-    got += len(camera.take(.5) or [])
-print("filming", camera.area, camera._size, got)
-camera.close()
-off("filmed")
-
-
-def beside():
-    for side in ("right", "up", "down"):
-        on(side, (2560, 1600), side)
-        off(side)
-
-
-thread = threading.Thread(target=beside)
-thread.start()
-while thread.is_alive():
-    NSRunLoop.currentRunLoop().runUntilDate_(NSDate.dateWithTimeIntervalSinceNow_(.1))
+app = AppKit.NSApplication.sharedApplication()
+app.setActivationPolicy_(1)
+app.finishLaunching()
+threading.Thread(target=run, daemon=True).start()
+while True:
+    event = app.nextEventMatchingMask_untilDate_inMode_dequeue_(2 ** 64 - 1, NSDate.dateWithTimeIntervalSinceNow_(.1), "kCFRunLoopDefaultMode", True)
+    if event:
+        app.sendEvent_(event)

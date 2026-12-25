@@ -23,7 +23,8 @@ pytestmark = pytest.mark.skipif(
     not sys.platform.startswith("linux") or not all(map(shutil.which, ("Xvfb", "xdotool", "xclip", "xterm"))),
     reason="needs Xvfb, xdotool, xclip and xterm")
 
-HOST, GUEST = ":91", ":92"
+SIDE = int(os.environ.get("TEST_SIDE", 0))  # another number for each part, to run them at the same time
+HOST, GUEST, PORT = f":{91 + 2 * SIDE}", f":{92 + 2 * SIDE}", 24950 + 1000 * SIDE
 CLIPBOARD = threading.Lock()
 
 
@@ -101,10 +102,10 @@ def make_engine(directory, screen, monkeypatch, **settings):
 
 @pytest.fixture
 def pair(screens, tmp_path, monkeypatch):
-    monkeypatch.setattr(protocol, "DISCOVERY_PORT", 24951)
+    monkeypatch.setattr(protocol, "DISCOVERY_PORT", PORT + 1)
     tool(HOST, "mousemove", 500, 400)
-    host = make_engine(tmp_path / "h", HOST, monkeypatch, role="host", port=24950, name="Host")
-    guest = make_engine(tmp_path / "g", GUEST, monkeypatch, role="guest", port=24950, name="Guest")
+    host = make_engine(tmp_path / "h", HOST, monkeypatch, role="host", port=PORT, name="Host")
+    guest = make_engine(tmp_path / "g", GUEST, monkeypatch, role="guest", port=PORT, name="Guest")
     host.do("start_pairing", {})
     guest.do("pair", {"address": "127.0.0.1", "code": host.do("state", {})["code"]})
     wait(lambda: host.do("state", {})["devices"][0]["online"])
@@ -896,7 +897,7 @@ def test_the_other_screen_as_video(pair):
 
 def test_one_guest_sees_another_through_the_host(pair, tmp_path, monkeypatch):
     host, guest = pair
-    third = make_engine(tmp_path / "t", GUEST, monkeypatch, role="guest", port=24950, name="Third")
+    third = make_engine(tmp_path / "t", GUEST, monkeypatch, role="guest", port=PORT, name="Third")
     try:
         host.do("start_pairing", {})
         third.do("pair", {"address": "127.0.0.1", "code": host.do("state", {})["code"]})

@@ -664,10 +664,11 @@ function renderPanel(d) {
   panel.send.hidden = !reaches(d.id);
   panel.see.hidden = d.here || !d.online || !desk.online;
   panel.actions.hidden = panel.send.hidden && panel.see.hidden;
-  const second = desk.second?.id === d.id && desk.second.status;
-  panel.extend.hidden = d.main || !desk.online || !d.online || !desk.second?.able;
+  // Any other computer can be a screen of the main one, and the main one can be a screen of another.
+  const second = desk.second?.id === d.id && desk.second.status, lender = find(desk.second?.of ?? desk.second?.lenders?.[0]);
+  panel.extend.hidden = !desk.online || (d.main ? !lender : !d.online || !desk.second?.able);
   panel.extending.checked = Boolean(second);
-  say(panel.extendHint, { installing: "Windows is asking for your permission", opening: "Opening" }[second] || "");
+  say(panel.extendHint, { installing: "Windows is asking for your permission", opening: "Opening" }[second] || `For ${(d.main ? lender : find(desk.id))?.name}`);
   panel.colour.show(d.look);
   if (d.main) return;
   if (document.activeElement !== panel.speed) panel.showSpeed(panel.speed.value = d.speed);
@@ -743,7 +744,7 @@ function panelTop(d) {
 function buildMainPanel(d) {
   panel = panelTop(d);
   $("panel").replaceChildren(panel.hero, panel.jump, panel.actions,
-    el("div", { className: "rows lines" }, ...panel.colour.nodes),
+    el("div", { className: "rows lines" }, ...panel.colour.nodes, panel.extend),
     d.here ? "" : el("button", { id: "forget", className: "plain danger", textContent: "Remove computer", onclick: () => forgetHost(d) }));
 }
 

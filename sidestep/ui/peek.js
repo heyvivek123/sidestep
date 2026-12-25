@@ -43,9 +43,9 @@ function render() {
   document.body.classList.toggle("full", display || isFull());
   document.body.classList.toggle("display", display);
   $("fill").hidden = display;
-  $("stop").hidden = !display;
-  // The mouse of the main computer is on the other one, so it cannot reach the button here.
+  // While the mouse of the main computer is on the other one, it cannot reach a button here.
   $("way-back").hidden = !display || state.role !== "host";
+  $("stop").hidden = !display || (state.role === "host" && Boolean(state.active));
   $("way-back").textContent = `Ctrl + ${state.os === "macos" ? "Option" : "Alt"} + Esc brings ${state.name} back`;
   $("fill").textContent = isFull() ? "Make it small" : "Fill the screen";
   $("go").hidden = display || !c || !desk?.online;

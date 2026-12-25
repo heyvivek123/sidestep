@@ -1827,7 +1827,7 @@ class Guest:
             self._move({"x": x, "y": y})
 
     def _move(self, m):
-        left, top, _, _ = self._screen
+        left, top, _, _ = self._screen or self.backend.screen()
         self._at = left + m["x"], top + m["y"]
         self.backend.move(*self._at)
 
