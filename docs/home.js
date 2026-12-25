@@ -386,11 +386,11 @@ const whenSeen = (node, seen, threshold = 0) => new IntersectionObserver(([s]) =
 
 /** They drift by themselves, and a finger pushes them about. */
 function colour() {
-  const ball = (seed, look) => {
+  const ball = (seed, look, place) => {
     const orb = new Orb(seed);
     orb.wear(look);
     orb.node.onpointerdown = (e) => orb.press(e);
-    whenSeen(orb.node, (seen) => {
+    whenSeen(place || orb.node, (seen) => {
       orb.node.classList.toggle("unseen", !seen); // nothing is drawn out of sight
       if (seen) Orb.go();
     });
@@ -407,7 +407,48 @@ function colour() {
 
   // The three scenes that Rybbon starts with.
   $("scenes").append(...[["Call", "ember", 52], ["Work", "green", 67], ["Movie night", "pink", 41]].map(([name, look, seed]) =>
-    el("div", {}, ball(seed, look).node, el("b", { textContent: name }))));
+    el("div", {}, ball(seed, look, $("scenes")).node, el("b", { textContent: name }))));
+  roll($("scenes"));
+}
+
+/** A row without an end, that goes to the right by itself: faster while the page is scrolled down, and back while it is scrolled up. */
+function roll(row) {
+  const items = [...row.children];
+  let width = 0, gone = .22, pull = 0, last = 0, from = 0, seen = false; // gone: how far, in widths of the row. At first the second one is in the middle
+
+  function step(time) {
+    if (!seen) return;
+    const past = Math.min(.1, (time - last) / 1000);
+    if (past > 0) {
+      const scrolled = (scrollY - from) / past / innerHeight; // screens a second
+      pull += (within(scrolled * .9 - (scrolled < 0 ? .3 : 0), -3, 3) - pull) * (1 - Math.exp(-past * 7));
+      gone += (.09 + pull) * past;
+      [last, from] = [time, scrollY];
+      place();
+    }
+    requestAnimationFrame(step);
+  }
+  function place() {
+    const whole = items.length * .46; // as in the style: one takes .36 of the row, and .1 lies between two
+    items.forEach((item, i) => {
+      item.style.translate = `${((((gone + i * .46) % whole + whole) % whole - .36) * width).toFixed(1)}px 0`;
+    });
+  }
+  function start() {
+    row.classList.toggle("rolls", !still.matches);
+    if (still.matches) { seen = false; for (const item of items) item.style.translate = ""; return; }
+    width = row.clientWidth;
+    place();
+  }
+  start();
+  still.addEventListener("change", start);
+  addEventListener("resize", start);
+  whenSeen(row, (now) => {
+    if (now === seen || still.matches) return;
+    seen = now;
+    [last, from, pull] = [performance.now(), scrollY, 0];
+    if (seen) requestAnimationFrame(step);
+  });
 }
 
 let coloured = false;

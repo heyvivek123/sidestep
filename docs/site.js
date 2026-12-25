@@ -33,6 +33,11 @@ $("theme").onclick = () => {
   try { localStorage.look = look; } catch { /* then only until the page is closed */ }
   wear(look);
 };
+// While the one look fades into the other, the browser gives every press to the page and none to the button.
+addEventListener("click", (e) => {
+  const { left, right, top, bottom } = $("theme").getBoundingClientRect();
+  if (e.target === document.documentElement && e.clientX >= left && e.clientX <= right && e.clientY >= top && e.clientY <= bottom) $("theme").click();
+});
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (e) => {
   try { if (localStorage.look) return; } catch { /* nothing was kept */ }
   wear(e.matches ? "dark" : "light");

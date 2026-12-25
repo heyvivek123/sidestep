@@ -253,6 +253,8 @@ main > .page-head + * { margin-top: 0; }
   #scenes { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); }
   #scenes > div { display: grid; justify-items: center; gap: var(--s4); width: 100%; }
   #scenes b { font-weight: 500; line-height: 1.2; white-space: nowrap; }
+  #scenes.rolls { --row: min(100vw, 480px); display: block; position: relative; width: var(--row); height: calc(var(--row) * .36 + 38px); margin-inline: calc(50% - var(--row) / 2); overflow: hidden; overflow: clip; animation: none; }
+  #scenes.rolls > div { position: absolute; top: 0; left: 0; width: 36%; will-change: translate; }
   #copied { position: relative; top: 10px; height: 202px; } /* the turned corner sticks out above */
   #copied .papers { width: 256px; text-align: left; }
   #copied .paper { left: auto; right: 0; width: 212px; height: 184px; margin: 0; }
@@ -266,6 +268,10 @@ main > .page-head + * { margin-top: 0; }
   .private p { font-size: var(--text-body); line-height: 1.4; max-width: 34ch; text-wrap: balance; }
   .private p.dots { max-width: 100%; }
 }
+/* A row that ends before the screen does fades out. */
+@media (min-width: 481px) and (max-width: 1020px) {
+  #scenes.rolls { -webkit-mask: linear-gradient(90deg, #0000, #000 14% 86%, #0000); mask: linear-gradient(90deg, #0000, #000 14% 86%, #0000); }
+}
 /* Side by side where there is room for all three. */
 @media (min-width: 760px) and (max-width: 1020px) {
   .phone { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 var(--s8); }
@@ -273,6 +279,7 @@ main > .page-head + * { margin-top: 0; }
   .phone h2 { font-size: 28px; }
   .show { align-self: center; }
   .show b { font-size: var(--text-small); }
+  #scenes.rolls { width: 100%; height: 118px; margin-inline: 0; }
   #copied { top: 0; }
   #copied .papers { scale: .82; }
   .rest { grid-column: 1 / -1; margin-top: var(--space); }
