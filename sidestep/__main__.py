@@ -156,6 +156,7 @@ class App:
                 x=int(screen.width / scale) - width - 24, y=int(screen.height / scale) - height - 72,
                 background_color="#111215" if self.config["appearance"] == "dark" else "#ECEEF0")
             self.peek.events.closed += self._peek_closed
+            tray.sleep_when_minimised(self.peek)
             print("Looking at another screen")
             return True
 
@@ -265,6 +266,7 @@ class App:
             "Rybbon", self.url, width=1280, height=800, min_size=(420, 560), hidden=hidden,
             background_color="#111215" if self.config["appearance"] == "dark" else "#ECEEF0")
         self.window.events.closing += self._closing
+        tray.sleep_when_minimised(self.window)
         self.window.events.loaded += self._loaded
         remove = []
 

@@ -26,6 +26,7 @@ const ORBS = { // from top to bottom, then its light and its shade
   offline: ["#e9ecef", "#dde1e5", "#cfd4da", "#c6ccd3", "#f8f9fa", "#a6aeb8"],
 };
 const PUSHES = 7; // how many sounds and presses can push at once
+const SHARP = 1.5; // dots drawn for each one of the design, at most: more is not to be seen in soft colours, but is drawn all the time
 
 const NOISE = `
 vec3 hash(vec3 p) {
@@ -43,7 +44,7 @@ float noise(vec3 p) {
 
 const ORB = `
 precision highp float;
-uniform float size, time, seed, loud;
+uniform float size, time, seed, loud, busy; // busy: how many pushes there are
 uniform vec2 gone; // how far sounds have carried the colours
 uniform vec3 tones[6];
 uniform vec4 pushes[${PUSHES}]; // how far from its start, how far it reaches inwards and outwards, how strong
@@ -57,10 +58,11 @@ void main() {
   float slow = time * .3;
 
   // It starts as a thin swell around that point, which widens on its way out, loses its round shape and sinks.
-  float uneven = noise(vec3(at * 1.25 + seed * 3., slow * 2.)) + .4 * noise(vec3(at * 2.6 - seed, slow * 3.));
+  float uneven = busy < .5 ? 0. : noise(vec3(at * 1.25 + seed * 3., slow * 2.)) + .4 * noise(vec3(at * 2.6 - seed, slow * 3.));
   float high = 0.;
   vec2 steep = vec2(0.);
   for (int i = 0; i < ${PUSHES}; i++) {
+    if (float(i) >= busy) break;
     vec4 push = pushes[i];
     vec2 away = at - starts[i];
     float far = length(away), d = far + uneven * (push.z - .045) * 3. - push.x;
@@ -190,6 +192,7 @@ class Orb {
   static going = false;
   static quick = false;
   static asleep = false; // the website says so once its window with the app is out of sight
+  static resting = () => false; // the app's window says so once nobody has used it for a while
 
   canvas = el("canvas", { ariaHidden: "true" });
   node = el("div", { className: "orb" }, this.canvas);
@@ -268,8 +271,8 @@ class Orb {
   get lively() { return this.sound || this.tones.melt < 1 || this.pushes.length > 0; }
 
   draw() {
-    const side = Math.round(this.canvas.clientWidth * Math.min(2, devicePixelRatio || 1));
-    const tool = side && this.tones.now && brush("orb", ORB, ["size", "time", "seed", "loud", "gone", "tones", "pushes", "starts"]);
+    const side = Math.round(this.canvas.clientWidth * Math.min(SHARP, devicePixelRatio || 1));
+    const tool = side && this.tones.now && brush("orb", ORB, ["size", "time", "seed", "loud", "busy", "gone", "tones", "pushes", "starts"]);
     if (!tool) return;
     const { canvas, gl, at } = tool;
     if (canvas.width !== side || canvas.height !== side) canvas.width = canvas.height = side;
@@ -278,6 +281,7 @@ class Orb {
     gl.uniform1f(at.time, this.time);
     gl.uniform1f(at.seed, this.seed);
     gl.uniform1f(at.loud, this.loud);
+    gl.uniform1f(at.busy, this.pushes.length);
     gl.uniform2fv(at.gone, this.gone);
     gl.uniform3fv(at.tones, this.tones.now);
     const pushes = new Float32Array(PUSHES * 4).fill(1);
@@ -299,23 +303,23 @@ class Orb {
   /** Those that can be seen, unless nothing is to move. */
   static get moving() { return document.hidden || Orb.asleep || still.matches ? [] : Orb.all.filter((orb) => orb.canvas.clientWidth); }
 
-  /** Move them for as long as that is so: 30 times a second, or 20 while they only drift. */
+  /** Move them for as long as that is so and the window is in use: 30 times a second, or 20 while they only drift. */
   static go() {
     if (Orb.going || !Orb.moving.length) return;
     Orb.going = true;
     let last = performance.now();
     const frame = (time) => {
       const passed = time - last;
-      if (passed >= (Orb.quick ? 30 : 47)) {
-        last = time;
-        const moving = Orb.moving;
-        for (const orb of moving) orb.step(Math.min(passed, 100));
-        Orb.quick = moving.some((orb) => orb.lively);
-        Orb.going = moving.length > 0;
-      }
-      if (Orb.going) requestAnimationFrame(frame);
+      last = time;
+      const moving = Orb.moving;
+      for (const orb of moving) orb.step(Math.min(passed, 100));
+      Orb.quick = moving.some((orb) => orb.lively);
+      Orb.going = moving.length > 0 && !(Orb.resting() && moving.every((orb) => !orb.pushes?.length)); // a push still sinks
+      if (Orb.going) next();
     };
-    requestAnimationFrame(frame);
+    // Waiting this way wakes the computer only for what is drawn, rather than for every picture of the screen.
+    const next = () => setTimeout(() => requestAnimationFrame(frame), Orb.quick ? 22 : 40);
+    next();
   }
 }
 
@@ -375,7 +379,7 @@ class Pair {
   }
 
   draw() {
-    const { clientWidth: wide, clientHeight: high } = this.canvas, sharp = Math.min(1.5, devicePixelRatio || 1);
+    const { clientWidth: wide, clientHeight: high } = this.canvas, sharp = Math.min(SHARP, devicePixelRatio || 1);
     const tool = wide && this.tones[0].now && brush("pair", PAIR, ["size", "time", "seed", "apart", "joined", "flow", "beat", "one", "two"]);
     if (!tool) return;
     const { canvas, gl, at } = tool, size = [Math.round(wide * sharp), Math.round(high * sharp)];
@@ -399,3 +403,7 @@ class Pair {
   }
 }
 document.addEventListener("visibilitychange", () => Orb.go());
+if (typeof resting !== "undefined") { // not on the website
+  Orb.resting = () => resting();
+  wakes[1] = () => Orb.go();
+}

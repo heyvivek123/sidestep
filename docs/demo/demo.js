@@ -205,6 +205,7 @@ window.demo = (() => {
   return {
     go: async (page) => {
       wanted = page;
+      resting = () => false; // a visitor may only look
       if (!state || sleep) await refresh();
       if (wanted !== page) return; // scrolled on meanwhile
       pages[page]();

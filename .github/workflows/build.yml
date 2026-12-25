@@ -33,9 +33,6 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.13" }
       - run: pip install -q -e .[test] pyinstaller pillow av
-      - name: The quick panel holds the menu bar
-        continue-on-error: true
-        run: python -u packaging/try_menubar.py
       - run: pytest -q -rs -rP
       - name: Play the video of the screen in a window
         if: success() || failure()
@@ -117,6 +114,7 @@ jobs:
         with: { python-version: "3.13" }
       - run: pip install -q -e .[test] pyinstaller pillow
       - run: pytest -q -rs -rP
+      - run: python -u packaging/try_minimise.py
       - run: python packaging/build_camera.py
       - run: python packaging/get_display.py
       - name: Use the camera as other programs do

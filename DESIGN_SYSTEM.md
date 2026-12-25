@@ -99,7 +99,7 @@ ribbon follows it in one of seven colours, another one after every reload (`RIBB
 after the mouse stops, and never there with reduced motion or on a touch screen.
 
 **The name.** The icon and the website spell rybbon in letters of one thick round pen that touch, in ink on white. Under 48 px the icon
-shows the r alone. On the website the name is drawn stroke by stroke in 2 seconds when somebody arrives, not on every page after that,
+shows the r alone. In the Mac's menu bar it is a tile with the r cut out, in the colour of the bar. On the website the name is drawn stroke by stroke in 2 seconds when somebody arrives, not on every page after that,
 and not with reduced motion. The app writes it only on its waiting screen: once after a start (1.4 seconds, a click or a key skips it) and over and
 over while it installs an update. Its header and the quick panel keep the plain name. In low power mode it stands still.
 

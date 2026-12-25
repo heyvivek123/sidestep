@@ -1048,14 +1048,16 @@ function followSound() {
     } catch { /* refresh() reports it */ }
     asking = false;
   };
-  const frame = (time) => {
-    following = !lowPower() && page === "sound" && Object.values(heard).some((sound) => sound.playing);
+  const step = () => {
+    const time = performance.now();
+    following = !lowPower() && !resting() && page === "sound" && Object.values(heard).some((sound) => sound.playing);
     if (!asking && following && time - asked >= WAVES_EVERY) { asked = time; listen(); }
-    for (const sound of Object.values(heard)) if (sound.playing) sound.ease();
-    if (following) requestAnimationFrame(frame);
+    for (const sound of Object.values(heard)) if (sound.playing) { sound.ease(); sound.ease(); }
+    if (following) setTimeout(step, 33); // as often as the balls are drawn
   };
-  requestAnimationFrame(frame);
+  step();
 }
+wakes[2] = () => Object.values(heard).some((sound) => sound.playing) && followSound();
 
 /** One route: a ball of colour for each end, a button between them that swaps them, and its settings. */
 function routeCard(name) {

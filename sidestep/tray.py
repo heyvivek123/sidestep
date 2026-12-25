@@ -184,6 +184,27 @@ def to_front():
         AppHelper.callAfter(AppKit.NSApp.activateIgnoringOtherApps_, True)
 
 
+def sleep_when_minimised(window):
+    """On Windows, a page goes on drawing in a window that is minimised, unless it is told that nobody sees it."""
+    if sys.platform != "win32":
+        return
+    from System import Func, Type
+    from System.Windows.Forms import FormWindowState
+
+    def tell():  # the page may be another one than at first, see restore_page
+        window.native.browser.webview.Visible = window.native.WindowState != FormWindowState.Minimized
+
+    def changed():
+        try:
+            window.native.BeginInvoke(Func[Type](tell))  # on the thread of the windows
+        except Exception as e:  # it is closing
+            print(f"A window could not be told whether it is seen: {e!r}")
+
+    window.events.minimized += changed
+    window.events.restored += changed
+    window.events.maximized += changed
+
+
 def free_page(window):
     """Give back the memory and processor time of the page inside a hidden window."""
     if sys.platform == "darwin":

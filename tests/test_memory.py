@@ -2,6 +2,7 @@
 
 import ctypes
 import gc
+import io
 import subprocess
 import sys
 import threading
@@ -11,7 +12,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from sidestep import video
+from sidestep import audio, backends, video
+from sidestep.copied import SMALL, Copied
 from sidestep.screens import KEPT, Screens, Watch
 
 both = pytest.mark.skipif(sys.platform not in ("win32", "darwin"), reason="for Windows and macOS")
@@ -150,3 +152,40 @@ def test_asking_macos_all_day():
     each = growth(ask, 100, 600) * 1000
     print("now:", each, "KB each time")
     assert each < 1
+
+
+@both
+def test_asking_the_system_all_day():
+    """What runs every second or so for as long as the app does, also while nobody uses it."""
+    backend = backends.load()
+    asks = {"cursor": backend.cursor, "screen": backend.screen, "clipboard": backend.clipboard_token, "locked": backend.locked,
+            "earphones": audio.earphones, "sound devices": audio.devices, "battery": backend.battery}
+    for name, ask in asks.items():
+        times = 40 if name in ("sound devices", "battery") else 600
+        begun = time.process_time()
+        for _ in range(20):
+            ask()
+        spent = (time.process_time() - begun) / 20 * 1000
+        each = growth(ask, times // 4, times) * 1000
+        print(f"{name}: {spent:.2f} ms and {each:.2f} KB each time")
+        assert each < (20 if times == 40 else 1), name
+
+
+def test_the_list_of_copied_pictures_is_small():
+    from PIL import Image
+    copied, sizes = Copied(), [(2560, 1600), (300, 200)]
+    for size in sizes:
+        out = io.BytesIO()
+        Image.effect_noise(size, 40).convert("RGB").save(out, "PNG")
+        copied.add(("image", out.getvalue()), "here")
+    copied.add(("text", "words"), "here")
+    text, little, big = copied.all
+    shown = Image.open(io.BytesIO(copied.preview(big["id"])))
+    assert shown.size == (720, 450) and shown.width <= SMALL[0]
+    assert copied.preview(big["id"]) is copied.preview(big["id"]), "it is made only once"
+    assert copied.preview(little["id"]) == little["clip"][1]
+    assert Image.open(io.BytesIO(copied.find(big["id"])[1])).size == (2560, 1600), "what is copied again stays whole"
+    assert copied.preview(text["id"]) is None and copied.preview(99) is None
+    broken = Copied()
+    broken.add(("image", b"no picture"), "here")
+    assert broken.preview(1) == b"no picture"

@@ -129,10 +129,29 @@ function applyTheme() {
   document.documentElement.classList.toggle("low", lowPower());
 }
 
+/* A window can stay open all day, behind others or beside them. What moves in it rests once nobody has used it for a
+   while, and goes on at the first movement of the mouse over it. */
+
+const LEFT_ALONE = 60000, LOOKED_AT = 300000; // milliseconds: with another window in front, and with this one there
+let touched = performance.now();
+let resting = () => performance.now() - touched > (document.hasFocus() ? LOOKED_AT : LEFT_ALONE);
+const wakes = []; // what goes on then
+
+for (const kind of ["pointermove", "pointerdown", "wheel", "keydown", "focus", "blur", "visibilitychange"]) {
+  addEventListener(kind, () => {
+    const rested = resting() || document.hidden;
+    touched = performance.now();
+    if (rested) wakes.forEach((wake) => wake());
+  }, { passive: true, capture: true });
+}
+
 /** Look for news as often as is worth it, for ever. */
 async function keepRefreshing() {
   while (true) {
-    await new Promise((done) => setTimeout(done, lowPower() ? 2000 : 500));
+    await new Promise((done) => {
+      const timer = setTimeout(done, lowPower() || resting() ? 2000 : 500);
+      wakes[0] = () => { clearTimeout(timer); done(); };
+    });
     await refresh();
   }
 }
