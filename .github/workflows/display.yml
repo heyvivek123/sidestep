@@ -4,8 +4,10 @@ on:
   push:
     paths:
       - sidestep/backends/windisplay.py
+      - sidestep/backends/macdisplay.py
       - packaging/get_display.py
       - packaging/try_display.py
+      - packaging/try_macdisplay.py
       - packaging/try_second.py
       - sidestep/second.py
       - .github/workflows/display.yml
@@ -49,4 +51,5 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.13" }
       - run: pip install -q -e .
+      - run: python -u packaging/try_macdisplay.py
       - run: python -u packaging/try_second.py
