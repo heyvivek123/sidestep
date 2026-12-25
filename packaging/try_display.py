@@ -55,7 +55,7 @@ step(); root.mainloop()
     screen.close()
     copies = winscreen._Copies(area)
     for name, what in (("copying", lambda: copies._copy(copies._maps[1][0])),
-                       ("comparing", lambda: winscreen.library("msvcrt").memcmp(copies._maps[1][1], copies._maps[1][1], copies._bytes))):
+                       ("comparing", lambda: winscreen._compare(copies._maps[1][1], copies._maps[1][1], copies._bytes))):
         times = []
         for _ in range(40):
             begun = time.perf_counter()

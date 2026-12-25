@@ -20,6 +20,7 @@ FACTORY = "770aae78-f26f-4dba-a829-253c83d1b387"
 # How to make video, the best first: the format, whether the graphics chip makes it, and whether it also gets the picture ready.
 WAYS = ("hevc", True, True), ("h264", True, True), ("hevc", True, False), ("h264", True, False), ("h264", False, False)
 FOR_A_MOMENT = 0x80070005, 0x80070057  # what Desktop Duplication says when it may work again soon
+OLD = .06  # seconds after which a copy of the desktop is of no use any more
 LOOKS, STILL = .012, .05  # seconds between looks at a desktop, and at one that has not changed for a while
 MULTITHREAD = "9b7e4e00-342c-4106-a19f-4f2704f689f0"
 TRIED = 60  # pictures after which it is known how quick a way is
@@ -69,6 +70,13 @@ class _BitmapInfo(ctypes.Structure):
     _fields_ = [("size", w.DWORD), ("width", w.LONG), ("height", w.LONG), ("planes", w.WORD), ("bits", w.WORD), ("rest", w.DWORD * 6)]
 
 
+def _compare(one, other, size):
+    """Whether two pieces of memory are different."""
+    memcmp = library("msvcrt").memcmp
+    memcmp.argtypes = [P, P, ctypes.c_size_t]
+    return memcmp(one, other, size) != 0
+
+
 class _Copies(_Pictures):
     """The way that always works. It has to look for changes by itself."""
     chip = "no graphics chip, as the desktop is copied", b""
@@ -78,6 +86,7 @@ class _Copies(_Pictures):
         self.size = tuple(self.size)
         self._bytes = self.size[0] * self.size[1] * 4
         self._maps, self._first, self._next, self._still = [], True, 0.0, 0
+        self._beside, self._looking, self._looked = ThreadPoolExecutor(1), None, 0.0
         about = _BitmapInfo(ctypes.sizeof(_BitmapInfo), self.size[0], -self.size[1], 1, 32)
         gdi = library("gdi32")
         gdi.CreateDIBSection.restype = P
@@ -109,29 +118,35 @@ class _Copies(_Pictures):
         if not done:
             raise Failed("copying the desktop", 0)  # as while Windows shows the lock screen
 
+    def _look(self):
+        """Copy it once more, and say whether something changed. Runs beside the rest, as copying takes long."""
+        time.sleep(max(0, self._next - time.monotonic()))
+        self._looked = time.monotonic()
+        self._copy(self._maps[1][0])
+        changed = self._first or _compare(self._maps[0][1], self._maps[1][1], self._bytes)
+        self._still = 0 if changed else self._still + 1
+        self._next = self._looked + (STILL if self._still > RATE / 2 else LOOKS)
+        return changed
+
     def grab(self, timeout):
         end = time.monotonic() + timeout
         while True:
-            now = time.monotonic()
-            if now >= self._next:
-                self._copy(self._maps[1][0])
-                compare = library("msvcrt").memcmp
-                compare.argtypes = [P, P, ctypes.c_size_t]
-                if self._first or compare(self._maps[0][1], self._maps[1][1], self._bytes):
-                    self._maps.reverse()
-                    self._first, self._still = False, 0
-                    self._next = now + LOOKS
-                    return True
-                self._still += 1
-                self._next = now + (STILL if self._still > RATE / 2 else LOOKS)
-            if now >= end:
+            self._looking = self._looking or self._beside.submit(self._look)
+            if not wait([self._looking], max(0, end - time.monotonic())).done:
                 return False
-            time.sleep(max(.0005, min(self._next, end) - now))
+            looking, self._looking = self._looking, None
+            # One that has been waiting for long is out of date.
+            if looking.result() and time.monotonic() - self._looked < OLD:
+                self._maps.reverse()
+                self._first = False
+                self._looking = self._beside.submit(self._look)  # the next, while this one is made into video
+                return True
 
     def read(self, use):
         return use(self._maps[0][1], self.size[0] * 4)
 
     def close(self):
+        self._beside.shutdown()  # once it has finished
         gdi = library("gdi32")
         gdi.DeleteObject.argtypes = [P]
         while self._maps:
