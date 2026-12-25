@@ -152,6 +152,7 @@ class Device {
   goal = null; // where it is being turned to, if it is
   push = { yaw: 0, pitch: 0 }; // from being dragged; fades by itself
   drawn = "";
+  static hurried = 900; // dots across, for a picture that is replaced at once. The website has fewer on a phone
 
   constructor(node, face) {
     this.node = node;
@@ -201,7 +202,7 @@ class Device {
     if (!width || !height) return;
     const { yaw, pitch } = this.now, dark = document.documentElement.dataset.theme === "dark";
     const ratio = devicePixelRatio || 1, [pw, ph] = [Math.round(width * ratio), Math.round(height * ratio)];
-    const fine = Math.min(2, (hurried ? 900 : 2200) / pw);
+    const fine = Math.min(2, (hurried ? Device.hurried : 2200) / pw);
     const looks = [width, height, yaw.toFixed(3), pitch.toFixed(3), dark, this.faint, this.kind.id, ratio, fine].join();
     if (looks === this.drawn) return;
     this.drawn = looks;

@@ -8,6 +8,8 @@ function svg(tag, attributes) {
 }
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 const within = (v, least, most) => Math.min(most, Math.max(least, v));
+/** Call seen with whether any of it is on the screen, whenever that changes. In a busy moment several changes come at once. */
+const whenSeen = (node, seen, threshold = 0) => new IntersectionObserver((all) => seen(all.at(-1).isIntersecting), { threshold }).observe(node);
 
 /* The light where the cursor crosses. It has the shape, colours and timing of sidestep/light.py. */
 
@@ -85,6 +87,8 @@ const START = narrow.matches ? { pc: { x: .36, y: .37, yaw: .34 }, mac: { x: .66
 const computers = {};
 let on = null, own = false, round = 0, front = 1;
 
+if (narrow.matches) Device.hurried = 560; // they turn while the page is scrolled, which must stay smooth
+
 class Computer {
   constructor(id) {
     this.id = id;
@@ -95,6 +99,10 @@ class Computer {
     this.arrow = this.node.querySelector(".arrow");
     this.light = new Light(this.face.querySelector("canvas"));
     this.device = new Device(this.body, this.face);
+    const draw = this.device.draw.bind(this.device);
+    let seen = true; // nothing is drawn out of sight
+    this.device.draw = (hurried) => { if (seen) draw(hurried); };
+    whenSeen(stage, (now) => { seen = now; this.device.draw(this.device.moving); });
     this.device.set({ laptop: id === "mac", yaw: START[id].yaw, faint: false });
     if (!still.matches) this.device.now.yaw += id === "mac" ? 1.5 : -1.5; // they turn to face you as the page opens
     this.home();
@@ -380,9 +388,6 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
-/** Call seen with whether any of it is on the screen, whenever that changes. In a busy moment several changes come at once. */
-const whenSeen = (node, seen, threshold = 0) => new IntersectionObserver((all) => seen(all.at(-1).isIntersecting), { threshold }).observe(node);
-
 /** One that drifts by itself, and that a finger or the mouse pushes about. */
 function ball(seed, look, place, sound, behind) {
   const orb = new Orb(seed, behind);
@@ -468,7 +473,7 @@ const STEP = 1.22; // from one ball to the next, in the ring as well as beside i
     A press sends one there, or back, and they can be dragged as well. The ring turns as the page is scrolled. */
 function sorting(node) {
   const ring = node.querySelector(".ring"), number = ring.querySelector(".dots"), hollows = [...ring.querySelectorAll("i")], held = hollows.map(() => null);
-  let timer, seen = false, size = 0, turn = 0; // how often the ring has gone round
+  let timer, seen = false, size = 0, center = [0, 0], turn = 0; // how often the ring has gone round
   const files = FILES.map(([icon, name, look, seed], i) => {
     const orb = ball(seed, look, node), item = el("div", { className: "file", tabIndex: 0, role: "button" }, el("div", {}, orb.node));
     item.firstChild.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[icon]}</svg>`);
@@ -506,7 +511,7 @@ function sorting(node) {
   }
   function put(file, [right, down]) {
     file.place = [right, down];
-    file.item.style.translate = `${(ring.offsetLeft + ring.offsetWidth / 2 + (right - .5) * size).toFixed(1)}px ${(ring.offsetTop + ring.offsetHeight / 2 + (down - .5) * size).toFixed(1)}px`;
+    file.item.style.translate = [right, down].map((far, i) => `${(center[i] + (far - .5) * size).toFixed(1)}px`).join(" ");
   }
 
   /** From now on it belongs in that hollow, or beside the ring, and flies there. */
@@ -600,8 +605,16 @@ function sorting(node) {
   files.forEach((file) => { file.from = null; });
   count();
   node.append(...files.map((file) => file.item));
-  ride(node, { gone: 0, drift: 0, pull: .4 }, (gone) => { turn = gone; place(); });
-  new ResizeObserver(() => { size = hollows[0].offsetWidth; place(); }).observe(node);
+  ride(node, { gone: 0, drift: 0, pull: .4 }, (gone) => {
+    if (Math.abs(gone - turn) < 1e-5 && !files.some((file) => file.from)) return; // all of it lies still
+    turn = gone;
+    place();
+  });
+  new ResizeObserver(() => {
+    size = hollows[0].offsetWidth;
+    center = [ring.offsetLeft + ring.offsetWidth / 2, ring.offsetTop + ring.offsetHeight / 2];
+    place();
+  }).observe(node);
   whenSeen(node, (now) => { if (now !== seen) { seen = now; next(1200); } }, .4);
 }
 

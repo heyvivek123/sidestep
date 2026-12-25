@@ -22,12 +22,12 @@
   if (document.referrer.startsWith(location.origin)) document.documentElement.classList.add("inside");
 </script>
 <link rel="stylesheet" href="demo/shared.css?v=c79e420e">
-<link rel="stylesheet" href="site.css?v=41345b9a">
+<link rel="stylesheet" href="site.css?v=e1c12e98">
 <script src="site.js?v=ac48587e" defer></script>
 <script src="demo/graphs.js?v=a85b1893" defer></script>
-<script src="demo/devices.js?v=3ecf8995" defer></script>
-<script src="home.js?v=be43a193" defer></script>
-<script src="lock.js?v=22192048" defer></script>
+<script src="demo/devices.js?v=830a748e" defer></script>
+<script src="home.js?v=9d86f5d7" defer></script>
+<script src="lock.js?v=66e3e511" defer></script>
 </head>
 <body>
 <a class="skip" href="#top">Skip to content</a>
@@ -74,7 +74,7 @@
         <li><h3><button type="button" data-page="scenes" aria-expanded="false">Scenes</button></h3><div><p>Set where sound and the microphone go for calls, work and films, in one press. Turn a scene off and everything goes back to how it was.</p></div></li>
       </ol>
     </div>
-    <div class="window" id="app"><iframe aria-label="Rybbon, running on this page with two made-up computers" data-src="demo/index.html?v=03315381"></iframe></div>
+    <div class="window" id="app"><iframe aria-label="Rybbon, running on this page with two made-up computers" data-src="demo/index.html?v=e2084590"></iframe></div>
   </div>
 </section>
 
@@ -82,12 +82,16 @@
   <h2>See the app</h2>
   <p>The same window on Mac and Windows.</p>
   <div class="screens" id="screens" tabindex="0" role="region" aria-label="Pages of the app">
-    <figure><img src="img/desk.webp?v=4f0ee5f5" data-dark="img/desk-dark.webp?v=2f4944e8" width="780" height="1360" loading="lazy" alt="The Desk page: a monitor and a laptop side by side, with the response time below"><figcaption>Desk</figcaption></figure>
-    <figure><img src="img/files.webp?v=29628b4f" data-dark="img/files-dark.webp?v=493e96ce" width="780" height="1360" loading="lazy" alt="The Files page: a computer to drop files on, and a folder on its way at 66%"><figcaption>Files</figcaption></figure>
-    <figure><img src="img/sound.webp?v=a7c267ab" data-dark="img/sound-dark.webp?v=512c23a8" width="780" height="1360" loading="lazy" alt="The Sound page: two balls of colour, for where it plays and where it is heard"><figcaption>Sound</figcaption></figure>
-    <figure><img src="img/camera.webp?v=2e924391" data-dark="img/camera-dark.webp?v=21ddfead" width="780" height="1360" loading="lazy" alt="The Camera page: two balls of colour melted into one while the camera is used"><figcaption>Camera</figcaption></figure>
-    <figure><img src="img/scenes.webp?v=2040c3f4" data-dark="img/scenes-dark.webp?v=7f620f32" width="780" height="1360" loading="lazy" alt="The Scenes page: the scene Call is on, with its settings below"><figcaption>Scenes</figcaption></figure>
+    <figure><img src="img/desk.webp?v=4f0ee5f5" data-dark="img/desk-dark.webp?v=2f4944e8" width="780" height="1360" loading="lazy" decoding="async" alt="The Desk page: a monitor and a laptop side by side, with the response time below"><figcaption>Desk</figcaption></figure>
+    <figure><img src="img/files.webp?v=29628b4f" data-dark="img/files-dark.webp?v=493e96ce" width="780" height="1360" loading="lazy" decoding="async" alt="The Files page: a computer to drop files on, and a folder on its way at 66%"><figcaption>Files</figcaption></figure>
+    <figure><img src="img/sound.webp?v=a7c267ab" data-dark="img/sound-dark.webp?v=512c23a8" width="780" height="1360" loading="lazy" decoding="async" alt="The Sound page: two balls of colour, for where it plays and where it is heard"><figcaption>Sound</figcaption></figure>
+    <figure><img src="img/camera.webp?v=2e924391" data-dark="img/camera-dark.webp?v=21ddfead" width="780" height="1360" loading="lazy" decoding="async" alt="The Camera page: two balls of colour melted into one while the camera is used"><figcaption>Camera</figcaption></figure>
+    <figure><img src="img/scenes.webp?v=2040c3f4" data-dark="img/scenes-dark.webp?v=7f620f32" width="780" height="1360" loading="lazy" decoding="async" alt="The Scenes page: the scene Call is on, with its settings below"><figcaption>Scenes</figcaption></figure>
   </div>
+  <script>
+    // Before the browser fetches them: on a dark page only the dark ones.
+    if (document.documentElement.dataset.theme === "dark") for (const one of document.querySelectorAll("img[data-dark]")) [one.dataset.light, one.src] = [one.getAttribute("src"), one.dataset.dark];
+  </script>
 </section>
 
 <section class="balls" id="send" data-src="demo/orbs.js?v=52f98785">

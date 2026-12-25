@@ -1,8 +1,9 @@
 "use strict";
 /* The padlock beside "What you share stays on your network". It is worked out point by point on the graphics chip, so it can be
-   turned: it looks towards the mouse, and shuts when it comes into view. It is only drawn while it moves. */
+   turned: it looks towards the mouse, and shuts when it comes into view. It is only drawn while it moves, and made shortly before
+   it can be seen, so that the page opens faster. */
 
-{
+function padlock() {
   const canvas = document.getElementById("lock"), part = canvas.closest(".private"), box = canvas.parentElement;
   const gl = canvas.getContext("webgl", { alpha: true, antialias: false, powerPreference: "low-power" });
   const SHAPE = `
@@ -134,3 +135,8 @@ void main() {
     part.addEventListener("pointerleave", () => { [aim[0], aim[1]] = REST; go(); });
   }
 }
+new IntersectionObserver((all, watch) => {
+  if (!all.at(-1).isIntersecting) return;
+  watch.disconnect();
+  padlock();
+}, { rootMargin: "99999px 0px 100% 0px" }).observe(document.getElementById("lock").parentElement);

@@ -321,7 +321,7 @@ main > .page-head + * { margin-top: 0; }
   /* All of it on the first screen, the computers as large as they can be. */
   /* It stays in sight, with the button to download, and what scrolls goes by behind it. */
   .nav { position: sticky; top: 0; z-index: 10; height: 72px; gap: var(--s4); }
-  .nav::before { content: ""; position: absolute; inset: 0 calc(50% - 50vw); z-index: -1; background: color-mix(in srgb, var(--ground) 84%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+  .nav::before { content: ""; position: absolute; inset: 0 calc(50% - 50vw); z-index: -1; background: linear-gradient(var(--ground) 82%, transparent); } /* no blur: a phone would work that out anew for every picture */
   .nav .button[aria-current] { display: none; } /* it is this page */
   .nav .brand { position: relative; }
   .nav .brand::after { content: ""; position: absolute; inset: -8px; } /* a finger needs more than one sees */
