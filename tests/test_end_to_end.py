@@ -1167,6 +1167,21 @@ def test_the_host_as_a_second_screen_of_the_guest(pair, monkeypatch):
     wait(lambda: moves[-1] == (-300, 599))
     move(0, 350)
     wait(lambda: moves[-1] == (-300, 799))
+    # A screenshot of this screen is up to this computer, which has its mouse and keyboard back until that is over.
+    over, snips = [], []
+    monkeypatch.setattr(host.backend, "snip", lambda: snips.append(1) or (lambda: bool(over)), raising=False)
+    here = lambda: host.do("state", {})["active"]
+    for keys in ("Print", "super+shift+s"):
+        over.clear()
+        tool(HOST, "key", keys)
+        wait(lambda: here() is None)
+        assert view()["status"] == "on" and abs(cursor(HOST)[0] - 700) < 3 and abs(cursor(HOST)[1] - 799) < 3
+        time.sleep(.3)
+        assert here() is None and not guest.role.keys
+        over.append(1)
+        wait(lambda: here() == mac and moves[-1][0] < 0)
+        assert abs(moves[-1][0] + 300) < 3
+    assert len(snips) == 2
     # The person wants the host back.
     tool(HOST, "key", "ctrl+alt+Escape")
     wait(lambda: view()["status"] == "off" and not extra.now and windows[-1] == (True, False))

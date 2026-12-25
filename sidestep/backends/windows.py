@@ -1,5 +1,6 @@
 import ctypes
 import io
+import os
 import threading
 import time
 from ctypes import wintypes as w
@@ -240,6 +241,14 @@ class WindowsBackend:
         else:
             return
         SendInput(1, ctypes.byref(event), ctypes.sizeof(INPUT))
+
+    def snip(self):
+        """Let the person take a screenshot the way Windows does. Gives a function that tells whether that is over:
+        there is something new on the clipboard, or they pressed Escape."""
+        before = self.clipboard_token()
+        GetAsyncKeyState(0x1B)  # forget an earlier press
+        os.startfile("ms-screenclip:")
+        return lambda: self.clipboard_token() != before or bool(GetAsyncKeyState(0x1B) & 0x8001)
 
     def keep_awake(self, on):
         ExecutionState(0x80000000 | (0x1 | 0x2 if on else 0))  # until further notice: system, display

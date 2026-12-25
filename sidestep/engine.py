@@ -35,6 +35,7 @@ from .updates import Updates, number
 
 NETWORK_ERRORS = (OSError, EOFError, TimeoutError, ProtocolError)
 PAIRING_SECONDS = 300
+SNIP = 60  # seconds for a screenshot, after which a click goes back to the other computer all the same
 PAIRING_ATTEMPTS = 5
 DIRECTIONS = {"left": (-1, 0), "right": (1, 0), "up": (0, -1), "down": (0, 1)}
 MODIFIER_KEYS = {side + end for side in ("Control", "Shift", "Alt", "Meta") for end in ("Left", "Right")}
@@ -1269,24 +1270,25 @@ class Host:
         part = link.extra or link.parts[0]
         return self._go_to(link, *link.inside(part[0] + (x - left) / width * part[2], part[1] + (y - top) / height * part[3], part), quiet=True)
 
-    def _leave(self, edge, look):
-        self.active.connection.send("leave", light=self._glow(edge, look))
+    def _leave(self, edge, look, quiet=False):
+        self.active.connection.send("leave", light=None if quiet else self._glow(edge, look))
         self.active = None
         self.keys.clear()
         self.buttons.clear()
 
-    def _go_local(self, position=None, edge=None):
+    def _go_local(self, position=None, edge=None, quiet=False):
         if not self.active:
             return
         self._cancel_crossing()
         edge = edge or self._towards(None)
-        self._leave(edge, self.config["look"])
+        self._leave(edge, self.config["look"], quiet)
         self.backend.ungrab()
         left, top, width, height = self.backend.screen()
         x, y = position or (width / 2, height / 2)
         point = left + clamp(x, 0, width - 1), top + clamp(y, 0, height - 1)
         self.backend.warp(*point)
-        self._shine(light.OPPOSITE[edge], point, self.config["look"], True)
+        if not quiet:
+            self._shine(light.OPPOSITE[edge], point, self.config["look"], True)
 
     # Captured input
 
@@ -1326,9 +1328,36 @@ class Host:
         if name.startswith("Digit") and down and self._holding("Control") and self._holding("Alt"):
             self._shortcut(int(name[-1]))
             return
+        if down and self.second.of == link.id and self._asks_for_snip(name):
+            self._snip(link)
+            return
         if link.options["swap_ctrl_meta"]:
             name = SWAP_CTRL_META.get(name, name)
         link.connection.send("key", name=name, down=down)
+
+    def _asks_for_snip(self, name):
+        """Whether these are the keys that take a screenshot of this computer."""
+        return hasattr(self.backend, "snip") and (
+            name == "PrintScreen" or name == "KeyS" and self._holding("Meta") and self._holding("Shift"))
+
+    def _snip(self, link):
+        """Take a screenshot of this screen while it is one of a guest. That guest does not show there what its own
+        screenshots look like while a part is chosen, so this computer does it, with its own mouse and keyboard."""
+        x, y, width, height = link.extra or link.parts[0]
+        left, top, _, _ = self.backend.screen()
+        own = main_screen(self.backend)
+        self._go_local((own[0] - left + (self.x - x) / width * own[2], own[1] - top + (self.y - y) / height * own[3]), quiet=True)
+        self.engine.spawn(self._after_snip(link, self.backend.snip()))
+
+    async def _after_snip(self, link, done):
+        """Back to the guest, unless the person has gone somewhere else by then."""
+        end = time.monotonic() + SNIP
+        while time.monotonic() < end and not done():
+            await asyncio.sleep(.1)
+            if self.active or self.second.of != link.id:
+                return
+        if not self.active and self.second.of == link.id and self.links.get(link.id) is link:
+            self.go_to_extra(link)
 
     def _holding(self, modifier):
         return modifier + "Left" in self.keys or modifier + "Right" in self.keys

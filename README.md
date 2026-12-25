@@ -254,7 +254,8 @@ Under **Settings**, each computer can keep its screen to itself.
 **Use one computer as a second screen of the other.** Choose the computer that should become the screen on the desk, and
 switch on **Second screen**. The other one gets an extra screen that this one shows over its whole display, and windows can
 be dragged there. A Windows PC asks once to install the driver this needs. A Mac needs nothing. While the main computer
-is a screen itself, its mouse and keyboard work on the other one, and Ctrl+Alt+Esc ends it.
+is a screen itself, its mouse and keyboard work on the other one, and Ctrl+Alt+Esc ends it. Print Screen and Windows+Shift+S still take a
+screenshot of the PC's display then.
 
 **Use a Mac's camera on a Windows PC** from the **Camera** page. Then choose **Rybbon Camera** in your call or recording
 program. The Mac asks for permission once. Its camera is only on while a program on the PC uses it, and the two balls on
