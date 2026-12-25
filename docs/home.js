@@ -769,6 +769,8 @@ function fillTray() {
 
 for (const [n, one] of capsules.entries()) {
   grooves[n].querySelector("button").addEventListener("click", () => {
+    one.classList.remove("open");
+    one.offsetWidth; // so that all of it starts anew when it was open already
     for (const each of capsules) {
       each.classList.toggle("open", each === one);
       each.querySelector("button").setAttribute("aria-expanded", each === one);
