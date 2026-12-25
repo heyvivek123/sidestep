@@ -174,7 +174,6 @@ main > .tour + .balls { margin-top: calc(var(--even) - (100vh - var(--app)) / 2)
 .more { display: grid; gap: var(--gap); }
 /* Tall ones side by side, of which one is open. What is told in it is always as wide as the open one, so that no line breaks
    anew while it opens. */
-@media (min-width: 1280px) { .more:has(.capsules) { grid-template-columns: auto minmax(0, 940px); justify-content: space-between; align-items: center; } .more:has(.capsules) h2 { white-space: nowrap; } }
 .capsules { --shut: clamp(72px, 6.6vw, 92px); container-type: inline-size; display: flex; gap: var(--s4); height: clamp(330px, 26vw, 370px); }
 .capsule { flex: 0 0 var(--shut); position: relative; border-radius: calc(var(--shut) / 2); color: var(--white); overflow: hidden; cursor: pointer; transition: flex-grow .7s cubic-bezier(.22, 1, .36, 1); }
 .capsule.open { flex-grow: 1; cursor: auto; }
