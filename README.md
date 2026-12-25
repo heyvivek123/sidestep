@@ -21,6 +21,7 @@ and the camera cross over too. It is free, needs no account, and nothing goes th
 
 | Version | What changed |
 | --- | --- |
+| **0.20** | **A new quick panel:** the computers and scenes as balls of colour, and round buttons for sound, microphone, camera, second screen, files, the other screen, cursor lock and low power, with the volume. Cmd+Q or Ctrl+Q in it quits Rybbon altogether. The icon on a Mac has no grey rim or shadow any more. |
 | **0.19** | **A Windows PC as a second screen of a Mac**, so the second screen works both ways. **Update now** no longer needs GitHub to answer twice. PCs that cannot use the quick way to capture a screen send video too. 0.19.1: the picture gets sharp again by itself when the Wi-Fi was slow for a moment, and the MacBook can be closed while the PC is its screen. |
 | **0.18** | **A second screen:** a MacBook as an extra screen of a Windows PC, over Wi-Fi. 0.18.1 made it smoother by using the quickest video encoder of the graphics card. |
 | **0.17** | **Camera and Scenes** are shown with balls of colour, and Desk and Scenes are calmer. Earphones on a USB adapter are found too. See screen stays quick when everything on it moves. |
@@ -95,7 +96,7 @@ Set where sound and the microphone go for calls, work and films, in one press.
 
 | The other computer's screen, in a window that stays in front | One click in the menu bar, or by the clock on Windows |
 | :---: | :---: |
-| <picture>  <source media="(prefers-color-scheme: dark)" srcset="docs/img/peek-dark.webp">  <img src="docs/img/peek.webp" alt="A window that shows the screen of the other computer" width="560"></picture> | <picture>  <source media="(prefers-color-scheme: dark)" srcset="docs/img/quick-dark.webp">  <img src="docs/img/quick.webp" alt="The quick panel, with computers, scenes, sound and shortcuts" width="270"></picture> |
+| <picture>  <source media="(prefers-color-scheme: dark)" srcset="docs/img/peek-dark.webp">  <img src="docs/img/peek.webp" alt="A window that shows the screen of the other computer" width="560"></picture> | <picture>  <source media="(prefers-color-scheme: dark)" srcset="docs/img/quick-dark.webp">  <img src="docs/img/quick.webp" alt="The quick panel, with the computers, eight round buttons, the volume and the scenes" width="270"></picture> |
 
 ## All features
 
