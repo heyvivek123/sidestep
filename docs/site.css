@@ -8,7 +8,7 @@
   --text-heading: clamp(24px, 2.2vw, 32px); /* of a card */
   --text-section: clamp(30px, 3vw, 44px); /* of a section, beside something else */
   --text-title: clamp(32px, 3.7vw, 54px); /* of a section */
-  --text-display: clamp(42px, 5.8vw, 84px);
+  --text-display: clamp(42px, 4.2vw, 64px);
   --control: 48px; /* buttons, for fingers too */
   --gap: clamp(28px, 4vw, 56px); /* between two columns */
   --space: clamp(96px, 13vw, 184px); /* between two sections */
@@ -58,9 +58,12 @@ main > section + section { margin-top: var(--space); }
 [data-theme="dark"] .theme .sun { display: block; }
 
 /* The first screen */
-.hero { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: var(--s5) clamp(32px, 6vw, 110px); align-items: end; align-content: space-between; min-height: calc(100svh - 88px); padding: clamp(12px, 2.4vh, 32px) 0 var(--under); }
-.hero-side { display: grid; gap: var(--s5); padding-bottom: var(--s2); }
-.stage { grid-column: 1 / -1; position: relative; height: max(400px, 100svh - 88px - 320px); margin-inline: calc(50% - 50vw); padding-inline: max(20px, 50vw - 720px); --size: min(34vw, 500px, (100svh - 88px - 320px) * .88); }
+/* Everything is down the middle, as the two computers are. */
+.hero { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); justify-items: center; align-content: space-between; text-align: center; min-height: calc(100svh - 88px); padding: clamp(12px, 2.4vh, 32px) 0 var(--under); }
+.hero h1 { max-width: 14.5em; }
+.hero-side { display: grid; justify-items: center; gap: var(--s6); }
+.hero .lead { max-width: 58ch; color: var(--soft); text-wrap: balance; }
+.stage { justify-self: stretch; position: relative; height: max(400px, 100svh - 88px - 320px); margin-inline: calc(50% - 50vw); padding-inline: max(20px, 50vw - 720px); --size: min(34vw, 500px, (100svh - 88px - 320px) * .88); }
 .computer { position: absolute; width: var(--size); height: calc(var(--size) * .76); translate: -50% -50%; pointer-events: none; }
 #mac { width: calc(var(--size) * .9); height: calc(var(--size) * .69); }
 .body { position: absolute; inset: 0; border-radius: var(--round-card); }
@@ -93,8 +96,9 @@ main > section + section { margin-top: var(--space); }
 .phone, .narrow { display: none; }
 
 /* The app, page by page */
-/* The room below the computers and above the app counts as space too, so that this is as far as between any other two parts. */
-main > .tour { height: 475vh; margin-top: calc(var(--space) - var(--under) - (100vh - var(--app)) / 2); }
+/* The app belongs to what is above it, so it is closer than two other parts are. The room below the computers and above the
+   app itself counts too. */
+main > .tour { height: 475vh; margin-top: calc(var(--space) * .6 - var(--under) - (100vh - var(--app)) / 2); }
 .tour-pin { position: sticky; top: 0; height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.7fr); gap: var(--gap); align-items: center; }
 .tour-side { display: grid; gap: clamp(20px, 4vh, 40px); }
 .tour h2 { font-size: var(--text-section); }
@@ -245,6 +249,11 @@ main > .page-head + * { margin-top: 0; }
 /* Changing between light and dark is a soft fade. */
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .4s; }
 
+/* The button to download at the top of the front page leaves it to the larger one below it to stand out. */
+@media (min-width: 1021px) {
+  .nav .calm { background: var(--raised); color: var(--ink); }
+  .nav .calm:hover { box-shadow: inset 0 0 0 1px var(--line); }
+}
 @media (min-width: 1021px) and (max-height: 660px) {
   .tour-side { --control: 40px; }
   #chapters { gap: var(--s1); }
@@ -270,10 +279,9 @@ main > .page-head + * { margin-top: 0; }
   .page-head { padding: 56px 0 var(--between); }
   .contents { top: 88px; } /* below the bar */
   .more h2 { font-size: var(--text-section); } /* as in the guide */
-  .hero { grid-template-columns: minmax(0, 1fr); gap: var(--s6); min-height: 0; padding: clamp(48px, 11svh, 104px) 0 0; justify-items: center; text-align: center; }
-  .hero-side { justify-items: center; gap: var(--s6); padding: 0; }
+  .hero { gap: var(--s6); min-height: 0; padding: clamp(48px, 11svh, 104px) 0 0; }
   .hero h1 { font-size: min(var(--text-display), 12.2vw); }
-  .hero .lead { max-width: 32ch; color: var(--soft); text-wrap: balance; }
+  .hero .lead { max-width: 32ch; }
   .stage { justify-self: center; align-self: center; width: min(100%, var(--size) * 1.42); margin: 0; --size: clamp(160px, min(72vw, 89svh - 310px), 520px); height: calc(var(--size) * 1.2); margin-block: calc(var(--between) - var(--s6) + var(--size) * -.1) calc(var(--size) * -.2); padding: 0; } /* the computers are drawn from a tenth to the whole of --size */
   .computer, #mac { height: var(--size); } /* room to turn */
   .stage :is(.name, .hint) { display: none; }
