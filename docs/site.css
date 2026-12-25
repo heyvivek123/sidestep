@@ -13,6 +13,7 @@
   --gap: clamp(28px, 4vw, 56px); /* between two columns */
   --space: clamp(96px, 13vw, 184px); /* between two sections */
   --app: min(78vh, 66vw); /* how tall the app to try is */
+  --under: clamp(28px, 5vh, 56px); /* below the computers at the top */
   --inside: clamp(20px, 2.2vw, 32px); /* of a card */
 }
 
@@ -57,7 +58,7 @@ main > section + section { margin-top: var(--space); }
 [data-theme="dark"] .theme .sun { display: block; }
 
 /* The first screen */
-.hero { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: var(--s5) clamp(32px, 6vw, 110px); align-items: end; align-content: space-between; min-height: calc(100svh - 88px); padding: clamp(12px, 2.4vh, 32px) 0 clamp(28px, 5vh, 56px); }
+.hero { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: var(--s5) clamp(32px, 6vw, 110px); align-items: end; align-content: space-between; min-height: calc(100svh - 88px); padding: clamp(12px, 2.4vh, 32px) 0 var(--under); }
 .hero-side { display: grid; gap: var(--s5); padding-bottom: var(--s2); }
 .stage { grid-column: 1 / -1; position: relative; height: max(400px, 100svh - 88px - 320px); margin-inline: calc(50% - 50vw); padding-inline: max(20px, 50vw - 720px); --size: min(34vw, 500px, (100svh - 88px - 320px) * .88); }
 .computer { position: absolute; width: var(--size); height: calc(var(--size) * .76); translate: -50% -50%; pointer-events: none; }
@@ -92,7 +93,8 @@ main > section + section { margin-top: var(--space); }
 .phone, .narrow { display: none; }
 
 /* The app, page by page */
-.tour { height: 475vh; }
+/* The room below the computers and above the app counts as space too, so that this is as far as between any other two parts. */
+main > .tour { height: 475vh; margin-top: calc(var(--space) - var(--under) - (100vh - var(--app)) / 2); }
 .tour-pin { position: sticky; top: 0; height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.7fr); gap: var(--gap); align-items: center; }
 .tour-side { display: grid; gap: clamp(20px, 4vh, 40px); }
 .tour h2 { font-size: var(--text-section); }
