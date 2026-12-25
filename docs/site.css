@@ -137,6 +137,16 @@ iframe { display: block; border: 0; transform-origin: 0 0; }
 .ends .orb { margin-bottom: var(--s5); }
 .ends button { position: absolute; left: 50%; top: calc(var(--orb) / 2); translate: -50% -50%; width: var(--control); padding: 0; background: var(--raised); box-shadow: 0 0 0 6px var(--ground); }
 .ends svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; transition: rotate var(--spring); }
+/* With files on their way from the one to the other, behind both of them */
+.lane { justify-content: space-between; }
+.lane .orb { z-index: 1; }
+.lane button { top: auto; bottom: 2px; translate: -50% 0; box-shadow: none; }
+.lane .file { position: absolute; left: calc(var(--orb) * .2); top: calc(var(--orb) * .14); width: calc(var(--orb) * .6); height: calc(var(--orb) * .72); display: grid; align-content: end; justify-items: start; padding: clamp(10px, 1.2vw, 18px); border-radius: var(--round-inner); text-align: start; box-shadow: var(--shadow-small); }
+.file:not(.aura) { background: var(--raised); }
+.file svg { width: clamp(20px, 2vw, 28px); height: auto; margin-bottom: var(--s1); }
+.balls .file b { font-size: clamp(13px, 1.2vw, 17px); }
+.file span { font-size: clamp(12px, 1vw, 15px); }
+.file:not(.aura) span { color: var(--soft); }
 
 /* They go round in space, see home.js. --middle is how far down the middle of their circle is, in orbs: those at the back are
    above it, and those in front below. --near is 1 in front and 0 at the back, where they fade a little. All of them are behind

@@ -438,9 +438,10 @@ function tune(node, level, notes) {
 const BEAT = [[.6, .95, .05], [.3, .55, .5], [.3, .3, .95], [.6, .8, .1], [.6, .6, .6]];
 const TALK = [[.24, .5, .3], [.2, .35, .6], [.34, .6, .25], [.22, .4, .45], [1.1, .55, .3], [.26, .45, .5], [.3, .6, .3], [1.4, .4, .4]];
 
-/** Two computers and what goes from the first to the second, which hears it a moment later. The button swaps them, as in the app. */
-function route(texts, notes, level, seed, swapped) {
-  const looks = { "Windows PC": "teal", MacBook: "sunset" }, node = el("div", { className: "ends" }), sound = tune(node, level, notes);
+/** Two computers and what goes from the first to the second. The button swaps them, as in the app. If it is sound, notes and level
+    say how they move to it, the second a moment later. */
+function route(texts, seed, { notes, level, swapped } = {}) {
+  const looks = { "Windows PC": "teal", MacBook: "sunset" }, node = el("div", { className: "ends" }), sound = notes && tune(node, level, notes);
   let names = Object.keys(looks), turns = 0;
   if (swapped) names.reverse();
   const ends = texts.map((text, i) => {
@@ -456,12 +457,50 @@ function route(texts, notes, level, seed, swapped) {
     ends.forEach(({ orb, name }, i) => { orb.wear(looks[names[i]], sound); name.textContent = names[i]; });
   };
   node.append(swap);
-  return node;
+  return { node, orbs: ends.map((end) => end.orb) };
 }
 
-/** The large page has both ways that sound can go, and the scenes. */
+const ICONS = {
+  photo: '<rect x="4" y="5" width="16" height="14" rx="3.5"/><circle cx="9" cy="10" r="1.4"/><path d="M5 17l4.6-3.8 2.8 2.2 3.2-3.2 4 3.6"/>',
+  page: '<path d="M7 3.5h6.5L18.5 8.5v9a3 3 0 0 1-3 3H7.5a3 3 0 0 1-3-3v-11a3 3 0 0 1 3-3zM13.5 3.8V8.5h4.7"/>',
+  folder: '<path d="M3.5 8a2.5 2.5 0 0 1 2.5-2.5h3.2l2.3 2.5H18a2.5 2.5 0 0 1 2.5 2.5v6A2.5 2.5 0 0 1 18 19H6a2.5 2.5 0 0 1-2.5-2.5z"/>',
+};
+const FILES = [["photo", "Beach.jpg", "4.2 MB", "aura violet"], ["page", "Trip plan.pdf", "860 KB", ""], ["folder", "Holiday", "84 photos", "aura garnet"], ["page", "Budget.xlsx", "120 KB", ""]];
+
+/** Files on their way: each comes out from behind the first computer and goes in behind the second, which shows that it has arrived. */
+function sending(where) {
+  const { node, orbs } = route(["Sent from", "Arrives on"], 53, { swapped: true });
+  const files = FILES.map(([icon, name, size, look]) => {
+    const file = el("div", { className: "file " + look, ariaHidden: "true" }, el("b", { textContent: name }), el("span", { textContent: size }));
+    file.insertAdjacentHTML("afterbegin", `<svg viewBox="0 0 24 24">${ICONS[icon]}</svg>`);
+    return file;
+  });
+  node.classList.add("lane");
+  node.append(...files);
+  where.append(node);
+  const come = files.map(() => 0);
+  let way = 0, near = 1; // pixels from the middle of one ball to that of the other, and how close to one a file is small
+  const place = ride(node, { gone: .125, drift: .06, pull: .06 }, (gone) => files.forEach((file, i) => {
+    const at = ((gone + i / files.length) % 1 + 1) % 1, size = within(Math.min(at, 1 - at) * way / near, 0, 1);
+    file.style.transform = `translate(${(at * way).toFixed(1)}px, ${(Math.sin(at * 2 * Math.PI + i * 2) * 10).toFixed(1)}px) rotate(${((i % 2 ? 5 : -5) * size).toFixed(2)}deg) scale(${(.6 + .4 * size).toFixed(3)})`;
+    if (come[i] > .9 && at < .1) {
+      const { left, top, width, height } = orbs[1].node.getBoundingClientRect();
+      orbs[1].press({ clientX: left + width * .2, clientY: top + height / 2 });
+    }
+    come[i] = at;
+  }));
+  new ResizeObserver(() => {
+    near = orbs[0].node.offsetWidth;
+    way = node.clientWidth - near;
+    place();
+  }).observe(node);
+}
+
+/** The large page has both ways that sound can go, files on their way, and the scenes. */
 function colourWide() {
-  document.querySelector(".routes").append(route(["Playing on", "Heard on"], BEAT, .5, 11), route(["Microphone on", "Used on"], TALK, .3, 31, true));
+  document.querySelector(".routes").append(route(["Playing on", "Heard on"], 11, { notes: BEAT, level: .5 }).node,
+    route(["Microphone on", "Used on"], 31, { notes: TALK, level: .3, swapped: true }).node);
+  sending(document.querySelector("#send > div"));
   const ring = document.querySelector("#switch .orbit");
   // Whether the ring is on the screen counts for all of them: Safari loses sight of single ones that go round in space.
   ring.append(...SCENES.map((one) => scene(one, ring)));
