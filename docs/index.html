@@ -22,11 +22,11 @@
   if (document.referrer.startsWith(location.origin)) document.documentElement.classList.add("inside");
 </script>
 <link rel="stylesheet" href="demo/shared.css?v=c79e420e">
-<link rel="stylesheet" href="site.css?v=09aad72e">
+<link rel="stylesheet" href="site.css?v=f24f4715">
 <script src="site.js?v=ac48587e" defer></script>
 <script src="demo/graphs.js?v=a85b1893" defer></script>
 <script src="demo/devices.js?v=3ecf8995" defer></script>
-<script src="home.js?v=ce3344a6" defer></script>
+<script src="home.js?v=4c60f885" defer></script>
 </head>
 <body>
 <a class="skip" href="#top">Skip to content</a>
@@ -120,21 +120,25 @@
 <section class="wrap more" id="more">
   <h2>Also in Rybbon</h2>
   <div class="cards">
-    <article class="card panel-card">
-      <div><h3>Quick panel</h3><p>One click in the menu bar of a Mac, or by the clock on Windows. It is there after you close the window too.</p></div>
+    <article class="card half" data-follows>
+      <div><h3>Second screen</h3><p>The MacBook becomes another screen of the PC, or the PC’s monitor one of the MacBook.</p></div>
+      <div class="figure two" aria-hidden="true"><i><b></b></i><i><b></b></i></div>
+    </article>
+    <article class="card half panel-card">
+      <div><h3>Quick panel</h3><p>One click in the menu bar of a Mac, or by the clock on Windows.</p></div>
       <div class="quick"><iframe title="The quick panel, running on this page" data-src="demo/quick.html?v=411deec0"></iframe><img src="img/quick.webp?v=e55a098e" data-dark="img/quick-dark.webp?v=2229a1be" width="744" height="896" loading="lazy" alt="The quick panel, with both computers, three scenes, and switches for sound and microphone."></div>
     </article>
-    <article class="card peek-card">
-      <div><h3>See the other screen</h3><p>A small window that stays in front while you work. One press takes the cursor over there.</p></div>
-      <img src="img/peek.webp?v=fa01636f" data-dark="img/peek-dark.webp?v=91fc9d59" width="1360" height="996" loading="lazy" alt="A small Rybbon window with a live view of a MacBook’s screen and the buttons Fill the screen and Move cursor there.">
+    <article class="card" data-follows>
+      <div><h3>See the other screen</h3><p>In a small window that stays in front while you work.</p></div>
+      <div class="figure peek" aria-hidden="true"><i><b><span class="badge on">Live</span><svg viewBox="0 0 24 24" width="24" height="24"><path d="M5 2.5v17l4.6-4.3 3 6.6 3.1-1.4-3-6.5h6.4z" fill="#fff" stroke="#16181c" stroke-width="1.4" stroke-linejoin="round"/></svg></b></i></div>
     </article>
-    <article class="card lock-card aura pink" data-plays>
-      <div><h3>Cursor lock</h3><p>Keeps the cursor on one computer while you play. Ctrl+Alt+Esc always brings it back.</p></div>
-      <div class="rings" aria-hidden="true"><i></i><i></i><i></i><b></b></div>
+    <article class="card" data-follows>
+      <div><h3>Cursor lock</h3><p>Keeps the cursor on one computer while you play.</p></div>
+      <div class="figure lock" id="lock" aria-hidden="true"><b></b></div>
     </article>
     <article class="card copy-card" data-plays>
       <div><h3>Copy and paste</h3><p>Text and images copied on one computer paste on the other.</p></div>
-      <div class="papers" aria-hidden="true"><div class="paper teal"></div><div class="paper"><span>Copied on MacBook</span><p>Dinner on Saturday, table for four</p></div></div>
+      <div class="figure papers" aria-hidden="true"><div class="paper teal"></div><div class="paper"><span>Copied on MacBook</span><p>Dinner on Saturday, table for four</p></div></div>
     </article>
   </div>
 </section>

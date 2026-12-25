@@ -616,6 +616,7 @@ function colourWide() {
   document.querySelector(".routes").append(route(["Playing on", "Heard on"], 11, { notes: BEAT, level: .5 }),
     route(["Microphone on", "Used on"], 31, { notes: TALK, level: .3, swapped: true }));
   sorting($("tray"));
+  $("lock").append(ball(35, "violet").node);
   const ring = document.querySelector("#switch .orbit");
   // Whether the ring is on the screen counts for all of them: Safari loses sight of single ones that go round in space.
   ring.append(...SCENES.map((one) => scene(one, ring)));
@@ -703,9 +704,9 @@ function open() {
     orbs().then(colourPhone);
     $("screens").scrollLeft = ($("screens").scrollWidth - $("screens").clientWidth) / 2; // the third of five first
   } else {
-    new IntersectionObserver((all, watch) => { // shortly before it comes into view
+    new IntersectionObserver((all, watch) => { // shortly before it comes into view, or once it has been passed
       if (all.at(-1).isIntersecting) { watch.disconnect(); orbs().then(colourWide); }
-    }, { rootMargin: "100% 0px" }).observe($("send"));
+    }, { rootMargin: "99999px 0px 100% 0px" }).observe($("send"));
   }
 }
 narrow.addEventListener("change", open);
@@ -715,20 +716,33 @@ whenSeen($("copied"), (seen) => $("copied").classList.toggle("play", seen), .5);
 
 /* The cards that show what they are about, once when they come into view and again under the mouse */
 
-const shows = { "lock-card": 2600, "copy-card": 1200 }; // milliseconds
 for (const card of document.querySelectorAll("[data-plays]")) {
-  const time = shows[[...card.classList].find((name) => shows[name])];
   let playing = false;
   const start = async () => {
     if (playing) return;
     playing = true;
     card.classList.add("play");
-    await wait(time);
+    await wait(1200);
     card.classList.remove("play");
     playing = false;
   };
   new IntersectionObserver((all, watch) => { if (all.at(-1).isIntersecting) { watch.disconnect(); start(); } }, { threshold: .5 }).observe(card);
   card.addEventListener("pointerenter", (e) => e.pointerType !== "touch" && start());
+}
+/** What is drawn on these follows the mouse: a window, a cursor. The dot of the lock cannot leave its ball. */
+for (const card of document.querySelectorAll("[data-follows]")) {
+  const { style, id } = card.querySelector(".figure");
+  const go = (x, y) => {
+    const far = id === "lock" ? Math.max(1, Math.hypot(x, y)) : 1;
+    style.setProperty("--x", (x / far).toFixed(3));
+    style.setProperty("--y", (y / far).toFixed(3));
+  };
+  card.addEventListener("pointermove", (e) => {
+    const { left, top, width, height } = card.querySelector(".figure").getBoundingClientRect(), part = (at) => Math.min(1, Math.max(-1, 2 * at - 1));
+    if (id === "lock") go((e.clientX - left - width / 2) / 84, (e.clientY - top - height / 2) / 84);
+    else go(part((e.clientX - left) / width), part((e.clientY - top) / height));
+  });
+  card.addEventListener("pointerleave", () => go(0, 0));
 }
 /** The code counts on every second while it is on screen, like a digital clock. Only the dots that differ change. */
 {
