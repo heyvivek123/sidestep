@@ -173,9 +173,9 @@ def test_the_processor_only_helps_out_where_the_chip_is_far_too_slow(camera, pac
     camera._ways = list(WAYS)
     for tried in range(9):
         way = camera._best()
-        if (camera._fast.chip, camera._size(), way) in paces:
+        if (camera._from.chip, camera._size(), way) in paces:
             break
-        paces[camera._fast.chip, camera._size(), way] = pace + (tried > 0) * .001
+        paces[camera._from.chip, camera._size(), way] = pace + (tried > 0) * .001
     assert len(paces) == ways and way == WAYS[0]
 
 
@@ -191,3 +191,26 @@ def test_a_way_that_has_worked_gets_more_chances(camera):
         Chip.make = {"fails": 1}
         way = film(camera, .3)[-1].way
         assert way == (WAYS[0] if times < winscreen.ENDURED else WAYS[1]), times
+
+
+class Copies(Duplication):
+    def __init__(self, area):
+        super().__init__(area)
+        self.chip = "none", b""
+
+
+@pytest.mark.parametrize("code, back", [(0x887A0004, False), (0x80070057, True)])
+def test_the_slower_way_makes_video_too(camera, monkeypatch, code, back):
+    """And goes back to the quick one when that was only in the way for a moment."""
+    class Refused(Duplication):
+        def __init__(self, area):
+            raise winscreen.Failed("not now", code)
+    monkeypatch.setattr(winscreen, "_Copies", Copies)
+    monkeypatch.setattr(winscreen, "_Duplication", Refused)
+    slow = Camera(2560, None, ("hevc", "h264"))
+    monkeypatch.setattr(Encoder, "__init__", lambda self, *args, real=Encoder.__init__: real(self, *args[:5], Chip.name[1]))
+    packets = film(slow, .8)
+    assert len(packets) > 40 and packets[-1].way == WAYS[2] and "not now" in slow._encoder.how
+    monkeypatch.setattr(winscreen, "_Duplication", Duplication)
+    assert film(slow, .8)[-1].way == (WAYS[0] if back else WAYS[2])
+    slow.close()

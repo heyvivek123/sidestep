@@ -1,6 +1,6 @@
 """Pictures of a Windows screen, from Desktop Duplication. It hands one over only when something changed.
 
-Where that does not work, such as on a turned monitor, the slower way that always does is used.
+Where that does not work, such as on a turned monitor, the desktop is copied instead. That takes longer, but always works.
 """
 
 import ctypes
@@ -9,7 +9,7 @@ from collections import Counter, deque
 from concurrent.futures import ThreadPoolExecutor, wait
 from ctypes import wintypes as w
 
-from PIL import Image, ImageGrab
+from PIL import Image
 
 from ..screens import ScreenError, shrink
 from ..video import RATE, REPEATS
@@ -19,6 +19,8 @@ TIMEOUT, LOST = 0x887A0027, 0x887A0026
 FACTORY = "770aae78-f26f-4dba-a829-253c83d1b387"
 # How to make video, the best first: the format, whether the graphics chip makes it, and whether it also gets the picture ready.
 WAYS = ("hevc", True, True), ("h264", True, True), ("hevc", True, False), ("h264", True, False), ("h264", False, False)
+FOR_A_MOMENT = 0x80070005, 0x80070057  # what Desktop Duplication says when it may work again soon
+LOOKS, STILL = .012, .05  # seconds between looks at a desktop, and at one that has not changed for a while
 MULTITHREAD = "9b7e4e00-342c-4106-a19f-4f2704f689f0"
 TRIED = 60  # pictures after which it is known how quick a way is
 ENOUGH, SLOW = .02, .025  # seconds for a picture: that keep up, and where any other way is worth a try
@@ -52,7 +54,91 @@ class _Mapped(ctypes.Structure):
     _fields_ = [("data", P), ("pitch", w.UINT), ("depth", w.UINT)]
 
 
-class _Duplication:
+class _Pictures:
+    """A part of the desktop, of which grab() gets the newest picture and read() hands it out."""
+    texture = None  # a copy on the graphics chip, where there is one
+
+    def picture(self, width):
+        def shrunk(address, pitch):
+            data = (ctypes.c_ubyte * (pitch * self.size[1])).from_address(address)
+            return shrink(Image.frombuffer("RGBX", self.size, data, "raw", "RGBX", pitch, 1), width)
+        return self.read(shrunk)
+
+
+class _BitmapInfo(ctypes.Structure):
+    _fields_ = [("size", w.DWORD), ("width", w.LONG), ("height", w.LONG), ("planes", w.WORD), ("bits", w.WORD), ("rest", w.DWORD * 6)]
+
+
+class _Copies(_Pictures):
+    """The way that always works. It has to look for changes by itself."""
+    chip = "no graphics chip, as the desktop is copied", b""
+
+    def __init__(self, area):
+        self.left, self.top, *self.size = area
+        self.size = tuple(self.size)
+        self._bytes = self.size[0] * self.size[1] * 4
+        self._maps, self._first, self._next, self._still = [], True, 0.0, 0
+        about = _BitmapInfo(ctypes.sizeof(_BitmapInfo), self.size[0], -self.size[1], 1, 32)
+        gdi = library("gdi32")
+        gdi.CreateDIBSection.restype = P
+        gdi.CreateDIBSection.argtypes = [P, P, w.UINT, P, P, w.DWORD]
+        for _ in range(2):  # the newest, and one to compare it with
+            address = P()
+            bitmap = gdi.CreateDIBSection(None, ctypes.byref(about), 0, ctypes.byref(address), None, 0)
+            if not bitmap:
+                self.close()
+                raise Failed("room for a copy", 0)
+            self._maps.append((bitmap, address.value))
+
+    def _copy(self, bitmap):
+        user, gdi = library("user32"), library("gdi32")
+        user.GetDC.restype, user.GetDC.argtypes = P, [P]
+        user.ReleaseDC.argtypes = [P, P]
+        gdi.CreateCompatibleDC.restype, gdi.CreateCompatibleDC.argtypes = P, [P]
+        gdi.SelectObject.restype, gdi.SelectObject.argtypes = P, [P, P]
+        gdi.BitBlt.argtypes = [P, *[ctypes.c_int] * 4, P, ctypes.c_int, ctypes.c_int, w.DWORD]
+        gdi.DeleteDC.argtypes = [P]
+        desktop = user.GetDC(None)
+        to = gdi.CreateCompatibleDC(desktop)
+        before = gdi.SelectObject(to, bitmap)
+        done = gdi.BitBlt(to, 0, 0, *self.size, desktop, self.left, self.top, 0x00CC0020)
+        gdi.GdiFlush()
+        gdi.SelectObject(to, before)
+        gdi.DeleteDC(to)
+        user.ReleaseDC(None, desktop)
+        if not done:
+            raise Failed("copying the desktop", 0)  # as while Windows shows the lock screen
+
+    def grab(self, timeout):
+        end = time.monotonic() + timeout
+        while True:
+            now = time.monotonic()
+            if now >= self._next:
+                self._copy(self._maps[1][0])
+                compare = library("msvcrt").memcmp
+                compare.argtypes = [P, P, ctypes.c_size_t]
+                if self._first or compare(self._maps[0][1], self._maps[1][1], self._bytes):
+                    self._maps.reverse()
+                    self._first, self._still = False, 0
+                    self._next = now + LOOKS
+                    return True
+                self._still += 1
+                self._next = now + (STILL if self._still > RATE / 2 else LOOKS)
+            if now >= end:
+                return False
+            time.sleep(max(.0005, min(self._next, end) - now))
+
+    def read(self, use):
+        return use(self._maps[0][1], self.size[0] * 4)
+
+    def close(self):
+        gdi = library("gdi32")
+        gdi.DeleteObject.argtypes = [P]
+        while self._maps:
+            gdi.DeleteObject(self._maps.pop()[0])
+
+
+class _Duplication(_Pictures):
     def __init__(self, area):
         self._held = []
         try:
@@ -88,7 +174,6 @@ class _Duplication:
         size = _TextureDesc(area[2], area[3], 1, 1, 87, 1, 0, 3, 0, 0x20000, 0)  # for the processor to read
         self.copy = self._hold(self.device.get(5, ctypes.byref(size), None))
         self.size = area[2], area[3]
-        self.texture = None
 
     def _find(self, factory, area):
         """The graphics card and output that this part of the desktop is shown by."""
@@ -156,12 +241,6 @@ class _Duplication:
         finally:
             self.context.call(15, self.copy.pointer, w.UINT(0), returns=None)
 
-    def picture(self, width):
-        def shrunk(address, pitch):
-            data = (ctypes.c_ubyte * (pitch * self.size[1])).from_address(address)
-            return shrink(Image.frombuffer("RGBX", self.size, data, "raw", "RGBX", pitch, 1), width)
-        return self.read(shrunk)
-
     def close(self):
         while self._held:
             self._held.pop().free()
@@ -176,56 +255,54 @@ class Camera:
         self._took = []  # seconds to fetch and to make each picture, until that is judged
         self.key = False  # whether the next picture has to stand by itself
         self.bits = None  # that a video may take a second, if it is to be fewer than usual
-        self._last, self._fast, self._tried = None, None, 0.0
-        self._slow, self._said = False, None
+        self._from = None  # where the pictures come from
+        self._why, self._soon, self._tried = "", False, 0.0  # what keeps it from the quick way, whether that may pass, and the last try
+        self._said = None  # what went wrong last, to say it once
         self._start()
 
     def _start(self):
         self._tried = time.monotonic()
         try:
-            self._fast = _Duplication(self.area)
-            self._ways = [way for way in WAYS if way[0] in self._video and _failed[self._fast.chip, way] < ENDURED]
-        except Failed as e:
+            self._from, self._why = _Duplication(self.area), ""
+        except OSError as e:
             # Not allowed for a moment while Windows shows the lock screen or asks for an administrator, and
             # not possible while another part of this app has it, for one more computer that looks.
-            self._slow = e.code not in (0x80070005, 0x80070057)
-            if str(e) != self._said:
-                self._said = str(e)
+            self._soon = getattr(e, "code", None) in FOR_A_MOMENT
+            if str(e) != self._why:
                 print(f"Screen: the slower way is used ({e})")
-        except OSError as e:
-            self._slow = True
-            print(f"Screen: the slower way is used ({e})")
+            self._why = str(e)
+            self._from = _Copies(self.area)
+        self._ways = [way for way in WAYS if way[0] in self._video and _failed[self._from.chip, way] < ENDURED and not (self._why and way[2])]
+
+    def _again_quick(self):
+        """Back to the quick way, if that works by now."""
+        self._tried = time.monotonic()
+        try:
+            _Duplication(self.area).close()
+        except OSError:
+            return
+        self._start_over()
 
     def take(self, timeout):
         """The newest picture, or None when nothing changes in this time: JPEG, or packets of video if that was asked for."""
-        if not self._fast and not self._slow and time.monotonic() - self._tried > 1:
-            self._start()
-        if self._fast:
-            try:
-                if self._ways:
-                    return self._film(timeout)
-                return self._fast.picture(self.width) if self._fast.grab(timeout) else None
-            except Failed as e:
-                if e.code != LOST:
-                    print(f"Screen: {e}")
-                self._end_film()
-                self._fast.close()
-                self._fast = None
-                self._tried = 0.0
-                time.sleep(.1)
-                return None
-        left, top, width, height = self.area
         try:
-            image = ImageGrab.grab((left, top, left + width, top + height), all_screens=True, include_layered_windows=True)
-        except OSError:  # the lock screen
-            time.sleep(timeout)
-            return None
-        data = shrink(image, self.width)
-        if data == self._last:
+            if not self._from:
+                self._start()
+            elif self._why and self._soon and time.monotonic() - self._tried > 1:
+                self._again_quick()
+            if self._ways:
+                return self._film(timeout)
+            return self._from.picture(self.width) if self._from.grab(timeout) else None
+        except Failed as e:
+            if e.code != LOST and str(e) != self._said:
+                self._said = str(e)
+                print(f"Screen: {e}")
+            self._end_film()
+            if self._from:
+                self._from.close()
+                self._from = None
             time.sleep(min(timeout, .1))
             return None
-        self._last = data
-        return data
 
     def _film(self, timeout):
         """While one picture is made into video, the next one is fetched already, as both take their time."""
@@ -251,12 +328,12 @@ class Camera:
             if self._making:
                 # Waiting for a picture would keep the graphics chip from what it is at, so only a glance now and then.
                 time.sleep(max(.0005, min(early, .001)))
-                new = early <= 0 and not self._making.done() and self._fast.grab(0)
+                new = early <= 0 and not self._making.done() and self._from.grab(0)
             elif early > 0:
                 time.sleep(min(early, end - now))
                 continue
             else:
-                new = self._fast.grab(min(end - now, .05) if self._again or self.key else end - now)
+                new = self._from.grab(min(end - now, .05) if self._again or self.key else end - now)
             if new or self._encoder and not self._making and (self._again or self.key):
                 self._due = max(self._due, time.monotonic() - 2 / RATE) + 1 / RATE
                 try:
@@ -270,12 +347,14 @@ class Camera:
         if not self._encoder:
             from .winvideo import Encoder
             self._way = codec, chip, all_on_chip = self._best()
-            self._encoder = Encoder(self._fast.size, self.width, codec, chip, self._fast.on_chip() if all_on_chip else None, self._fast.chip[1])
+            self._encoder = Encoder(self._from.size, self.width, codec, chip, self._from.on_chip() if all_on_chip else None, self._from.chip[1])
             self._maker = self._maker or ThreadPoolExecutor(1)
-            print(f"Screen: video of {self._encoder.size[0]} x {self._encoder.size[1]} by {self._encoder.how}, on {self._fast.chip[0]}")
+            if self._why:
+                self._encoder.how += f", the slower way ({self._why})"
+            print(f"Screen: video of {self._encoder.size[0]} x {self._encoder.size[1]} by {self._encoder.how}, on {self._from.chip[0]}")
         if new:
             self._again = REPEATS
-            picture = self._encoder.fetch_texture() if self._fast.texture else self._fast.read(self._encoder.fetch)
+            picture = self._encoder.fetch_texture() if self._from.texture else self._from.read(self._encoder.fetch)
         else:
             self._again -= self._again > 0
             picture = self._encoder.last()
@@ -298,7 +377,7 @@ class Camera:
 
     def _best(self):
         """The first way that keeps up, or else the quickest."""
-        paces = {way: _paces.get((self._fast.chip, self._size(), way)) for way in self._ways}
+        paces = {way: _paces.get((self._from.chip, self._size(), way)) for way in self._ways}
         best = min((way for way in paces if paces[way]), key=paces.get, default=None)
         for way, pace in paces.items():
             if pace is None:
@@ -310,27 +389,27 @@ class Camera:
         return best
 
     def _size(self):
-        return self._fast.size, self.width
+        return self._from.size, self.width
 
     def _judge(self):
         """Whether this way keeps up at this size. If not, another one has a turn."""
         fetching, making = (sorted(times)[len(times) // 2] for times in zip(*self._took[TRIED // 4:]))
         self._took = deque(maxlen=0)  # once is enough
-        _paces[self._fast.chip, self._size(), self._way] = max(fetching, making)
+        _paces[self._from.chip, self._size(), self._way] = max(fetching, making)
         print(f"Screen: {fetching * 1000:.1f} ms to fetch a picture, {making * 1000:.1f} to make it part of the video")
         if self._best() != self._way:
             self._start_over()
 
     def _give_up(self, why):
-        print(f"Screen: no video with {' '.join(map(str, self._way))} on {self._fast.chip[0]} ({why})")
+        print(f"Screen: no video with {' '.join(map(str, self._way))} on {self._from.chip[0]} ({why})")
         # One that has worked may just have been in the way of something, such as another screen that was plugged in.
-        _failed[self._fast.chip, self._way] += 1 if self._encoder and self._encoder.worked else ENDURED
+        _failed[self._from.chip, self._way] += 1 if self._encoder and self._encoder.worked else ENDURED
         self._start_over()
 
     def _start_over(self):
         self._end_film()
-        self._fast.close()  # and open again, for a first picture
-        self._fast = None
+        self._from.close()  # and open again, for a first picture
+        self._from = None
         self._start()
 
     def _end_film(self):
@@ -350,9 +429,9 @@ class Camera:
         if self._maker:
             self._maker.shutdown()
             self._maker = None
-        if self._fast:
-            self._fast.close()
-            self._fast = None
+        if self._from:
+            self._from.close()
+            self._from = None
 
 
 def _monitor(point):

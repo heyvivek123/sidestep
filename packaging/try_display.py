@@ -28,7 +28,7 @@ def film(area):
     from sidestep.backends.winscreen import Camera
     moving = subprocess.Popen([sys.executable, "-c", f"""
 import tkinter, time
-root = tkinter.Tk(); root.overrideredirect(True); root.attributes('-topmost', True)
+root = tkinter.Tk(); root.overrideredirect(True); root.attributes('-topmost', True); root.attributes('-alpha', .9)
 root.geometry('400x300+{area[0] + 100}+{area[1] + 100}')
 label = tkinter.Label(root, font=('Arial', 60), bg='#1c8f5f', fg='white'); label.pack(fill='both', expand=True)
 def step(n=0):
@@ -53,9 +53,19 @@ step(); root.mainloop()
         for one in found:
             one.free()
     screen.close()
-    for video in ((), ("h264",)):
-        camera = Camera(1920, (area[0] + 10, area[1] + 10), video)
-        assert camera.area == area, (camera.area, area)
+    quick = winscreen._Duplication
+
+    def refused(area):
+        raise winscreen.Failed("only to try the other way", 0x887A0004)
+
+    for video, copied in (((), False), (("h264",), False), (("h264",), True)):
+        winscreen._Duplication = refused if copied else quick
+        camera = Camera(2560, (area[0] + 10, area[1] + 10), video)
+        winscreen._Duplication = quick
+        assert camera.area == area and bool(camera._why) == copied, (camera.area, area, camera._why)
+        if copied:  # see-through windows have to be on it as well
+            assert camera._from.grab(1)
+            camera._from.picture(2560) and open("copied.jpg", "wb").write(camera._from.picture(2560))
         begun, got, size = time.monotonic(), 0, 0
         while time.monotonic() - begun < 4:
             if data := camera.take(.5):
@@ -63,7 +73,7 @@ step(); root.mainloop()
                 size += len(data) if isinstance(data, bytes) else sum(len(p.data) if hasattr(p, "data") else 0 for p in data)
                 if isinstance(data, bytes):
                     open("display.jpg", "wb").write(data)
-        print(f"{'video' if video else 'pictures'}: {got / 4:.0f} a second, {size / 1000:.0f} kB, by duplication: {not camera._slow}", flush=True)
+        print(f"{'video' if video else 'pictures'}: {got / 4:.0f} a second, {size / 1000:.0f} kB, {'copied' if copied else 'by duplication'}", flush=True)
         camera.close()
         assert got > 8
     moving.terminate()
