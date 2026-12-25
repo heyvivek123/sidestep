@@ -59,8 +59,8 @@ def devices(monkeypatch):
     class Player(Fake):
         problem = None
 
-        def __init__(self, what, volume, on_stop):
-            self.what, self.volume, self.heard = what, volume, bytearray()
+        def __init__(self, what, volume, ears, on_stop):
+            self.what, self.volume, self.ears, self.heard = what, volume, ears, bytearray()
             super().__init__(on_stop)
 
         def push(self, data):
@@ -293,6 +293,40 @@ def test_sound_follows_the_earphones(three, devices, ears):
     assert goes(host) == ("Two", "Host")
     # The microphone goes its own way.
     assert not route(host, "mic")["on"]
+
+
+def test_the_sound_comes_out_of_the_earphones(three, devices, ears):
+    """Also when the computer they are in plays through its screen."""
+    host, one, _ = three
+    through = lambda: [p.ears for p in devices.open(devices.Player)]
+    set_sound(host, on=True, **{"from": ident(host), "to": ident(one)})
+    wait(lambda: through() == [[]])
+    ears(one, "Wired")
+    assert through() == [[]]  # nobody asked for the earphones
+    set_sound(host, follow=True)
+    wait(lambda: through() == [["Wired"]])
+    ears(host, "Headset")  # the main computer plays by itself
+    wait(lambda: through() == [["Headset"]])
+    ears(host)
+    wait(lambda: through() == [["Wired"]])
+    ears(one, "Wired", "Buds")
+    wait(lambda: through() == [["Buds", "Wired"]])
+    check_flow(devices, "system")
+    set_sound(host, follow=False, on=True)
+    wait(lambda: through() == [[]])
+
+
+def test_which_device_the_earphones_are():
+    class Library:
+        class Devices:
+            get_playbacks = staticmethod(lambda: [{"name": "Screen", "id": 1}, {"name": "Wired", "id": 2}])
+    main = "Screen"
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(audio, "_outputs", lambda ma: [(name, b"", name == main) for name in ("Screen", "Wired")])
+        assert audio._ears(Library, ["Wired"]) == 2
+        assert audio._ears(Library, []) is None and audio._ears(Library, ["Gone"]) is None
+        main = "Wired"
+        assert audio._ears(Library, ["Wired"]) is None  # the system's own way, which also moves along with it
 
 
 def test_a_choice_by_hand_stays_until_earphones_move(three, ears):

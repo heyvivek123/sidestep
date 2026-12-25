@@ -135,8 +135,9 @@ async def _pump(connection, sink):
 
 
 class _Run:
-    def __init__(self, what, route):
+    def __init__(self, what, route, ears):
         self.what, self.route = what, route
+        self.ears = ears  # names of the earphones it plays through
         self.id = None
         self.status, self.detail = "starting", None
         self.player = None  # when it plays here
@@ -194,6 +195,12 @@ class HostSound:
             return
         there["earphones"] = there["found"] + [own] * (own in there["others"] and own not in there["found"])
         self._follow(id_, there["earphones"])
+        self.update()  # it may play through others now
+
+    def _ears(self, name, route):
+        """What a route plays through when it follows the earphones: those in the computer where it is heard."""
+        there = self.outputs.get(route["to"]) if name == "sound" and route["follow"] else None
+        return (there or {}).get("earphones") or []
 
     def _set_own_earphones(self, which):
         """Point out the earphones of a computer whose system takes them for speakers. No computer: only the system's word counts."""
@@ -349,10 +356,11 @@ class HostSound:
         """Start, stop and adjust streams to match the settings and who is connected."""
         for name, what in ROUTES.items():
             route, run = self.route(name), self.runs.get(name)
+            ears = self._ears(name, route)
             here = self.config["id"]
             wanted = route["on"] and all(
                 id_ == here or id_ in self.host.links for id_ in (route["from"], route["to"]))
-            same = run and wanted and all(run.route[k] == route[k] for k in ("from", "to", "keep", "device"))
+            same = run and wanted and all(run.route[k] == route[k] for k in ("from", "to", "keep", "device")) and run.ears == ears
             if run and not same:
                 del self.runs[name]
                 run.task.cancel()
@@ -361,7 +369,7 @@ class HostSound:
                     self._set_volume(run, route)
                 run.route = route
             elif wanted:
-                run = self.runs[name] = _Run(what, route)
+                run = self.runs[name] = _Run(what, route, ears)
                 run.task = asyncio.create_task(self._keep_going(run))
 
     def dropped(self, link):
@@ -396,7 +404,7 @@ class HostSound:
         opened = []
         try:
             if run.route["to"] == self.config["id"]:
-                run.player, gone = await _open(audio.Player, run.what, run.route["volume"])
+                run.player, gone = await _open(audio.Player, run.what, run.route["volume"], run.ears)
                 opened.append(run.player)
                 sink, waits = run.player.push, [gone]
             else:
@@ -424,7 +432,7 @@ class HostSound:
         """Have another computer open its end, and wait until it connects."""
         link = self.host.links[run.route[end]]
         link.connection.send("stream", id=run.id, do=do, what=run.what,
-                             volume=run.route["volume"], keep=run.route["keep"], device=run.route["device"])
+                             volume=run.route["volume"], keep=run.route["keep"], device=run.route["device"], ears=run.ears)
         async with asyncio.timeout(20):
             return await _first(asyncio.shield(run.ends[do]), asyncio.shield(run.failed))
 
@@ -513,7 +521,7 @@ class GuestSound:
             if m["what"] not in ROUTES.values() or m["do"] not in ("play", "capture"):
                 raise ProtocolError("malformed message")
             if m["do"] == "play":
-                device, gone = await _open(audio.Player, m["what"], m["volume"])
+                device, gone = await _open(audio.Player, m["what"], m["volume"], [str(name) for name in m.get("ears") or ()])
                 self._players[m["id"]] = device
             connection = await self.guest.open_channel(id_, "sound")
             connection.send("stream", id=m["id"], do=m["do"])

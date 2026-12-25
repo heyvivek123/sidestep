@@ -214,6 +214,21 @@ def test_callers_do_not_hear_what_the_computer_plays(tmp_path):
     assert not audio.outputs()["leaks"]
 
 
+def test_plays_through_earphones_by_name(monkeypatch):
+    """As if another device were the main one."""
+    name = next(name for name, _, _ in audio._outputs(audio._library()))
+    real = audio._outputs
+    monkeypatch.setattr(audio, "_outputs", lambda ma: [(name, id_, False) for name, id_, _ in real(ma)])
+    assert audio._ears(audio._library(), [name]) is not None
+    player = audio.Player("system", ears=[name])
+    try:
+        player.push(bytes(500 * MS))
+        time.sleep(0.4)
+        assert player.buffer.waiting < 400  # it is being played
+    finally:
+        player.close()
+
+
 def test_earphones_are_told_apart():
     """There are none here, so on Windows a device says that it is some for a while."""
     start = time.perf_counter()

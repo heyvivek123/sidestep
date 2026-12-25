@@ -145,12 +145,15 @@ def _library():
 
 
 class Player:
-    def __init__(self, what, volume=1.0, on_stop=lambda: None):
+    """Plays what is pushed. ears are the names of the earphones to play it through, if they are there. Otherwise it is what
+    the system uses, which can be a screen with speakers although earphones are in."""
+
+    def __init__(self, what, volume=1.0, ears=(), on_stop=lambda: None):
         ma = _library()
         self.buffer = Buffer()
         self.push = self.buffer.push
-        device = _cable(ma) if what == "mic" else None
-        if device:
+        device = _cable(ma) if what == "mic" else _ears(ma, ears)
+        if what == "mic":
             _keep_private()
         try:
             # Two periods in the device instead of three, as the buffer already evens things out.
@@ -364,6 +367,13 @@ def play_through(name):
             make_main(_identifier(id_))
     except OSError as e:
         raise SoundError(f"{name} could not be chosen. Choose it in this computer's sound settings.") from e
+
+
+def _ears(ma, names):
+    """The device with one of these names, or None if the system plays through one of them anyway."""
+    if any(main and name in names for name, _, main in _outputs(ma)):
+        return None
+    return next((d["id"] for d in ma.Devices().get_playbacks() if d["name"] in names), None)
 
 
 def _cable(ma):
