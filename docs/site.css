@@ -174,9 +174,9 @@ main > .tour + .balls { margin-top: calc(var(--even) - (100vh - var(--app)) / 2)
 .more { display: grid; gap: var(--gap); }
 main > .balls + .more:has(.capsules) { margin-top: var(--space); }
 @media (min-width: 1021px) { main > section:has(> .private) { margin-top: calc(var(--space) - 50px); } } /* the padlock begins lower in its part, so that it looks the same */
-/* A tray with five grooves, each with a button on top. One orb comes out of the button that is pressed and rolls down.
-   Until then there is only a plus: what it is, its sign and its name, comes with the orb. Its colours stay behind it as a
-   light that fades towards it, and beside the tray it says what it is. --at is how far down it has come. */
+/* A tray with five grooves, each with a button on top. An orb comes out of the button that is pressed, rolls down and stays there.
+   Until then there is only a plus: the sign and the name come with the orb, on its colours, which stay behind it as a light that
+   fades towards it. What was pressed last is told beside the tray. --at is how far down the orb has come. */
 @property --at { syntax: "<number>"; inherits: true; initial-value: 1; }
 .more:has(.capsules) { container-type: inline-size; grid-template-columns: 1fr auto; }
 .capsules { --groove: clamp(68px, 6.5vw, 98px); position: relative; display: flex; gap: calc(var(--groove) * .27); padding: calc(var(--groove) * .36); border-radius: calc(var(--groove) * .86); background: var(--card); box-shadow: inset 0 1px 0 var(--line), var(--shadow-large); }
@@ -185,19 +185,20 @@ main > .balls + .more:has(.capsules) { margin-top: var(--space); }
 /* Hollow: its own edge throws a shadow into it, and light lies along the bottom. */
 .groove::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(90deg, transparent 34%, rgb(255 255 255 / calc(var(--shine) * .5)) 62%, transparent 88%); box-shadow: inset 5px 10px 18px -4px rgb(10 14 20 / var(--deep)), inset 0 -1px 0 rgb(255 255 255 / var(--shine)); pointer-events: none; }
 .groove > button { z-index: 1; }
-.trail { position: absolute; inset: 0; opacity: 0; transition: opacity .35s; }
-.open .trail { opacity: min(1, 14 * var(--at)); transition: none; --orb: calc(var(--groove) / 2 + var(--at) * (100% - var(--groove))); -webkit-mask: linear-gradient(#000 calc(var(--orb) - var(--groove)), transparent calc(var(--orb) + var(--groove) * .2)); mask: linear-gradient(#000 calc(var(--orb) - var(--groove)), transparent calc(var(--orb) + var(--groove) * .2)); }
+.trail { position: absolute; inset: 0; opacity: 0; }
+.full .trail { opacity: min(1, 14 * var(--at)); --orb: calc(var(--groove) / 2 + var(--at) * (100% - var(--groove))); -webkit-mask: linear-gradient(#000 calc(var(--orb) - var(--groove)), transparent calc(var(--orb) + var(--groove) * .2)); mask: linear-gradient(#000 calc(var(--orb) - var(--groove)), transparent calc(var(--orb) + var(--groove) * .2)); }
 .sign { position: absolute; top: calc(var(--groove) * .16); left: 16%; width: 68%; min-height: 0; aspect-ratio: 1; display: grid; place-items: center; padding: 0; border-radius: 50%; background: var(--raised); color: var(--ink); transition: scale var(--spring), background .3s; }
 .sign:hover { scale: 1.06; }
 .sign:active { scale: .92; }
 .sign > *, .sign::before { grid-area: 1 / 1; }
 .sign svg { width: 42%; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
 .sign::before { content: ""; width: 18px; height: 18px; background: linear-gradient(currentColor 0 0) center / 100% 1.5px no-repeat, linear-gradient(currentColor 0 0) center / 1.5px 100% no-repeat; }
-.open .sign { background: rgb(255 255 255 / .34); color: var(--white); }
-.open .sign svg { opacity: calc(12 * var(--at)); }
-.open .sign::before { opacity: 0; }
+.full .sign { background: rgb(255 255 255 / .34); color: var(--white); }
+.open .sign { background: #fff; color: #1a1d21; }
+.full .sign svg { opacity: calc(12 * var(--at)); }
+.full .sign::before { opacity: 0; }
 .groove h3 { position: absolute; left: 50%; bottom: calc(var(--groove) * 1.42); margin-left: -.7em; font-size: var(--text-lead); line-height: 1.4; color: var(--white); white-space: nowrap; writing-mode: vertical-rl; rotate: 180deg; }
-.capsules > .orb { position: absolute; top: 0; left: 0; z-index: 2; width: calc(var(--groove) - 10px); pointer-events: none; }
+.groove > .orb { position: absolute; z-index: 2; bottom: 5px; left: 5px; width: calc(var(--groove) - 10px); pointer-events: none; }
 .told { position: absolute; right: 100%; bottom: 0; width: calc(100cqw - 6.8 * var(--groove)); /* from the left of the page to the tray */ visibility: hidden; opacity: 0; transition: opacity .2s, visibility 0s .2s; }
 .open .told { visibility: visible; opacity: 1; transition: none; }
 /* While the orb rolls, the lines draw themselves and come out of a soft blur, and then the words do. */

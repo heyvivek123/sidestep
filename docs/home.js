@@ -718,64 +718,53 @@ open();
 
 whenSeen($("copied"), (seen) => $("copied").classList.toggle("play", seen), .5);
 
-/* A groove of the tray opens when the button on top of it is pressed. */
+/* The button on top of a groove lets an orb roll down in it. It stays there, and beside the tray is told what was pressed last. */
 
-const capsules = [...document.querySelectorAll(".capsule")], grooves = capsules.map((one) => one.firstElementChild);
-const LIFT = .24; // the part of its way in which the orb goes over to the groove; then it rolls down
-let roller, rolling = [];
+const capsules = [...document.querySelectorAll(".capsule")];
+// Their colours are new with every visit too: one of each row, all dark enough for the white name on them.
+const tints = [["teal", "lagoon"], ["sunset", "dusk"], ["amber", "citrus"], ["green", "aurora", "pine"], ["violet", "garnet", "graphite"]];
+for (const one of capsules) {
+  one.dataset.orb = any(any(tints));
+  one.querySelector(".trail").className = "trail " + one.dataset.orb;
+}
+let filled; // makes an orb for the capsule, once there can be any
 
-/** The orb goes from where it is to the top of the open groove, or the first time comes out of its button, and rolls down. */
-function rollDown() {
-  const n = capsules.findIndex((one) => one.classList.contains("open")), one = capsules[n], groove = grooves[n];
-  if (!roller || n < 0) return;
-  const { node } = roller;
-  if (!node.parentNode) groove.closest(".capsules").append(node);
-  const was = getComputedStyle(node).translate;
-  for (const each of rolling) each.cancel();
-  rolling = [];
-  roller.wear(one.dataset.orb);
-  const top = groove.offsetTop + 5, x = groove.offsetLeft + 5, down = groove.offsetHeight - groove.offsetWidth;
-  const at = (y) => `${x}px ${top + y}px`;
-  const first = !node.style.translate, [fromX, fromY] = was.split(" ").map(parseFloat);
-  node.style.translate = at(down);
+/** An orb comes out of the button and rolls down. */
+function rollDown(one) {
+  if (!filled || one.orb) return;
+  const { node } = one.orb = filled(one), groove = one.firstElementChild;
+  groove.append(node);
   if (still.matches) return;
-  const how = { duration: 1700, fill: "backwards" }, roll = "cubic-bezier(.45, .05, .35, 1)", over = "cubic-bezier(.4, 0, .3, 1)";
-  const hop = first ? [{ translate: at(0), scale: 0, easing: over }]
-    : [{ translate: `${fromX}px ${fromY || 0}px`, scale: 1, easing: over }, { scale: 1.14, offset: LIFT / 2, easing: over }];
-  const ride = node.animate([...hop, { translate: at(0), scale: 1, offset: LIFT, easing: roll }, { translate: at(down), scale: 1 }], how);
-  rolling = [ride, one.animate([{ "--at": 0 }, { "--at": 0, offset: LIFT, easing: roll }, { "--at": 1 }], how)];
+  const rest = groove.offsetHeight - groove.offsetWidth, how = { duration: 1700, fill: "backwards" };
+  const over = "cubic-bezier(.4, 0, .3, 1)", roll = "cubic-bezier(.45, .05, .35, 1)", out = .24; // the part of the time in which it comes out
+  const ride = node.animate([{ translate: `0 ${-rest}px`, scale: 0, easing: over }, { translate: `0 ${-rest}px`, scale: 1, offset: out, easing: roll }, { translate: "0 0", scale: 1 }], how);
+  one.animate([{ "--at": 0 }, { "--at": 0, offset: out, easing: roll }, { "--at": 1 }], how);
   // Its colours go round with it.
-  const [aside, before] = roller.gone;
+  const [aside, before] = one.orb.gone;
   const turn = () => {
-    if (rolling[0] !== ride || ride.playState !== "running") return;
-    const y = parseFloat(getComputedStyle(node).translate.split(" ")[1]) - top;
-    if (ride.currentTime > LIFT * how.duration) roller.gone = [aside, before + 1.6 * y / node.offsetWidth];
-    roller.draw();
+    if (ride.playState !== "running") return;
+    const left = parseFloat(getComputedStyle(node).translate.split(" ")[1]) || 0;
+    one.orb.gone = [aside, before + 1.6 * (rest + left) / node.offsetWidth];
+    one.orb.draw();
     requestAnimationFrame(turn);
   };
   turn();
 }
 
-/** The orb is there for the first press. */
 function fillTray() {
-  const tray = grooves[0].closest(".capsules");
-  roller = ball(37, capsules[0].dataset.orb, tray);
-  rollDown(); // someone was faster
-  new ResizeObserver(() => { // where it lies then
-    const groove = grooves[capsules.findIndex((one) => one.classList.contains("open"))];
-    if (groove) roller.node.style.translate = `${groove.offsetLeft + 5}px ${groove.offsetTop + 5 + groove.offsetHeight - groove.offsetWidth}px`;
-  }).observe(tray);
+  filled = (one) => ball(10 + 50 * Math.random(), one.dataset.orb, one.closest(".capsules"));
+  capsules.filter((one) => one.classList.contains("full")).forEach(rollDown); // someone was faster
 }
 
-for (const [n, one] of capsules.entries()) {
-  grooves[n].querySelector("button").addEventListener("click", () => {
-    one.classList.remove("open");
-    one.offsetWidth; // so that all of it starts anew when it was open already
+for (const one of capsules) {
+  one.querySelector("button").addEventListener("click", () => {
     for (const each of capsules) {
-      each.classList.toggle("open", each === one);
+      each.classList.remove("open");
       each.querySelector("button").setAttribute("aria-expanded", each === one);
     }
-    rollDown();
+    one.offsetWidth; // so that it is told anew when it was open already
+    one.classList.add("open", "full");
+    rollDown(one);
   });
 }
 
