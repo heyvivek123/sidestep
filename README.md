@@ -1,6 +1,6 @@
 <h1 align="center"><picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/images/banner-dark.webp">
-  <img src=".github/images/banner.webp" alt="Rybbon. One desk for all your devices" width="100%">
+  <img src=".github/images/banner.webp" alt="Rybbon. One mouse and keyboard for your Mac and PC" width="100%">
 </picture></h1>
 
 <p align="center">
@@ -127,7 +127,7 @@ The other computer's screen as video, in a window that stays in front.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/images/website-dark.webp">
-  <img src=".github/images/website.webp" alt="The first screen of rybbon.app: One desk for all your devices, above a monitor and a laptop" width="100%">
+  <img src=".github/images/website.webp" alt="The first screen of rybbon.app: One mouse and keyboard for your Mac and PC, above a monitor and a laptop" width="100%">
 </picture>
 
 Drag files into the ring, watch the scenes go round, and press the buttons of the tray to see what else there is.
