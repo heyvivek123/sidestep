@@ -35,3 +35,9 @@ def test_every_look_is_drawn():
     assert all(re.search(rf"^\.{look} {{ background: ", css, re.M) for look in LOOKS)
     assert all(re.search(rf'^  {look}: \[("#[0-9a-f]{{6}}",? ?){{6}}\],$', balls, re.M) for look in (*LOOKS, "offline"))
     assert json.loads(re.search(r"^const LOOKS = (\[.*\]);$", app, re.M)[1]) == list(LOOKS)
+
+
+def test_a_second_screen_asks_for_all_of_its_pixels():
+    """The window has no margin by the time it says how large a picture it wants. Else that would be stretched, and blurred."""
+    page = (Path(__file__).parent.parent / "sidestep" / "ui" / "peek.js").read_text("utf-8")
+    assert re.search(r"^shape\(\);$", page, re.M).start() < re.search(r"^follow\(\);$", page, re.M).start()

@@ -9,6 +9,13 @@ let seen = false; // whether there is a picture
 // A Mac keeps the strip beside its camera to itself.
 const isFull = () => innerWidth >= screen.width && innerHeight >= screen.height - (state?.os === "macos" ? 45 : 1);
 
+/** Without a margin before anything is asked for: a picture that is a little too small would be stretched, and so blurred. */
+function shape() {
+  document.body.classList.toggle("full", display || isFull());
+  document.body.classList.toggle("display", display);
+}
+shape();
+
 /** As many pixels as fit here, in steps, so that resizing does not keep starting over. */
 function wanted() {
   const wide = $("view").clientWidth * devicePixelRatio;
@@ -40,8 +47,7 @@ function draw() {
 function render() {
   applyTheme();
   const c = find(of);
-  document.body.classList.toggle("full", display || isFull());
-  document.body.classList.toggle("display", display);
+  shape();
   $("fill").hidden = display;
   // While the mouse of the main computer is on the other one, it cannot reach a button here.
   $("way-back").hidden = !display || state.role !== "host";
@@ -220,7 +226,8 @@ async function follow() {
       clearTimeout(settle);
       settle = setTimeout(() => { if (document.hidden || wanted() !== width) stop.abort(); }, 300);
     };
-    addEventListener("resize", changed);
+    const room = new ResizeObserver(changed); // the window, or only what is left of it for the picture
+    room.observe($("view"));
     document.addEventListener("visibilitychange", changed);
     try {
       const answer = await fetch("film?" + new URLSearchParams({ of, width, video: playable, what: display ? "display" : "film" }), { signal: stop.signal });
@@ -244,7 +251,7 @@ async function follow() {
     } finally {
       stop.abort();
       player.stop();
-      removeEventListener("resize", changed);
+      room.disconnect();
       document.removeEventListener("visibilitychange", changed);
     }
   }
