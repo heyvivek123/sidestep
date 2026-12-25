@@ -87,6 +87,7 @@ Set where sound and the microphone go for calls, work and films, in one press.
 | | Microphone | Use one computer's microphone on another |
 | | Scenes | Set all of it in one press, and undo it in one more |
 | **See** | See screen | The other computer's screen as video, at up to 60 frames a second |
+| | Second screen | One computer becomes an extra screen of the other, either way round |
 | | Camera | A Mac's camera, in any 64-bit call or recording program on Windows |
 | **Every day** | Quick panel | The most used switches, one click away |
 | | Low power mode | Stops everything that moves, by hand, on low battery or on a schedule |
@@ -167,6 +168,11 @@ window that stays in front and can fill the screen. It is sent as video, at up t
 says how many arrive and how old they are. A Mac has to allow it once, under **Screen & System Audio Recording**.
 Under **Settings**, each computer can keep its screen to itself.
 
+**Use one computer as a second screen of the other.** Choose the computer that should become the screen on the desk, and
+switch on **Second screen**. The other one gets an extra screen that this one shows over its whole display, and windows can
+be dragged there. A Windows PC asks once to install the driver this needs. A Mac needs nothing. While the main computer
+is a screen itself, its mouse and keyboard work on the other one, and Ctrl+Alt+Esc ends it.
+
 **Use a Mac's camera on a Windows PC** from the **Camera** page. Then choose **Rybbon Camera** in your call or recording
 program. The Mac asks for permission once. Its camera is only on while a program on the PC uses it, and the two balls on
 the page join while it does. There is nothing else to install.
@@ -187,7 +193,7 @@ These are left out on keyboards where AltGr types something with that digit.
 - Each computer applies its own keyboard layout, so set the same one everywhere.
 - On Windows, windows running as administrator ignore input unless Rybbon also runs as administrator.
   The login screen and permission prompts cannot be controlled.
-- Several monitors on one computer are treated as one large screen.
+- Several monitors on the main computer are treated as one large screen. As a second screen, it uses only its main monitor.
 
 ## Security
 
@@ -211,13 +217,15 @@ Settings and pairing keys are stored in `%APPDATA%\Sidestep`,
 | `sidestep/sound.py`, `audio.py` | Carrying sound between computers; recording and playing it |
 | `sidestep/scenes.py`, `light.py` | Scenes; the light at the edge of the screen |
 | `sidestep/screens.py`, `webcam.py` | Seeing the screen of another computer; using its camera |
+| `sidestep/second.py` | One computer as a second screen of another |
 | `sidestep/ui/graphs.js` | The live graphs, and what the balls of colour hear |
 | `sidestep/ui/orbs.js` | The balls of colour on the Sound page, which move with the sound, and on the Scenes page |
 | `sidestep/ui/` | The window, in plain HTML, CSS and JavaScript. The typeface is Urbanist (SIL Open Font License) |
 | `packaging/` | Icon, app and installer recipes, and tests of the built app and the camera |
 
 The camera that programs on Windows see is built from [Softcam](https://github.com/tshino/softcam) (MIT licence) by
-`packaging/build_camera.py`.
+`packaging/build_camera.py`. The extra screen on Windows is the
+[Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver) (MIT licence), as signed by its authors.
 
 The front page of the website runs the real window with made-up computers (`docs/demo/demo.js`). After a change to
 `sidestep/ui/`, run `python packaging/website.py` to bring it over. The rules for colours, sizes and words are in [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md).
