@@ -41,14 +41,16 @@ void main() {
   vec3 from = facing * eye, to = facing * way;
   float along = dot(vec3(0., .5, 0.) - from, to);
   if (length(from + to * along - vec3(0., .5, 0.)) > 3.2) { gl_FragColor = vec4(0.); return; } // passes it by
-  float far = 8., gap;
+  float far = 8., gap, off = 9., edge = 8., point = .46 / size.x; // how many points it passes by, and where
   for (int i = 0; i < 120; i++) {
     gap = scene(from + to * far);
-    if (gap < .001 || far > 15.) break;
+    if (gap / (far * point) < off) { off = gap / (far * point); edge = far; }
+    if (gap < .0008 || far > 15.) break;
     far += gap * .95;
   }
-  if (gap > .012) { gl_FragColor = vec4(0.); return; }
-  vec3 p = from + to * far, local = slope(p), n = local * facing, r = reflect(way, n);
+  float full = clamp(1.25 - off, 0., 1.); // soft where it ends
+  if (full == 0.) { gl_FragColor = vec4(0.); return; }
+  vec3 p = from + to * edge, local = slope(p), n = local * facing, r = reflect(way, n);
   // What is close to something else gets less light.
   float open = 1.;
   for (int i = 1; i < 5; i++) { float k = .09 * float(i); open -= (k - scene(p + local * k)) * .9 / float(i); }
@@ -60,7 +62,7 @@ void main() {
   colour += vec3(.30, .36, .40) * pow(1. - max(0., dot(n, -way)), 3.5) * .55;
   colour *= open;
   colour += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 128.; // so that no bands show
-  gl_FragColor = vec4(colour, 1.);
+  gl_FragColor = vec4(colour * full, full);
 }`;
   const made = gl && (() => {
     const program = gl.createProgram();
@@ -88,7 +90,7 @@ void main() {
     let shut = still.matches ? 1 : 0, began = 0, going = false, seen = false;
     const draw = () => {
       if (!canvas.clientWidth) return;
-      const scale = Math.min(2, 1000 / canvas.clientWidth), w = Math.round(canvas.clientWidth * scale), h = Math.round(canvas.clientHeight * scale);
+      const scale = Math.min(devicePixelRatio > 1 ? 2 : 1.5, 1250 / canvas.clientWidth), w = Math.round(canvas.clientWidth * scale), h = Math.round(canvas.clientHeight * scale);
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
       gl.viewport(0, 0, w, h);
       gl.uniform2f(made.size, w, h);
