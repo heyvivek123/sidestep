@@ -2,6 +2,9 @@
 
 The name is drawn with one thick round pen, in letters that touch. Under 48 pixels nobody could read
 six letters, so the small sizes show the first one.
+
+macOS 26 and later take Rybbon.icon, which holds the letters alone: the system draws the white shape under them.
+In any older format it would put a grey rim around the icon and a shadow under the letters. icon.json asks for neither.
 """
 
 from math import cos, radians, sin
@@ -49,11 +52,11 @@ def write(word, pen, gap):
     return [[(px - middle, py - centre) for px, py in s] for s in strokes], max(xs) - min(xs) + pen
 
 
-def draw(word="rybbon", pen=106, gap=-16, width=700):
+def draw(word="rybbon", pen=106, gap=-16, width=700, paper=True):
     image = Image.new("RGBA", (S * BIG, S * BIG))
     d = ImageDraw.Draw(image)
-    # The thin edge keeps a white icon visible on a white desktop.
-    d.rounded_rectangle([n * BIG for n in (100, 100, 924, 924)], 186 * BIG, fill=PAPER, outline=EDGE, width=6 * BIG)
+    if paper:  # the thin edge keeps a white icon visible on a white desktop
+        d.rounded_rectangle([n * BIG for n in (100, 100, 924, 924)], 186 * BIG, fill=PAPER, outline=EDGE, width=6 * BIG)
     strokes, wide = write(word, pen, gap)
     k = width / wide * BIG
     half = pen / 2 * k
@@ -73,4 +76,5 @@ if __name__ == "__main__":
         small.resize((256, 256), Image.LANCZOS).save(ROOT / path, optimize=True)
     sizes = (16, 24, 32, 48, 64, 128, 256)
     at(256).save(ROOT / "packaging/icon.ico", sizes=[(n, n) for n in sizes], append_images=[at(n) for n in sizes[:-1]])
+    draw(width=870, paper=False).save(ROOT / "packaging/Rybbon.icon/Assets/rybbon.png", optimize=True)
     full.save(ROOT / "packaging/icon.icns", append_images=[at(n) for n in (32, 64, 128, 256, 512)])

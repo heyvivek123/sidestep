@@ -6,34 +6,47 @@
 <meta name="robots" content="noindex">
 <title>Rybbon quick panel</title>
 <link rel="stylesheet" href="shared.css?v=c79e420e">
-<link rel="stylesheet" href="app.css?v=b633f002">
+<link rel="stylesheet" href="app.css?v=270d9483">
 </head>
 <body class="quick">
+<svg hidden>
+  <symbol id="i-out" viewBox="0 0 24 24"><path d="M7.5 16.5l9-9M9 7.5h7.5V15"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5l5 4v-13l-5 4zM16 9a4.5 4.5 0 0 1 0 6M18.7 6.5a8 8 0 0 1 0 11"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><rect x="3" y="6.5" width="12.5" height="11" rx="3"/><path d="M15.5 11l5-2.8v7.6l-5-2.8z"/></symbol>
+  <symbol id="i-second" viewBox="0 0 24 24"><rect x="3" y="4.5" width="12.5" height="9.5" rx="2.6"/><path d="M18.5 9.5a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 9 17"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M13.5 3.5h-5a3 3 0 0 0-3 3v11a3 3 0 0 0 3 3h7a3 3 0 0 0 3-3v-9zM13.5 3.5v5h5"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M3 12s3.2-6 9-6 9 6 9 6-3.2 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.6"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="9.5" rx="3"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></symbol>
+  <symbol id="i-low" viewBox="0 0 24 24"><rect x="3" y="8" width="15.5" height="8.5" rx="2.6"/><path d="M21 11v2.5M6.3 11v2.5"/></symbol>
+</svg>
 <main id="quick">
   <div class="row">
     <h1 class="brand">rybbon.</h1>
-    <button id="open" class="plain">Open</button>
+    <button id="open" class="white" aria-label="Open Rybbon" title="Open Rybbon"><svg aria-hidden="true"><use href="#i-out"/></svg></button>
   </div>
-  <div id="quick-computers" class="tiles"></div>
+  <div id="quick-computers" class="card balls"></div>
   <p id="quick-none" class="card soft"></p>
-  <div id="quick-scenes" class="quick-scenes" role="group" aria-label="Scenes"></div>
-  <div id="quick-routes" class="card rows">
-    <label><span><span id="sound-name"></span><span id="sound-note" class="soft"></span></span>
-      <input type="checkbox" class="switch" id="sound-on"></label>
-    <label><span><span id="mic-name"></span><span id="mic-note" class="soft"></span></span>
-      <input type="checkbox" class="switch" id="mic-on"></label>
+  <div id="quick-keys" class="card keys">
+    <button id="quick-sound"><i><svg aria-hidden="true"><use href="#i-sound"/></svg></i><span>Sound</span></button>
+    <button id="quick-mic"><i><svg aria-hidden="true"><use href="#i-mic"/></svg></i><span>Microphone</span></button>
+    <button id="quick-camera"><i><svg aria-hidden="true"><use href="#i-camera"/></svg></i><span>Camera</span></button>
+    <button id="quick-second"><i><svg aria-hidden="true"><use href="#i-second"/></svg></i><span>Second screen</span></button>
+    <input type="range" id="quick-volume" min="0" max="1" step="0.01" aria-label="Volume" title="Volume">
+    <button id="quick-send"><i><svg aria-hidden="true"><use href="#i-file"/></svg></i><span>Send files</span></button>
+    <button id="quick-see"><i><svg aria-hidden="true"><use href="#i-eye"/></svg></i><span>See screen</span></button>
+    <button id="quick-lock"><i><svg aria-hidden="true"><use href="#i-lock"/></svg></i><span>Lock cursor</span></button>
+    <button id="quick-low"><i><svg aria-hidden="true"><use href="#i-low"/></svg></i><span>Low power</span></button>
   </div>
-  <div id="quick-actions" class="foot">
-    <button id="quick-send" class="white">Send files</button>
-    <button id="quick-see" class="white">See screen</button>
-    <button id="quick-lock" class="white"></button>
-  </div>
-  <p id="quick-moving" class="soft" role="status"></p>
+  <div id="quick-scenes" class="card balls small" role="group" aria-label="Scenes"></div>
+  <p id="quick-note" class="soft" role="status"></p>
 </main>
 <p id="toast" role="alert" hidden></p>
 <script>const VERSION = "0.19.3";</script>
 <script src="demo.js?v=2bea2839"></script>
 <script src="common.js?v=a091ef4a"></script>
-<script src="quick.js?v=9796bdb1"></script>
+<script src="devices.js?v=3ecf8995"></script>
+<script src="orbs.js?v=83005fcf"></script>
+<script src="quick.js?v=774e66fa"></script>
 </body>
 </html>

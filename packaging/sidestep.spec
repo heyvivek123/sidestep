@@ -1,12 +1,21 @@
 # PyInstaller recipe for the macOS app and the Windows program folder.
 import re
+import subprocess
 import sys
 from pathlib import Path
 
 root = Path(SPECPATH).parent
 version = re.search(r'__version__ = "(.+)"', (root / "sidestep/__init__.py").read_text()).group(1)
 mac = sys.platform == "darwin"
-if not mac:
+if mac:
+    # The icon as macOS 26 and later want it. Older ones use icon.icns.
+    made = root / "build/icon"
+    made.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["xcrun", "actool", str(root / "packaging/Rybbon.icon"), "--compile", str(made), "--app-icon", "Rybbon",
+                    "--platform", "macosx", "--target-device", "mac", "--minimum-deployment-target", "26.0",
+                    "--output-partial-info-plist", str(made / "icon.plist"), "--output-format", "human-readable-text",
+                    "--notices", "--warnings", "--errors"], check=True)
+else:
     from PyInstaller.utils.win32.versioninfo import (
         FixedFileInfo, StringFileInfo, StringStruct, StringTable, VarFileInfo, VarStruct, VSVersionInfo)
 
@@ -21,7 +30,7 @@ a = Analysis(
     [str(root / "packaging/launch.py")],
     pathex=[str(root)],
     datas=[(str(root / "sidestep/ui"), "sidestep/ui")]
-    + ([(str(root / "packaging/en.lproj"), "en.lproj")] if mac else [(str(root / "sidestep/backends" / part), "sidestep/backends/" + part) for part in ("camera", "display")]),
+    + ([(str(root / "packaging/en.lproj"), "en.lproj"), (str(made / "Assets.car"), ".")] if mac else [(str(root / "sidestep/backends" / part), "sidestep/backends/" + part) for part in ("camera", "display")]),
     hiddenimports=["_cffi_backend", "_miniaudio", *(
         ["sidestep.backends.macos", "sidestep.backends.mactap", "sidestep.backends.macscreen", "sidestep.backends.macwebcam"] if mac
         else ["sidestep.backends.windows", "sidestep.backends.volume", "sidestep.backends.winloop", "sidestep.backends.winscreen", "sidestep.backends.wincam", "sidestep.backends.windisplay", "pystray._win32"])],
@@ -44,6 +53,7 @@ if mac:
             "CFBundleDevelopmentRegion": "en",
             "CFBundleDisplayName": "Sidestep",
             "CFBundleName": "Rybbon",
+            "CFBundleIconName": "Rybbon",
             "NSLocalNetworkUsageDescription": "Rybbon connects to your other computers on this network.",
             "NSDownloadsFolderUsageDescription": "Files sent from your other computers are saved in Downloads.",
             "NSMicrophoneUsageDescription": "Lets you use this Mac's microphone on your other computers.",

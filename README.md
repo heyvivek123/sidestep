@@ -155,8 +155,8 @@ It was called Sidestep up to version 0.13. An installed copy updates itself to t
 The window is the same on every computer, and a change made on one shows on the others.
 
 Closing the window, also with Cmd+Q, keeps Rybbon running in the menu bar (macOS) or notification area (Windows).
-Click its icon there for the **quick panel**: move the cursor to a computer, switch sound and microphone, send files,
-lock the cursor and see the battery. Right-click the icon to quit. Turn on **Start when I log in** under **Settings** to never think about it again.
+Click its icon there for the **quick panel**: move the cursor to a computer, turn on a scene, and switch sound (with its
+volume), microphone, camera, second screen, cursor lock and low power mode. What is lime is on. It also sends files and shows the other screen. Right-click the icon to quit. Turn on **Start when I log in** under **Settings** to never think about it again.
 
 **Send files and folders** by dropping them on a computer in the window, or from the **Files** page.
 They arrive in Downloads. Copied text and images can be pasted on any connected computer.

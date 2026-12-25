@@ -63,6 +63,25 @@ jobs:
             sleep 2
           done
           exit 1
+      - name: The icon has no grey rim and no shadow
+        run: |
+          cat > "$RUNNER_TEMP/icon.py" <<'END'
+          import os
+          from AppKit import NSBitmapImageRep, NSGraphicsContext, NSMakeRect, NSWorkspace
+          from PIL import Image
+          app, n = os.path.abspath("dist/Sidestep.app"), 512
+          assert os.path.exists(app + "/Contents/Resources/Assets.car")
+          icon = NSWorkspace.sharedWorkspace().iconForFile_(app)
+          rep = NSBitmapImageRep.alloc().initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bytesPerRow_bitsPerPixel_(
+              None, n, n, 8, 4, True, False, "NSDeviceRGBColorSpace", 0, 0)
+          NSGraphicsContext.setCurrentContext_(NSGraphicsContext.graphicsContextWithBitmapImageRep_(rep))
+          icon.drawInRect_(NSMakeRect(0, 0, n, n))
+          rep.representationUsingType_properties_(4, None).writeToFile_atomically_("dist/icon.png", True)
+          image = Image.open("dist/icon.png").convert("RGBA")
+          print("from the left:", [image.getpixel((x, 330)) for x in range(30, 120, 6)])
+          print("below the o:", [image.getpixel((330, y)) for y in range(280, 330, 4)])
+          END
+          python "$RUNNER_TEMP/icon.py"
       - name: Try the built app
         env:
           SCREENSHOT: '["screencapture", "-x", "dist/screenshot.png"]'
@@ -84,6 +103,7 @@ jobs:
           path: |
             dist/*.dmg
             dist/screenshot.png
+            dist/icon.png
 
   windows:
     runs-on: windows-2022

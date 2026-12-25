@@ -108,6 +108,9 @@ top on every page. The computers are a column of Desk itself, with the switch th
 when the cursor is locked or on another computer, or when somebody can see this screen. In a window under 760 px the pages stand
 above the content, in the same place on every page too.
 
+**The quick panel** has the computers as balls, eight round buttons and the scenes as small balls. What is lime is on. Everything keeps
+its place, also what cannot be used right now, so that a button is always where it was the last time.
+
 **The panel on the right** of Desk and Scenes starts and ends level with what stands beside it, under the title of the page. It has
 one line for each thing it sets, with no box around it. **Colour** and **Mouse and keys** open when pressed, one at a time.
 
