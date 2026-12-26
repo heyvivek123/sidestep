@@ -12,6 +12,7 @@ import os
 import plistlib
 import re
 import shutil
+import socket
 import ssl
 import subprocess
 import sys
@@ -28,6 +29,7 @@ FIRST = 20  # seconds after the start
 EVERY = 24 * 3600
 QUIET = 300  # seconds without use before a version is installed by itself
 GLANCE = 15  # seconds between looks at whether it is in use
+AGAIN = (1, 3)  # seconds until another try when GitHub cannot be reached, as Wi-Fi or a VPN may just be waking up
 MAX_SIZE = 500 * 1024 * 1024
 
 # Waits for the old copy to end, puts the new one in its place and opens it.
@@ -55,11 +57,37 @@ def number(version):
     return tuple(map(int, found[1].split("."))) if found else ()
 
 
-def _open(url):
+def _ask(url):
+    """What is there, tried a few times."""
+    for pause in (*AGAIN, None):
+        try:
+            with _open(url, 10) as reply:
+                return reply.read(4 * 1024 * 1024)
+        except urllib.error.HTTPError:
+            raise
+        except OSError as e:
+            print(f"Looking for updates: {e!r}")
+            if pause is None:
+                raise
+            time.sleep(pause)
+
+
+def _why(problem):
+    """What the person can do about a connection that did not work."""
+    reason = getattr(problem, "reason", problem)
+    if isinstance(reason, ssl.SSLCertVerificationError):
+        return ("The connection to GitHub is not trusted here. Check the date and time of this computer, "
+                "and whether an antivirus or VPN looks into secure connections.")
+    if isinstance(reason, socket.gaierror):
+        return "This computer could not find GitHub. Check the internet connection, or a VPN if one is on."
+    return "GitHub could not be reached. A firewall, antivirus or VPN may be in the way. Try again."
+
+
+def _open(url, timeout=30):
     # The Python inside the Mac app does not know where the system keeps its certificates.
     context = ssl.create_default_context(cafile="/etc/ssl/cert.pem" if sys.platform == "darwin" else None)
     return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Rybbon"}),
-                                  timeout=30, context=context)
+                                  timeout=timeout, context=context)
 
 
 def installed_app():
@@ -147,8 +175,7 @@ class Updates:
 
     def _latest(self):
         try:
-            with _open(self.source) as reply:
-                release = json.loads(reply.read(4 * 1024 * 1024))
+            release = json.loads(_ask(self.source))
             version = release["tag_name"]
             if number(version) <= number(__version__):
                 return None
@@ -165,8 +192,8 @@ class Updates:
             if e.code in (403, 429):  # it counts everyone who shares this internet connection
                 raise UpdateError("GitHub was asked too often from your internet connection. Try again in an hour.") from None
             raise UpdateError("The update server is not answering. Try again later.") from None
-        except OSError:
-            raise UpdateError("Rybbon could not look for updates. Check the internet connection.") from None
+        except OSError as e:
+            raise UpdateError(_why(e)) from None
         except (KeyError, TypeError, ValueError, StopIteration):
             raise UpdateError("The newest version is not ready for this computer yet. Try again later.") from None
 

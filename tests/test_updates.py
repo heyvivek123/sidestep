@@ -3,8 +3,11 @@
 import asyncio
 import hashlib
 import json
+import socket
+import ssl
 import sys
 import threading
+import urllib.error
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from types import SimpleNamespace
 
@@ -167,3 +170,24 @@ def test_explains_what_went_wrong(site):
     with pytest.raises(UpdateError, match="internet"):
         asyncio.run(it.check())
     assert it.status == "idle"
+
+
+def test_a_connection_that_fails_is_tried_again_and_explained(site, monkeypatch):
+    site.publish("v99.0")
+    monkeypatch.setattr(updates, "AGAIN", (0, 0))
+    problems, real = [], updates._open
+
+    def flaky(url, *more):
+        if problems:
+            raise urllib.error.URLError(problems.pop())
+        return real(url, *more)
+    monkeypatch.setattr(updates, "_open", flaky)
+    found = make(site)
+    problems += [ConnectionResetError(), TimeoutError()]
+    asyncio.run(found.check())
+    assert found.found["version"] == "99.0"
+    for problem, said in ((socket.gaierror(), "could not find GitHub"), (ssl.SSLCertVerificationError(), "date and time"),
+                          (ConnectionResetError(), "firewall")):
+        problems += [problem] * 3
+        with pytest.raises(UpdateError, match=said):
+            asyncio.run(found.check())
