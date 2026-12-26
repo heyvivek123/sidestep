@@ -16,7 +16,7 @@ reveal(document.querySelectorAll("[data-in]"));
 const isDark = () => document.documentElement.dataset.theme === "dark";
 function dress() {
   $("theme").setAttribute("aria-pressed", isDark());
-  document.querySelector("meta[name=theme-color]").content = isDark() ? "#111215" : "#eceef0";
+  document.querySelector("meta[name=theme-color]").content = isDark() ? "#131313" : "#eceef0";
   for (const picture of document.querySelectorAll("[data-dark]")) {
     const from = picture.localName === "source" ? "srcset" : "src";
     picture.dataset.light ||= picture.getAttribute(from);
