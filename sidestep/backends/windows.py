@@ -190,7 +190,7 @@ class WindowsBackend:
         hooks = _Hooks(emit)
         if hooks.begin():
             self._hooks = hooks
-            self._parked = user32.GetSystemMetrics(0) // 2, user32.GetSystemMetrics(1) // 2
+            self._parked = hooks.parked = user32.GetSystemMetrics(0) // 2, user32.GetSystemMetrics(1) // 2
             self._park()
             return True
         hooks.end()
@@ -451,8 +451,9 @@ class _Hooks:
         self.pressed = set()
         self.ready = threading.Event()
         self.ok = False
+        self.parked = None  # where the cursor is held
         self.moved_by_hand = 0.0  # when a mouse last moved
-        self.seen = dict.fromkeys(("moves", "right", "down", "programs"), 0)  # for the log
+        self.seen = dict.fromkeys(("moves", "right", "down", "programs", "away"), 0)  # for the log
 
     def begin(self):
         self.thread = threading.Thread(target=self._run, daemon=True)
@@ -466,7 +467,7 @@ class _Hooks:
         s = self.seen
         if s["moves"] or s["programs"]:
             print(f"Mouse: {s['moves']} moves, {s['right']} right and {s['down']} down in all, "
-                  f"{s['programs']} by other programs")
+                  f"{s['programs']} by other programs, {s['away']} while not held in place")
 
     def _run(self):
         self.tid = kernel32.GetCurrentThreadId()
@@ -494,7 +495,14 @@ class _Hooks:
             # Blocked moves never land, so the offset from the cursor is the movement.
             here = w.POINT()
             if GetCursorPos(ctypes.byref(here)):
-                self._moved(info.pt.x - here.x, info.pt.y - here.y, info.flags & 1)
+                dx, dy = info.pt.x - here.x, info.pt.y - here.y
+                if self.parked and (here.x, here.y) != self.parked:
+                    # The last movement before the hooks still landed, and Windows counts from either place. The
+                    # nearer one is right: the other has the way between the two in it, a jump that nobody made.
+                    self.seen["away"] += 1
+                    dx, dy = min((dx, dy), (info.pt.x - self.parked[0], info.pt.y - self.parked[1]),
+                                 key=lambda way: abs(way[0]) + abs(way[1]))
+                self._moved(dx, dy, info.flags & 1)
         elif message == 0x020A:
             self.emit("scroll", 0, high)
         elif message == 0x020E:

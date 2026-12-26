@@ -140,7 +140,7 @@ def test_the_hand_moves_the_other_cursor_and_nothing_else(backend):
 def test_a_hand_that_goes_on_while_crossing_does_not_pull(backend):
     """The mouse moves right the whole time that it is being captured. After that, back and forth adds up to nothing."""
     pulls = []
-    for _ in range(12):
+    for _ in range(60):  # it goes wrong once in a while only
         seen, going = [], threading.Event()
         going.set()
 
