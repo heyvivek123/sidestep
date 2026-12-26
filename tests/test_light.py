@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-from sidestep import light
+from sidestep import light, looks
 from sidestep.config import LOOKS
 
 
@@ -31,7 +31,7 @@ def test_how_it_moves_and_fades():
 
 
 def test_the_strip_has_soft_ends_and_lies_along_each_side():
-    assert set(light.COLOURS) == set(LOOKS)
+    assert set(looks.COLOURS) == set(LOOKS)
     for look in LOOKS:
         image = light.strip(look, 400, 80, 100)
         alpha = image.getchannel("A")

@@ -21,6 +21,7 @@ and the camera cross over too. It is free, needs no account, and nothing goes th
 
 | Version | What changed |
 | --- | --- |
+| **0.24** | **Make your own orbs:** up to 8 colours, each with its own place and opacity, a linear or round gradient, a highlight and a shadow, and how the orb swirls and moves. They are on all your computers, for computers and for scenes. |
 | **0.23** | **Pause, continue or stop** a file or folder on its way, on either computer. A paused one goes on where it was. The cursor no longer jumps once when your hand keeps moving while it crosses from Windows. |
 | **0.22** | **A new Files page:** a ring for each computer, with a ball for every file you send or receive. Drop files into it and watch the new one fly in, with its progress around it. |
 | **0.21** | **Change the main computer** with one switch on Desk: use the MacBook's trackpad and keys for both, or the mouse of the PC, whenever you like. The Mac's menu bar shows the new icon too, and a menu bar that hides by itself stays while the quick panel is open. The computer you choose on Desk is an orb. Settings are in four short parts, and on Sound and Camera only the name of a computer opens the list. The orbs take far less drawing, and Rybbon rests while its window is minimised or left alone. 0.21.1: screenshots work on a PC that is a second screen. 0.21.2: a slider for the scroll speed. 0.21.4 and 0.21.5: fixes for several monitors and for a cursor that is pulled to the edge of the screen. |
@@ -154,6 +155,7 @@ It has the same parts on a phone:
 | | Change the main computer | Use the mouse, trackpad and keys of the other computer for both, with one switch and no new code |
 | | Lock cursor | Keeps the cursor on one computer while you play |
 | | Shortcuts | Ctrl+Alt+Esc always brings the cursor back. Ctrl+Alt+1, 2 and up jump to a computer |
+| | Your own orbs | Colours, stops, opacity, highlight, shadow, angle, blend, swirl, speed and grain. Under **Colour** of a computer or a scene, choose **Make your own** |
 | | Edge light | A light along the side where the cursor crosses, in the colours of the computer it goes to |
 | **Share** | Copy and paste | Text and images copied on one computer paste on the other |
 | | Copied | The last things you copied on any computer, in memory only |
@@ -305,6 +307,7 @@ Settings and pairing keys are stored in `%APPDATA%\Sidestep`,
 | `sidestep/scenes.py`, `light.py` | Scenes; the light at the edge of the screen |
 | `sidestep/screens.py`, `webcam.py` | Seeing the screen of another computer; using its camera |
 | `sidestep/second.py` | One computer as a second screen of another |
+| `sidestep/looks.py`, `sidestep/ui/maker.js` | The gradients, and the window in which people make their own |
 | `sidestep/ui/graphs.js` | The live graphs, and what the balls of colour hear |
 | `sidestep/ui/orbs.js` | The balls of colour, on the Sound, Camera and Scenes pages and in the quick panel |
 | `sidestep/ui/` | The window, in plain HTML, CSS and JavaScript. The typeface is Urbanist (SIL Open Font License) |

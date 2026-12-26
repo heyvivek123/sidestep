@@ -10,14 +10,15 @@ import copy
 import time
 
 from . import security
-from .config import DEFAULTS, LOOKS, OPTIONS, free_spot
+from .config import DEFAULTS, OPTIONS, free_spot
+from .looks import is_look, is_own
 from .protocol import ProtocolError
 
 SINCE = (0, 21)  # the first version that can do this
 WAIT = 20  # seconds to find each other
 # The settings that are the same for all computers, which the main one keeps.
 HANDED = ("edge_delay_ms", "keep_awake", "lock_together", "stay_full_screen", "ignore_corners", "edge_light",
-          "scenes", "scene", "sound", "mic", "camera", "earphones", "own_earphones")
+          "orbs", "scenes", "scene", "sound", "mic", "camera", "earphones", "own_earphones")
 
 
 class HandoverError(Exception):
@@ -93,9 +94,10 @@ class Handover:
 
     def take(self, id_, m):
         """Become the main computer in place of that one."""
-        settings, devices = m["settings"], m["devices"]
+        settings, devices = {"orbs": self.config["orbs"], **m["settings"]}, m["devices"]  # versions before 0.24 have no orbs
         fits = lambda key, value: DEFAULTS[key] is None or type(value) is type(DEFAULTS[key])
-        if not all(key in settings and fits(key, settings[key]) for key in HANDED) or id_ not in devices:
+        if not all(key in settings and fits(key, settings[key]) for key in HANDED) or id_ not in devices \
+                or not all(is_own(o["look"]) and isinstance(o["id"], str) and isinstance(o["name"], str) for o in settings["orbs"]):
             raise ValueError("bad settings")
         hosts = dict(self.config["hosts"])
         before = hosts.pop(id_).get("options")
@@ -104,7 +106,7 @@ class Handover:
             if one == self.config["id"] or one in spots:
                 continue
             d = dict(d)
-            if not isinstance(d["token"], str) or d["look"] not in LOOKS:
+            if not isinstance(d["token"], str) or not is_look(d["look"]):
                 raise ValueError("bad computer")
             if one == id_ and before:
                 d |= before

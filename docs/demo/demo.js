@@ -31,6 +31,7 @@ window.demo = (() => {
       id: PC, name: "Windows PC", look: "teal", os: "windows", address: "192.0.2.4", code: null, battery: null, online: true,
       keep_awake: false, lock_together: false, stay_full_screen: false, ignore_corners: false, edge_light: true, edge_delay_ms: 60,
       locked: false, active: null, devices: [mac], scene: null,
+      orbs: [],
       scenes: [
         { id: "call", name: "Call", look: "ember", sets: { sound: ends(PC, MAC), mic: ends(MAC, PC) } },
         { id: "work", name: "Work", look: "green", sets: { sound: ends(PC, MAC), mic: { on: false } } },
@@ -42,6 +43,7 @@ window.demo = (() => {
   const desk = s.desk, only = "That works in the installed app. This one runs inside the website.";
   let before = {};
 
+  const wearers = () => [...s.sound.computers, ...s.hosts, ...desk.devices, desk, s, ...desk.scenes];
   function look(id, value) {
     const all = [...s.sound.computers, ...s.hosts, ...desk.devices, desk, s], was = all.find((c) => c.id === id && c.look).look;
     for (const c of all) c.look = c.id === id ? value : c.look === value ? was : c.look; // who had it takes the old one
@@ -99,6 +101,18 @@ window.demo = (() => {
     add_scene: ({ id }) => {
       const now = (name) => (s.sound[name].on ? ends(s.sound[name].from, s.sound[name].to) : { on: false });
       desk.scenes.push({ id, name: "New scene", look: ["amber", "coral", "meadow", "teal"][desk.scenes.length % 4], sets: { sound: now("sound"), mic: now("mic") } });
+    },
+    save_orb: ({ id, name, look: value }) => {
+      const old = desk.orbs.find((o) => o.id === id), fresh = { id, name: name.trim() || "My orb", look: value };
+      desk.orbs = old ? desk.orbs.map((o) => (o === old ? fresh : o)) : [...desk.orbs, fresh];
+      if (old) for (const one of wearers()) if (one.look === old.look) one.look = value;
+    },
+    remove_orb: ({ id }) => {
+      const old = desk.orbs.find((o) => o.id === id);
+      desk.orbs = desk.orbs.filter((o) => o !== old);
+      const free = ["amber", "coral", "violet", "pine", "lagoon"].filter((one) => !wearers().some((c) => c.look === one));
+      const looks = new Map();
+      for (const one of wearers()) if (one.look === old.look) { if (!looks.has(one.id)) looks.set(one.id, free.shift()); one.look = looks.get(one.id); }
     },
     change_scene: ({ id, changes }) => {
       const scene = desk.scenes.find((one) => one.id === id);

@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 UI, DOCS = ROOT / "sidestep/ui", ROOT / "docs"
 DEMO = DOCS / "demo"
-FILES = ("shared.css", "app.css", "app.js", "common.js", "devices.js", "graphs.js", "orbs.js", "quick.js", "index.html", "quick.html")
+FILES = ("shared.css", "app.css", "app.js", "common.js", "devices.js", "graphs.js", "orbs.js", "maker.js", "quick.js", "index.html", "quick.html")
 LOADED = re.compile(r'\b((?:data-)?src|srcset|data-dark|href)="((?:[\w-]+/)*[\w-]+\.(?:css|js|webp|html))(?:\?v=\w+)?"')
 
 

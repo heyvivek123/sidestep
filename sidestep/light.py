@@ -9,29 +9,11 @@ import sys
 import threading
 import time
 
+from .looks import colours
 
 DEPTH = 190  # how far the light reaches into the screen, in points
 SECONDS = 1.4
 OPPOSITE = {"left": "right", "right": "left", "up": "down", "down": "up"}
-# From the head of the light to its tail: the gradients of ui/app.css, a little brighter.
-COLOURS = {
-    "green": ("#d8f08a", "#5fd049", "#1fae3c", "#e9b36a"),
-    "ember": ("#ffb27a", "#ff5a14", "#f47a34", "#9fc0dc"),
-    "pink": ("#ffb3d0", "#f52c77", "#f2649b", "#f4a3c4"),
-    "amber": ("#ffe88a", "#eac11c", "#e59a45", "#b9c4c9"),
-    "sunset": ("#ffc79f", "#f07a48", "#c98a86", "#5d8fb8"),
-    "teal": ("#c4e8ff", "#3fb0cf", "#1f8f9c", "#7fa9d8"),
-    "coral": ("#ffd0a6", "#f4544a", "#f79a58", "#a9cbe4"),
-    "meadow": ("#e8f7a6", "#a4d14e", "#5fae62", "#cfe3c4"),
-    "lagoon": ("#c4efff", "#3f9ff0", "#4fa35a", "#a8d8e6"),
-    "dusk": ("#ffb27a", "#f4583a", "#c9606e", "#8f9bc0"),
-    "graphite": ("#f2f4f6", "#a6abb2", "#6d7279", "#d3d6da"),
-    "violet": ("#ffc8e4", "#b07cf4", "#8f9ff8", "#f7a4ea"),
-    "garnet": ("#d6ceff", "#f0503f", "#a8382f", "#e98a80"),
-    "aurora": ("#ccfff3", "#46b873", "#ffc85e", "#8be0c4"),
-    "citrus": ("#ffe0a0", "#ff942f", "#5aa642", "#ffc26a"),
-    "pine": ("#c9ecdb", "#3f9f78", "#2f6f5b", "#8fc4ad"),
-}
 
 
 CURVE = (.25, .1, .25, 1)  # as in cubic-bezier(): sets off softly and settles slowly
@@ -87,7 +69,7 @@ def strip(look, tail, head, depth, scale=1.0):
         value = .5 * 2.718 ** (-z / 5) + .72 * 2.718 ** (-z / 48)
         inward.putpixel((0, y), round(255 * min(1.0, value) * (1 - y / size[1]) ** .8))
     colours = Image.new("RGB", (4, 1))
-    for x, colour in enumerate(reversed(COLOURS[look])):
+    for x, colour in enumerate(reversed(colours(look))):
         colours.putpixel((x, 0), tuple(bytes.fromhex(colour[1:])))
     smooth = Image.Resampling.BICUBIC
     alpha = ImageChops.multiply(along.resize(size, smooth), inward.resize(size, Image.Resampling.NEAREST))

@@ -4,7 +4,8 @@ A scene names only what it sets; the rest stays as it is. What was there before 
 while a scene is on, and comes back when it is turned off.
 """
 
-from .config import LOOKS, pick_look
+from .config import pick_look
+from .looks import is_look
 
 PARTS = ("sound", "mic")
 KEPT = ("on", "from", "to", "device", "without")  # what a scene changes; how loud it is stays as the person has it
@@ -69,7 +70,7 @@ class Scenes:
         for key, value in changes.items():
             if key == "name":
                 fresh["name"] = str(value).strip()[:40] or scene["name"]
-            elif key == "look" and value in LOOKS:
+            elif key == "look" and is_look(value):
                 fresh["look"] = value
             elif key in PARTS:
                 fresh["sets"].pop(key, None)

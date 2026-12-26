@@ -400,7 +400,7 @@ function drawDesk() {
     const active = hasCursor(d), { lit } = d;
     const status = d.here ? "This computer" : active && !d.main ? "In control" : lit ? "Connected" : "Offline";
     tile.className = ["screen", d.main && "fixed", !lit && "offline", d.id === selected && "selected"].filter(Boolean).join(" ");
-    tile.device.face.className = `face aura ${lit ? d.look : "offline"}`;
+    putOn(tile.device.face, "face aura", lit ? d.look : "offline");
     const shows = [d.name, status, active && lit].join();
     if (tile.dataset.shows !== shows) {
       const beacon = active && lit ? el("span", { className: "beacon" }) : null;
@@ -596,21 +596,35 @@ let panel; // the parts of the panel that change, for the computer it was built 
 
 const LOOKS = ["green", "ember", "pink", "amber", "sunset", "teal", "coral", "meadow", "lagoon", "dusk", "graphite", "violet", "garnet", "aurora", "citrus", "pine"];
 
-/** The gradients to choose from. key tells them from those of other computers and scenes. */
+/** The gradients to choose from, with those that people made after them. key tells them from those of other computers and scenes. */
 function lookPicker(key, pick) {
-  const node = el("div", { className: "looks", role: "group", ariaLabel: "Colour" });
-  node.append(...LOOKS.map((look) => el("button", { type: "button", id: `look-${look}-${key}`, className: "swatch " + look, onclick: () => pick(look) })));
-  return node;
+  const grid = el("div", { role: "group", ariaLabel: "Colour" });
+  const add = el("button", { type: "button", id: "new-orb-" + key, className: "white" }, icon("plus"), "Make your own");
+  const edit = el("button", { type: "button", id: "edit-orb-" + key, className: "white", textContent: "Edit orb" });
+  return Object.assign(el("div", { className: "looks" }, grid, el("div", { className: "own-orbs" }, add, edit)), { grid, add, edit, pick, key });
 }
 
 /** Show which one is chosen, and who else uses the others: no two computers have the same. */
 function showLooks(node, chosen, users = computers()) {
-  LOOKS.forEach((look, i) => {
-    const button = node.children[i], owner = users.find((c) => c.look === look);
+  const { grid, add, edit, pick, key } = node, orbs = desk?.orbs || [], orb = orbs.find((o) => o.look === chosen);
+  const all = [...LOOKS.map((look) => ({ id: look, look, name: look[0].toUpperCase() + look.slice(1) })), ...orbs];
+  if (isOwn(chosen) && !orb) all.push({ id: "other", look: chosen, name: "Your orb" }); // the main computer has not told of it
+  keep(grid, all.map(({ id, look }) => [id, look]), () => all.map(({ id, look }) => {
+    const button = el("button", { type: "button", id: `look-${id}-${key}`, onclick: () => pick(look) });
+    button.dataset.id = id;
+    putOn(button, "swatch", look);
+    return button;
+  }));
+  all.forEach(({ look, name }, i) => {
+    const button = grid.children[i], owner = users.find((c) => c.look === look);
     button.setAttribute("aria-pressed", look === chosen);
-    button.title = look[0].toUpperCase() + look.slice(1) + (owner && look !== chosen ? `: trades with ${owner.name}` : "");
+    button.title = name + (owner && look !== chosen ? `: trades with ${owner.name}` : "");
     button.ariaLabel = button.title;
   });
+  add.parentNode.hidden = !desk?.orbs; // the main computer has a version without them
+  edit.hidden = !orb;
+  add.onclick = () => openMaker(chosen, null, pick);
+  edit.onclick = () => openMaker(chosen, orb, pick);
 }
 
 /** One line of a panel that opens what is under it, and closes the one that was open. */
@@ -630,7 +644,7 @@ function foldLine(id, name, under, now) {
 /** The line with the chosen gradient. The others are under it. */
 function colourLine(key, pick, users) {
   const looks = lookPicker(key, pick), dot = el("i");
-  return { nodes: foldLine("colour-" + key, "Colour", looks, dot), show: (look) => { dot.className = "swatch " + look; showLooks(looks, look, users); } };
+  return { nodes: foldLine("colour-" + key, "Colour", looks, dot), show: (look) => { putOn(dot, "swatch", look); showLooks(looks, look, users); } };
 }
 
 function renderPanel(d) {
@@ -785,7 +799,7 @@ function renderGuest() {
     : "Open Rybbon on it, and the two connect by themselves.");
   keep($("hosts"), state.hosts, () => state.hosts.map((h) => {
     const looking = !h.online && (!h.status || h.status === SEARCHING);
-    const tile = el("div", { className: `tile aura ${h.online || looking ? h.look : "offline"}` },
+    const tile = el("div", {},
       looking ? RINGS() : null,
       el("div", { className: "label" }, el("b", { textContent: looking ? `Looking for ${h.name}` : h.name }),
         looking ? null : el("span", { textContent: h.online ? "Connected" : h.status })),
@@ -795,6 +809,7 @@ function renderGuest() {
             id: "forget-" + h.id, className: "plain", textContent: "Remove computer",
             onclick: () => forgetHost(h),
           })));
+    putOn(tile, "tile aura", h.online || looking ? h.look : "offline", true);
     tile.dataset.id = h.id;
     acceptFiles(tile, h.online ? h.id : null);
     return tile;
@@ -1485,10 +1500,12 @@ function renderCopied() {
     : "Turn on Share copied text and images in Settings to see what you copy here.";
   keep($("clips"), list.map((c) => [c.id, find(c.from)?.look, find(c.from)?.name]), () => list.map((c) => {
     const from = find(c.from);
+    const dot = el("i");
+    putOn(dot, "swatch", from?.look);
     const node = el("button", { id: "clip-" + c.id, className: "clip card", onclick: () => copyAgain(c.id) },
       c.text === null ? el("img", { src: "copied/" + c.id, alt: "Copied image", loading: "lazy" })
         : el("span", { className: "words" + (c.text.length < 40 ? " short" : ""), textContent: c.text.trim() }),
-      el("span", { className: "origin" }, el("i", { className: "swatch " + (from?.look || "") }),
+      el("span", { className: "origin" }, dot,
         el("span", { className: "soft" }), el("span", { className: "again", textContent: "Copy" })));
     node.dataset.id = c.id;
     return node;
@@ -1572,7 +1589,7 @@ function renderPower() {
   const has = Boolean(state.battery), comes = [p.battery && has && `at ${p.below}% battery`, p.schedule && `at ${clock(p.from)}`].filter(Boolean);
   const why = p.why === "hand" ? "Until you turn it off" : p.why === "battery" ? "Until this computer is charging" : p.why === "schedule" ? `Until ${clock(p.to)}`
     : p.refused ? "You turned it off for now" : comes.length ? "Turns on " + comes.join(" or ") : "";
-  $("power-tile").className = `aura ${state.look}`;
+  putOn($("power-tile"), "aura", state.look, true);
   say($("power-title"), p.low ? "Low power is on" : "Low power is off");
   say($("power-why"), why || (has ? `Battery at ${state.battery.percent}%` : "Turn it on whenever you like"));
   $("power-go").textContent = p.low ? "Turn off" : "Turn on now";

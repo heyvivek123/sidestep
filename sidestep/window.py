@@ -25,6 +25,7 @@ FILES = {
     "graphs.js": ("graphs.js", "text/javascript"),
     "devices.js": ("devices.js", "text/javascript"),
     "orbs.js": ("orbs.js", "text/javascript"),
+    "maker.js": ("maker.js", "text/javascript"),
     "common.js": ("common.js", "text/javascript"),
     "quick": ("quick.html", "text/html"),
     "quick.js": ("quick.js", "text/javascript"),

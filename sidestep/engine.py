@@ -19,11 +19,12 @@ import time
 import webbrowser
 from collections import deque
 
-from . import __version__, audio, autostart, light, network, protocol, security
-from .config import GRID, LOOKS, free_spot, pick_look
+from . import __version__, audio, autostart, light, looks, network, protocol, security
+from .config import GRID, free_spot, pick_look
 from .copied import Copied
 from .handover import Handover, HandoverError
 from .keymap import SWAP_CTRL_META
+from .looks import is_look, is_own
 from .power import Power
 from .protocol import Connection, ProtocolError
 from .scenes import SceneError, Scenes
@@ -51,7 +52,7 @@ DESK_SETTINGS = (*SWITCHES[len(OWN):], "edge_delay_ms")  # decided by the host f
 # What a computer may ask its host to do, so that both windows can do the same.
 SHARED = ("set_main", "move_device", "set_device", "set_look", "switch", "set_locked", "forget_device",
           "start_pairing", "cancel_pairing", "set_setting",
-          "set_camera", "set_second_screen", "use_scene", "add_scene", "change_scene", "remove_scene")
+          "set_camera", "set_second_screen", "use_scene", "add_scene", "change_scene", "remove_scene", "save_orb", "remove_orb")
 DEVICE_OPTIONS = {
     "speed": lambda v: min(3.0, max(0.25, float(v))),
     "scroll_speed": lambda v: min(5.0, max(0.25, float(v))),
@@ -158,7 +159,7 @@ class Engine:
         if self.power.low:
             return
         left, top, width, height = self.backend.screen()
-        if edge in DIRECTIONS and look in LOOKS and min(width, height) > 0:
+        if edge in DIRECTIONS and is_look(look) and min(width, height) > 0:
             light.show(self.backend, edge, point or (left + width / 2, top + height / 2), look, arriving, tell)
 
     def do_show_light(self):
@@ -658,6 +659,7 @@ class Host:
             "locked": self.locked,
             "active": self.active.id if self.active else None,
             **self.scenes.state(),
+            "orbs": self.config["orbs"],
             "camera": self.camera(),
             "second": self.second.view(),
             "devices": [
@@ -678,7 +680,7 @@ class Host:
         state = self.state()
         return {
             **{key: self.config[key] for key in ("id", "name", "look", *DESK_SETTINGS)},
-            **{key: state[key] for key in ("locked", "active", "devices", "scenes", "scene", "camera", "second")},
+            **{key: state[key] for key in ("locked", "active", "devices", "orbs", "scenes", "scene", "camera", "second")},
             "os": self.backend.os_name, "address": lan_address(), "code": self._code(link.id),
             "battery": self.engine.battery,
         }
@@ -754,7 +756,7 @@ class Host:
 
     def do_set_look(self, look, id=None):
         """Give a computer, or this one, a gradient. One that has it already takes the old one."""
-        if look not in LOOKS:
+        if not is_look(look):
             raise UserError("Unknown gradient.")
         computers = {None: self.config, **self.config["devices"]}
         chosen = computers[None if id == self.config["id"] else id]
@@ -762,6 +764,36 @@ class Host:
             if computer is not chosen and computer["look"] == look:
                 computer["look"] = chosen["look"]
         chosen["look"] = look
+        self.config.save()
+
+    def do_save_orb(self, id, name, look):
+        """Keep an orb that somebody made, or what they changed about one. Whatever wears it changes along."""
+        name, orbs = str(name).strip()[:40] or "My orb", self.config["orbs"]
+        if not is_own(look) or not isinstance(id, str) or not 0 < len(id) <= 40:
+            raise UserError("That orb could not be saved. Try again.")
+        old, fresh = next((o for o in orbs if o["id"] == id), None), {"id": id, "name": name, "look": look}
+        if not old and len(orbs) >= looks.MOST:
+            raise UserError(f"There is room for {looks.MOST} orbs. Delete one first.")
+        self.config["orbs"] = [fresh if o is old else o for o in orbs] if old else [*orbs, fresh]
+        if old:
+            self._change_look(old["look"], lambda used: look)
+
+    def do_remove_orb(self, id):
+        """Whatever wears it gets one of Rybbon's own."""
+        old = next((o for o in self.config["orbs"] if o["id"] == id), None)
+        if not old:
+            raise UserError("That orb is no longer there.")
+        self.config["orbs"] = [o for o in self.config["orbs"] if o is not old]
+        self._change_look(old["look"], pick_look)
+
+    def _change_look(self, old, new):
+        """new: gives the next one for those that are used already."""
+        if any(o["look"] == old for o in self.config["orbs"]):
+            return  # there is another one just like it
+        for group in ([self.config.data, *self.config["devices"].values()], self.config["scenes"] or []):
+            for one in group:
+                if one["look"] == old:
+                    one["look"] = new([other["look"] for other in group])
         self.config.save()
 
     def camera(self):
@@ -934,6 +966,7 @@ class Host:
         hello = await connection.expect("hello")
         if hello.get("v") != protocol.VERSION:
             raise ProtocolError("The two computers run different versions of Rybbon.")
+        connection.plain = not _newer(hello.get("app"), looks.SINCE)
         id_, name, os_name = (str(hello.get(k, ""))[:64] for k in ("id", "name", "os"))
         if not id_ or id_ == self.config["id"]:
             raise ProtocolError("A computer cannot connect to itself.")
@@ -1033,7 +1066,7 @@ class Host:
                     link.options["name"] = str(message.get("name"))[:64] or link.options["name"]
                     self.config.save()
                 elif message["t"] == "look":  # from before version 0.10
-                    if message.get("look") in LOOKS:
+                    if is_look(message.get("look")):
                         self.do_set_look(message["look"], link.id)
                 elif message["t"] == "microphones":
                     self.sound.heard_of(link.id, message.get("names"), message.get("outputs"))
@@ -1660,7 +1693,7 @@ class Guest:
         looks = {c["id"]: c for c in computers}
         host, own = self.config["hosts"][id_], looks[self.config["id"]]["look"]
         look = self._host_look(looks[id_], host)
-        if own in LOOKS and (own, look) != (self.config["look"], host["look"]):
+        if is_look(own) and (own, look) != (self.config["look"], host["look"]):
             host["look"] = look
             self.config["look"] = own
 
@@ -1668,7 +1701,7 @@ class Guest:
         """The gradient a host uses for itself, unless another host here already has it."""
         used = [h["look"] for h in self.config["hosts"].values() if h is not host]
         look = message.get("look")
-        if look in LOOKS and look not in used:
+        if is_look(look) and look not in used:
             return look
         return host["look"] if host else pick_look(used)
 

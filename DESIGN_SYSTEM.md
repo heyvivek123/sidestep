@@ -42,6 +42,7 @@ patches of colour that melt into each other: `lagoon dusk graphite violet garnet
   reaches about 3 : 1 on `ember pink sunset`, 4 : 1 on `teal` and only about 2 : 1 on `green amber coral meadow`. So never put anything there that is said nowhere else.
 - On the Sound, Scenes and Camera pages they are balls that drift (`orbs.js`). Every drum, note and syllable starts a swell that bends the colours like glass, makes them flare and carries them along. A press there does the same, from under the finger. Those of the scenes only drift, as they make no sound. Their colours are in `ORBS`, from top
   to bottom, then light and shade. Words stand under them, in `--ink`. They stop in low power mode, with reduced motion and out of sight.
+- People can make their own (`maker.js`), kept as one line of text that `looks.py` describes. Put any gradient on something with `putOn()` in `orbs.js`, never with a class alone.
 - The colours of a gradient do not change. When words fall on a pale part, move or enlarge the gradient.
 
 ## Text

@@ -5,6 +5,7 @@ inspected directly. Needs Xvfb, xdotool, xclip and xterm.
 """
 
 import io
+import json
 import os
 import shutil
 import subprocess
@@ -17,6 +18,7 @@ import pytest
 from sidestep import handover, protocol, transfers
 from sidestep.config import Config
 from sidestep.engine import Engine, Link, UserError
+from sidestep.looks import LOOKS
 from sidestep.screens import ScreenError
 
 pytestmark = pytest.mark.skipif(
@@ -872,6 +874,47 @@ def test_scenes_switch_sound_and_microphone_and_bring_them_back(pair):
     assert sound["mic"]["device"] == "Desk microphone" and sound["sound"]["volume"] == .4  # how loud it is stays
 
 
+MADE = "own:ff5500ff@0,2c7f904d@50,4d90b8ff@100;ecf7ff@95;07303f@90;round;22;100;100;100;100"
+
+
+def test_orbs_that_somebody_makes_are_on_all_computers(pair):
+    host, guest = pair
+    pc, mac = host.config["id"], guest.config["id"]
+    wait(lambda: guest.do("state", {})["desk"])
+    looks = lambda: {host.config["look"], guest.do("state", {})["look"], *(s["look"] for s in host.do("state", {})["scenes"])}
+    guest.do("save_orb", {"id": "a", "name": "  Lava ", "look": MADE})  # from the other computer
+    assert host.do("state", {})["orbs"] == guest.do("state", {})["desk"]["orbs"] == [{"id": "a", "name": "Lava", "look": MADE}]
+    guest.do("set_look", {"id": None, "look": MADE})
+    host.do("change_scene", {"id": "call", "changes": {"look": MADE}})
+    wait(lambda: guest.do("state", {})["look"] == MADE and host.do("state", {})["devices"][0]["look"] == MADE)
+    # What is changed about it is changed wherever it is used, and one that is deleted makes room for another.
+    other = MADE.replace("round", "linear")
+    host.do("save_orb", {"id": "a", "name": "", "look": other})
+    assert host.do("state", {})["orbs"][0]["name"] == "My orb"
+    wait(lambda: guest.do("state", {})["look"] == other)
+    assert MADE not in looks() and [s["look"] for s in host.do("state", {})["scenes"]].count(other) == 1
+    guest.do("remove_orb", {"id": "a"})
+    wait(lambda: other not in looks())
+    assert host.do("state", {})["orbs"] == [] and guest.do("state", {})["look"] != host.config["look"]
+    for bad in ({"id": "b", "name": "x", "look": "teal"}, {"id": "b", "name": "x", "look": "own:"}, {"id": 5, "name": "x", "look": MADE}):
+        with pytest.raises(UserError):
+            guest.do("save_orb", bad)
+    with pytest.raises(UserError):
+        guest.do("remove_orb", {"id": "a"})
+
+
+def test_an_older_computer_is_not_told_of_orbs_it_cannot_draw(pair):
+    host, guest = pair
+    wait(lambda: guest.do("state", {})["desk"])
+    host.do("save_orb", {"id": "a", "name": "Lava", "look": MADE})
+    link = next(iter(host.role.links.values()))
+    assert not link.connection.plain
+    link.connection.plain = True  # as for one of version 0.23
+    host.do("set_look", {"id": None, "look": MADE})
+    seen = wait(lambda: (d := guest.do("state", {})["desk"])["look"] in LOOKS and d)
+    assert "own:" not in json.dumps(seen)
+
+
 def test_making_and_editing_scenes(pair):
     host, guest = pair
     pc, mac = host.config["id"], guest.config["id"]
@@ -1403,6 +1446,8 @@ def test_the_main_computer_can_change_and_change_back(pair, monkeypatch):
     host.do("set_device", {"id": g, "key": "speed", "value": 1.5})
     host.do("set_sound", {"name": "mic", "changes": {"on": False, "from": g, "to": h, "volume": 0.5}})
     guest.do("set_setting", {"key": "edge_delay_ms", "value": 90})
+    host.do("save_orb", {"id": "a", "name": "Lava", "look": MADE})
+    host.do("set_look", {"id": None, "look": MADE})
     scenes = host.do("state", {})["scenes"]
 
     guest.do("set_main", {"id": g})  # asked for on the one that becomes it
@@ -1412,7 +1457,7 @@ def test_the_main_computer_can_change_and_change_back(pair, monkeypatch):
     device = state["devices"][0]
     assert (device["id"], device["name"], device["x"], device["y"], device["speed"]) == (h, "Host", -1, 1, 1.0)
     assert state["scenes"] == scenes and state["edge_delay_ms"] == 90 and state["sound"]["mic"]["volume"] == 0.5
-    assert state["look"] == guest.config["look"] and device["look"] == host.config["look"]
+    assert state["look"] == guest.config["look"] and device["look"] == host.config["look"] == MADE and state["orbs"][0]["look"] == MADE
 
     # The mouse of that one now moves the cursor on the other.
     guest.do("move_device", {"id": h, "x": -1, "y": 0})

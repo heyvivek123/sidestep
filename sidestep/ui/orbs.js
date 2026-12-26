@@ -25,6 +25,55 @@ const ORBS = { // from top to bottom, then its light and its shade
   pine: ["#6a9a87", "#336656", "#1f443b", "#49a37e", "#b2d1c2", "#0f231e"],
   offline: ["#e9ecef", "#dde1e5", "#cfd4da", "#c6ccd3", "#f8f9fa", "#a6aeb8"],
 };
+
+/* One that somebody made is written out in its name; looks.py says how. What is drawn of any orb is a list of numbers, so
+   that one can melt into another: its colours, where each comes in, and its shape. */
+const STEPS = 8; // colours in its gradient, at most
+const PLAIN = { round: 0, angle: 22, blend: 100, swirl: 100, speed: 100, grain: 100 };
+const isOwn = (look) => Boolean(look?.startsWith("own:"));
+const between = (v, low, high) => Math.min(high, Math.max(low, v));
+
+/** {stops: [{colour, solid, at}], light: {colour, strong}, shade: the same, round, angle, blend, swirl, speed, grain} */
+function parseOwn(look) {
+  const [stops, light, shade, kind, ...numbers] = look.slice(4).split(";");
+  const lit = (text) => ({ colour: "#" + text.slice(0, 6), strong: between(Number(text.slice(7)), 0, 100) });
+  const [angle, blend, swirl, speed, grain] = numbers.map(Number);
+  return {
+    stops: stops.split(",").map((text) => ({ colour: "#" + text.slice(0, 6), solid: Math.round(parseInt(text.slice(6, 8), 16) / 2.55), at: between(Number(text.slice(9)), 0, 100) })),
+    light: lit(light), shade: lit(shade), round: Number(kind === "round"), angle, blend: between(blend, 0, 100), swirl: between(swirl, 0, 200),
+    speed: between(speed, 0, 300), grain: between(grain, 0, 300),
+  };
+}
+
+function writeOwn({ stops, light, shade, ...shape }) {
+  const lit = ({ colour, strong }) => `${colour.slice(1)}@${Math.round(strong)}`;
+  const written = [...stops].sort((a, b) => a.at - b.at).map((s) => s.colour.slice(1) + Math.round(s.solid * 2.55).toString(16).padStart(2, "0") + "@" + Math.round(s.at));
+  return `own:${written};${lit(light)};${lit(shade)};${shape.round ? "round" : "linear"};${["angle", "blend", "swirl", "speed", "grain"].map((key) => Math.round(shape[key])).join(";")}`;
+}
+
+/** Any orb as one that can be changed. */
+function openOrb(look) {
+  if (isOwn(look)) return parseOwn(look);
+  const [light, shade] = ORBS[look].slice(4);
+  return { stops: ORBS[look].slice(0, 4).map((colour, i) => ({ colour, solid: 100, at: [0, 33, 66, 100][i] })),
+    light: { colour: light, strong: 95 }, shade: { colour: shade, strong: 90 }, ...PLAIN };
+}
+
+/** The same colours without the graphics card: small ones, displays and what lies behind words, where it is always solid. */
+function flat(look, solid) {
+  const { stops, light, shade, round, angle } = parseOwn(look);
+  const clear = (colour, part) => colour + Math.round(part * 2.55).toString(16).padStart(2, "0");
+  const ramp = stops.map((s) => `${solid ? s.colour : clear(s.colour, s.solid)} ${s.at}%`);
+  const patch = ({ colour, strong }, where) => `radial-gradient(ellipse 62% 52% at ${where}, ${clear(colour, strong * .8)}, ${colour}00)`;
+  return [patch(light, "78% 18%"), patch(shade, "12% 84%"), round ? `radial-gradient(circle, ${ramp})` : `linear-gradient(${180 + angle}deg, ${ramp})`].join();
+}
+
+/** Put a gradient on something, one of Rybbon's or one that somebody made. */
+function putOn(node, base, look, solid = false) {
+  node.className = `${base} ${isOwn(look) ? "own" : look || ""}`;
+  node.style.background = isOwn(look) ? flat(look, solid) : "";
+}
+
 const PUSHES = 7; // how many sounds and presses can push at once
 const SHARP = 1.5; // dots drawn for each one of the design, at most: more is not to be seen in soft colours, but is drawn all the time
 
@@ -42,11 +91,27 @@ float noise(vec3 p) {
 }
 `;
 
+/** What both have in common. form: how far it is turned, how round its gradient is, how much it swirls, and its grain. */
+const DRESS = `
+vec2 tilted(vec2 p, float turn) { return vec2(cos(turn) * p.x - sin(turn) * p.y, sin(turn) * p.x + cos(turn) * p.y); }
+float along(vec2 p, float uneven, vec4 form) {
+  uneven *= .5 * form.z;
+  return clamp(mix(.5 - .5 * (p.y + uneven), .88 * length(p) - .3 * uneven, form.y), 0., 1.);
+}
+vec4 ramp(vec4 tones[10], vec2 steps[${STEPS}], float down) {
+  vec4 c = tones[0];
+  for (int i = 1; i < ${STEPS}; i++) c = mix(c, tones[i], smoothstep(steps[i].x, steps[i].y, down));
+  return c;
+}`;
+
 const ORB = `
 precision highp float;
 uniform float size, time, seed, loud, busy; // busy: how many pushes there are
 uniform vec2 gone; // how far sounds have carried the colours
-uniform vec3 tones[6];
+${DRESS}
+uniform vec4 tones[10];
+uniform vec2 steps[${STEPS}];
+uniform vec4 form;
 uniform vec4 pushes[${PUSHES}]; // how far from its start, how far it reaches inwards and outwards, how strong
 uniform vec2 starts[${PUSHES}]; // the middle for a sound, the finger for a press
 ${NOISE}
@@ -77,31 +142,33 @@ void main() {
 
   // The colours lie in slanted patches that drift. A swell bends them like glass, and so does the edge of the ball.
   vec2 p = at * (.88 - .1 * loud + .16 * r * r + .3 * pow(r, 9.)) + steep * .5 * calm;
-  p = vec2(.93 * p.x - .37 * p.y, .37 * p.x + .93 * p.y);
+  p = tilted(p, form.x);
   vec2 far = p * vec2(.62, 1.02) + gone;
   vec2 q = vec2(noise(vec3(far + seed, slow)), noise(vec3(far + seed + 9.3, slow + 4.)));
-  p += q * 1.05;
+  p += q * 1.05 * form.z;
   if (high > .01) p += high * calm * .3 * vec2(noise(vec3(p * 2.1 + seed, slow * 2.)), noise(vec3(p * 2.1 - seed, slow * 2. + 5.))); // into streaks
   far = p * vec2(.68, 1.08) + gone;
-  float down = clamp(.5 - .5 * (p.y + .5 * noise(vec3(far * 1.1 - seed, slow * 1.3 + 2.))), 0., 1.);
-  vec3 color = mix(tones[0], tones[1], smoothstep(-.02, .34, down));
-  color = mix(color, tones[2], smoothstep(.28, .66, down));
-  color = mix(color, tones[3], smoothstep(.62, .98, down));
+  vec4 body = ramp(tones, steps, along(p, noise(vec3(far * 1.1 - seed, slow * 1.3 + 2.)), form));
+  vec3 color = body.rgb;
   float light = noise(vec3(far * .95 + seed * 2. + 3., slow * 1.2 + 7.)), shade = noise(vec3(far - seed + 15., slow * 1.1 + 1.));
   // Under a swell every colour turns into its next lighter one.
   float glow = high * calm + loud * .05;
-  color = mix(color, tones[5], .9 * smoothstep(-.06, .52, shade - .14 * at.y - .04 - glow * .26));
-  color = mix(color, tones[4], .95 * smoothstep(-.02, .5, light + .16 * at.x + .1 * at.y - .03 + glow * .08));
+  float dark = tones[9].a * smoothstep(-.06, .52, shade - .14 * at.y - .04 - glow * .26);
+  float lit = tones[8].a * smoothstep(-.02, .5, light + .16 * at.x + .1 * at.y - .03 + glow * .08);
+  color = mix(mix(color, tones[9].rgb, dark), tones[8].rgb, lit);
+  body.a = mix(mix(body.a, 1., dark), 1., lit); // both can be seen on a clear ball too
   float bright = dot(color, vec3(.3, .59, .11));
   color *= 1. + glow * (1. - bright) * (.25 + 1.3 * smoothstep(.3, .6, bright)); // and what is light flares up
 
   // Its edge catches the light on one side and falls into shade on the other.
   float edge = r * r * r * r, side = dot(at, vec2(-.55, .6)) + q.x * .5;
-  color = mix(color, tones[4], edge * .5 * smoothstep(.1, 1., side));
-  color = mix(color, tones[5], edge * .55 * smoothstep(.15, 1., -side));
+  lit = min(1., tones[8].a / .95) * edge * .5 * smoothstep(.1, 1., side);
+  dark = min(1., tones[9].a / .9) * edge * .55 * smoothstep(.15, 1., -side);
+  color = mix(mix(color, tones[8].rgb, lit), tones[9].rgb, dark);
+  body.a = mix(mix(body.a, 1., lit), 1., dark);
 
-  color += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) * .07; // a fine grain
-  float inside = smoothstep(1., 1. - 3. / size, r);
+  color += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) * .07 * form.w; // a fine grain
+  float inside = body.a * smoothstep(1., 1. - 3. / size, r);
   gl_FragColor = vec4(clamp(color, 0., 1.) * inside, inside);
 }`;
 
@@ -110,13 +177,10 @@ const PAIR = `
 precision highp float;
 uniform vec2 size;
 uniform float time, seed, apart, joined, flow, beat;
-uniform vec3 one[6], two[6];
+uniform vec4 one[10], two[10], formOne, formTwo;
+uniform vec2 stepsOne[${STEPS}], stepsTwo[${STEPS}];
 ${NOISE}
-vec3 ramp(vec3 tones[6], float down) {
-  vec3 c = mix(tones[0], tones[1], smoothstep(-.02, .34, down));
-  c = mix(c, tones[2], smoothstep(.28, .66, down));
-  return mix(c, tones[3], smoothstep(.62, .98, down));
-}
+${DRESS}
 
 void main() {
   vec2 at = (gl_FragCoord.xy - .5 * size) / (.5 * size.y);
@@ -129,10 +193,11 @@ void main() {
 
   // The colours lie in patches that drift, as in a single one. They run from the first to the second.
   vec2 p = at * .88 + n * r * (.16 * r * r + .3 * pow(r, 9.));
-  p = vec2(.93 * p.x - .37 * p.y, .37 * p.x + .93 * p.y);
+  vec4 form = mix(formOne, formTwo, smoothstep(-.5 * joined - .001, .5 * joined + .001, at.x));
+  p = tilted(p, form.x);
   vec2 gone = vec2(-flow, flow * .12), far = p * vec2(.62, 1.02) + gone;
   vec2 q = vec2(noise(vec3(far + seed, slow)), noise(vec3(far + seed + 9.3, slow + 4.)));
-  p += q * 1.05;
+  p += q * 1.05 * form.z;
   float wave = 0.; // of light, on the same way
   for (int i = 0; i < 2; i++) {
     float where = -2.3 + 4.9 * fract(beat + .5 * float(i)), x = at.x - where + .5 * q.y;
@@ -141,25 +206,46 @@ void main() {
   wave *= joined * smoothstep(1.02, .7, r);
   p.x -= wave * .22;
   far = p * vec2(.68, 1.08) + gone;
-  float down = clamp(.5 - .5 * (p.y + .5 * noise(vec3(far * 1.1 - seed, slow * 1.3 + 2.))), 0., 1.);
+  float down = along(p, noise(vec3(far * 1.1 - seed, slow * 1.3 + 2.)), form);
   float second = mix(step(0., at.x), smoothstep(-.5, .5, at.x + joined * (1.5 * q.x + .7 * q.y - .12)), smoothstep(0., .3, joined));
-  vec3 color = mix(ramp(one, down), ramp(two, down), second), high = mix(one[4], two[4], second), low = mix(one[5], two[5], second);
+  vec4 body = mix(ramp(one, stepsOne, down), ramp(two, stepsTwo, down), second), high = mix(one[8], two[8], second), low = mix(one[9], two[9], second);
+  vec3 color = body.rgb;
   float light = noise(vec3(far * .95 + seed * 2. + 3., slow * 1.2 + 7.)), shade = noise(vec3(far - seed + 15., slow * 1.1 + 1.));
   float glow = wave * .8;
-  color = mix(color, low, .9 * smoothstep(-.06, .52, shade - .14 * n.y * r - .04 - glow * .26));
-  color = mix(color, high, .95 * smoothstep(-.02, .5, light + .16 * n.x * r + .1 * n.y * r - .03 + glow * .1));
+  float dark = low.a * smoothstep(-.06, .52, shade - .14 * n.y * r - .04 - glow * .26);
+  float shine = high.a * smoothstep(-.02, .5, light + .16 * n.x * r + .1 * n.y * r - .03 + glow * .1);
+  color = mix(mix(color, low.rgb, dark), high.rgb, shine);
+  body.a = mix(mix(body.a, 1., dark), 1., shine);
   float bright = dot(color, vec3(.3, .59, .11));
   color *= 1. + glow * (1. - bright) * (.25 + 1.3 * smoothstep(.3, .6, bright));
 
   float edge = r * r * r * r, lit = dot(n * r, vec2(-.55, .6)) + q.x * .5;
-  color = mix(color, high, edge * .5 * smoothstep(.1, 1., lit));
-  color = mix(color, low, edge * .55 * smoothstep(.15, 1., -lit));
-  color += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) * .07;
-  float inside = smoothstep(0., -4. / size.y, d);
+  shine = min(1., high.a / .95) * edge * .5 * smoothstep(.1, 1., lit);
+  dark = min(1., low.a / .9) * edge * .55 * smoothstep(.15, 1., -lit);
+  color = mix(mix(color, high.rgb, shine), low.rgb, dark);
+  body.a = mix(mix(body.a, 1., shine), 1., dark);
+  color += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) * .07 * form.w;
+  float inside = body.a * smoothstep(0., -4. / size.y, d);
   gl_FragColor = vec4(clamp(color, 0., 1.) * inside, inside);
 }`;
 
-const toneOf = (look) => ORBS[look].flatMap((c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255));
+/** The numbers of an orb: 10 colours with how solid or strong each is, 8 times where one begins and ends to come in, and its shape. */
+function toneOf(look) {
+  const { stops, light, shade, ...shape } = openOrb(look), own = isOwn(look);
+  const tone = (colour, part) => [...[1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16) / 255), part / 100];
+  const steps = own ? [] : [0, 0, -.02, .34, .28, .66, .62, .98];
+  if (own) {
+    stops.forEach(({ at }, i) => {
+      const middle = (at + (stops[i - 1]?.at ?? at)) / 200, reach = Math.max(.004, ((at - (stops[i - 1]?.at ?? at)) / 200) * (shape.blend / 100));
+      steps.push(middle - reach, middle + reach);
+    });
+  }
+  const tones = stops.map((s) => tone(s.colour, s.solid)); // what is not used is like the last, and never comes in
+  while (tones.length < STEPS) { tones.push(tones.at(-1)); steps.push(2, 3); }
+  return [...tones.flat(), ...tone(light.colour, light.strong), ...tone(shade.colour, shade.strong), ...steps,
+    own ? (shape.angle * Math.PI) / 180 : Math.atan2(.37, .93), shape.round, shape.swirl / 100, shape.grain / 100, shape.speed / 100];
+}
+const TONES = 40, FORM = TONES + 2 * STEPS; // where the steps and the shape begin among them
 
 /** How strong a push still is: it comes up in a sixth of a second and sinks slowly. */
 const strength = ({ hit, age }) => hit.force * Math.min(1, age / .17) * Math.exp(-Math.max(0, age - .2) / .55);
@@ -168,15 +254,25 @@ const strength = ({ hit, age }) => hit.force * Math.min(1, age / .17) * Math.exp
 class Tones {
   melt = 1;
 
-  /** Whether they are other ones than before. */
-  wear(look) {
+  /** Whether they are other ones than before. At once is for while somebody changes them. */
+  wear(look, atOnce = false) {
     if (look === this.look) return false;
     this.goal = toneOf(look);
-    this.from = this.look && !still.matches ? this.now : this.goal;
+    this.from = this.look && !atOnce && !still.matches ? this.now : this.goal;
     this.now = this.from;
-    this.melt = this.look && !still.matches ? 0 : 1;
+    this.melt = this.look && !atOnce && !still.matches ? 0 : 1;
     this.look = look;
     return true;
+  }
+
+  /** How quickly they drift. */
+  get speed() { return this.now.at(-1); }
+
+  /** Hand them to the graphics card. */
+  paint(gl, tones, steps, form) {
+    gl.uniform4fv(tones, this.now.slice(0, TONES));
+    gl.uniform2fv(steps, this.now.slice(TONES, FORM));
+    gl.uniform4fv(form, this.now.slice(FORM, FORM + 4));
   }
 
   step(passed) {
@@ -225,10 +321,10 @@ class Orb {
     Orb.all = Orb.all.filter((orb) => orb !== this);
   }
 
-  wear(look, sound) {
+  wear(look, sound, atOnce) {
     this.sound = sound;
-    if (this.tones.wear(look)) {
-      this.node.className = "orb aura " + look;
+    if (this.tones.wear(look, atOnce)) {
+      putOn(this.node, "orb aura", look);
       this.draw();
     }
     Orb.go();
@@ -263,7 +359,7 @@ class Orb {
     // A sound takes the colours along, so they do not go back to where they were.
     const goal = 1 + this.loud * .4 + this.pushes.reduce((sum, push) => sum + strength(push), 0) * .5;
     this.speed += (goal - this.speed) * (1 - Math.exp(-passed / 120));
-    this.time += (this.speed * passed) / 1000;
+    this.time += (this.speed * this.tones.speed * passed) / 1000;
     this.tones.step(passed);
     this.draw();
   }
@@ -273,7 +369,7 @@ class Orb {
 
   draw() {
     const side = Math.round(this.canvas.clientWidth * Math.min(SHARP, devicePixelRatio || 1) * Orb.shown);
-    const tool = side && this.tones.now && brush("orb", ORB, ["size", "time", "seed", "loud", "busy", "gone", "tones", "pushes", "starts"]);
+    const tool = side && this.tones.now && brush("orb", ORB, ["size", "time", "seed", "loud", "busy", "gone", "tones", "steps", "form", "pushes", "starts"]);
     if (!tool) return;
     const { canvas, gl, at } = tool;
     if (canvas.width !== side || canvas.height !== side) canvas.width = canvas.height = side;
@@ -284,7 +380,7 @@ class Orb {
     gl.uniform1f(at.loud, this.loud);
     gl.uniform1f(at.busy, this.pushes.length);
     gl.uniform2fv(at.gone, this.gone);
-    gl.uniform3fv(at.tones, this.tones.now);
+    this.tones.paint(gl, at.tones, at.steps, at.form);
     const pushes = new Float32Array(PUSHES * 4).fill(1);
     for (let i = 0; i < PUSHES; i++) {
       const push = this.pushes[i], wide = push ? 1 - Math.exp(-push.age / .5) : 0;
@@ -350,7 +446,7 @@ class Pair {
     this.used = used;
     this.tones.forEach((tones, i) => {
       if (!tones.wear(looks[i])) return;
-      this.balls[i].className = "orb aura " + looks[i];
+      putOn(this.balls[i], "orb aura", looks[i]);
       other = true;
     });
     if (still.matches) {
@@ -368,7 +464,7 @@ class Pair {
       this.joined += this.swing * part;
     }
     const now = Math.min(1, Math.max(0, this.joined)), seconds = passed / 1000;
-    this.time += seconds;
+    this.time += seconds * (this.tones[0].speed + this.tones[1].speed) / 2;
     this.flow += seconds * .5 * now;
     this.beat = (this.beat + seconds * .3 * now) % 1;
     for (const tones of this.tones) tones.step(passed);
@@ -381,7 +477,7 @@ class Pair {
 
   draw() {
     const { clientWidth: wide, clientHeight: high } = this.canvas, sharp = Math.min(SHARP, devicePixelRatio || 1) * Orb.shown;
-    const tool = wide && this.tones[0].now && brush("pair", PAIR, ["size", "time", "seed", "apart", "joined", "flow", "beat", "one", "two"]);
+    const tool = wide && this.tones[0].now && brush("pair", PAIR, ["size", "time", "seed", "apart", "joined", "flow", "beat", "one", "two", "stepsOne", "stepsTwo", "formOne", "formTwo"]);
     if (!tool) return;
     const { canvas, gl, at } = tool, size = [Math.round(wide * sharp), Math.round(high * sharp)];
     if (canvas.width !== size[0] || canvas.height !== size[1]) [canvas.width, canvas.height] = size;
@@ -393,8 +489,8 @@ class Pair {
     gl.uniform1f(at.joined, Math.min(1, Math.max(0, this.joined)));
     gl.uniform1f(at.flow, this.flow);
     gl.uniform1f(at.beat, this.beat);
-    gl.uniform3fv(at.one, this.tones[0].now);
-    gl.uniform3fv(at.two, this.tones[1].now);
+    this.tones[0].paint(gl, at.one, at.stepsOne, at.formOne);
+    this.tones[1].paint(gl, at.two, at.stepsTwo, at.formTwo);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (this.canvas.width !== size[0] || this.canvas.height !== size[1]) [this.canvas.width, this.canvas.height] = size;
     const g = this.canvas.getContext("2d");

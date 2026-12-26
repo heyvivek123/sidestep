@@ -58,7 +58,7 @@ function render() {
   if (!c) return;
   document.title = c.name;
   $("picture").ariaLabel = `The screen of ${c.name}`;
-  $("waiting").className = `aura ${c.look}`;
+  putOn($("waiting"), "aura", c.look, true);
   $("waiting-name").textContent = c.name;
   const there = hasCursor(c), back = there && !c.main;
   $("go").disabled = there && c.main;

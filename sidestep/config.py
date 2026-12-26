@@ -9,6 +9,8 @@ import tempfile
 import uuid
 from pathlib import Path
 
+from .looks import LOOKS
+
 DEFAULTS = {
     "role": None,  # "host" owns the mouse and keyboard; "guest" is controlled
     "port": 24850,
@@ -23,6 +25,7 @@ DEFAULTS = {
     "edge_light": True,  # the light when the cursor crosses
     "auto_update": True,  # install new versions once nothing is in use
     "power": {},  # when this computer saves energy; see power.py
+    "orbs": [],  # host side: those that people made, each with an id, a name and its look; see looks.py
     "scenes": None,  # host side: see scenes.py. None until there is a computer to make examples for
     "scene": None,  # the one that is on, and what was set before
     "appearance": "light",  # or "dark" or "system"
@@ -34,11 +37,6 @@ DEFAULTS = {
     "devices": {},  # host side: id -> name, token, x, y, os and per-computer options
     "hosts": {},  # guest side: id -> name, token, fingerprint, address, port
 }
-
-
-# The gradients in ui/app.css. Every computer gets its own and keeps it.
-LOOKS = ("green", "ember", "pink", "amber", "sunset", "teal", "coral", "meadow",
-         "lagoon", "dusk", "graphite", "violet", "garnet", "aurora", "citrus", "pine")
 
 
 def pick_look(used):

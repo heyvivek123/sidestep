@@ -4,6 +4,8 @@ import asyncio
 import json
 import struct
 
+from . import looks
+
 VERSION = 3
 MAX_MESSAGE = 8 * 1024 * 1024
 MAX_HANDSHAKE = 16 * 1024
@@ -26,6 +28,7 @@ class Connection:
         self._timer = None
         self._last_motion = 0.0
         self.limit = MAX_HANDSHAKE
+        self.plain = False  # whether the other end knows only the gradients that Rybbon has
 
     def send(self, kind, **fields):
         """Queue a message. Pending mouse motion always goes out first."""
@@ -63,7 +66,8 @@ class Connection:
 
     def _write(self, message):
         if not self.writer.is_closing():
-            raw = json.dumps(message, separators=(",", ":")).encode()
+            text = json.dumps(message, separators=(",", ":"))
+            raw = (looks.plain(text) if self.plain else text).encode()
             self.writer.write(struct.pack(">I", len(raw)) + raw)
 
     async def receive(self, timeout=DEAD_AFTER):

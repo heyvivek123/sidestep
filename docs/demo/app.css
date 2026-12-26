@@ -299,6 +299,7 @@ button.screen.lifted { z-index: 3; scale: 1.08; cursor: grabbing; transition: sc
 /* One line for each thing a panel sets, with no box around them. The colours open under theirs */
 .panel .lines { padding: 0; margin-bottom: var(--s2); }
 .lines > * + * { border-top: 1px solid var(--line); }
+.looks { display: grid; gap: var(--s4); }
 .lines > .looks { padding: var(--s1) 4px var(--s5); border: 0; }
 .fold { display: flex; justify-content: space-between; width: 100%; min-height: 56px; padding: 0; border-radius: 0; color: inherit; font: inherit; }
 .fold:focus-visible { border-radius: var(--round-inner); }
@@ -349,7 +350,7 @@ button.screen.lifted { z-index: 3; scale: 1.08; cursor: grabbing; transition: sc
 .ends.orbs { width: 100%; max-width: 408px; margin: var(--s2) auto; }
 .end.ball { position: relative; display: grid; justify-items: center; gap: var(--s4); min-width: 0; border-radius: var(--round-tile); }
 .orb { position: relative; width: 100%; aspect-ratio: 1; overflow: hidden; border-radius: 50%; outline: 0; }
-.orb.drawn { background: none; }
+.orb.drawn { background: none !important; }
 .orb canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .ball .label { align-items: center; line-height: 1.25; }
 .ball .name { position: relative; display: flex; align-items: center; justify-content: center; gap: var(--s1); max-width: 100%; margin-bottom: -6px; padding: 6px 12px; border-radius: var(--round); transition: background .2s; }
@@ -397,7 +398,10 @@ button.screen.lifted { z-index: 3; scale: 1.08; cursor: grabbing; transition: sc
 .volume .dots { height: 16px; }
 .trouble { display: grid; gap: var(--s3); justify-items: start; padding: var(--s3) var(--s4); border-radius: var(--round-inner); background: var(--raised); }
 
-.looks { display: grid; grid-template-columns: repeat(8, auto); justify-content: space-between; gap: var(--s3) var(--s1); }
+.looks > [role] { display: grid; grid-template-columns: repeat(8, 24px); justify-content: space-between; gap: var(--s3) var(--s1); }
+.own-orbs { display: flex; gap: var(--s2); }
+.own-orbs button { flex: 1 1 auto; white-space: nowrap; min-height: 36px; padding: 0 var(--s2); }
+.panel .own-orbs .white, #scene .own-orbs .white { background: var(--raised); }
 .swatch { flex: none; width: 24px; height: 24px; min-height: 0; padding: 0; border-radius: 50%; }
 .swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--raised), 0 0 0 4px var(--ink); }
 .swatch:hover { scale: 1.15; }
@@ -569,6 +573,56 @@ progress::-webkit-progress-bar { background: var(--sunk); }
 progress::-webkit-progress-value { background: var(--lime); transition: width .5s linear; }
 progress::-moz-progress-bar { background: var(--lime); }
 
+/* Making an orb: the live one at the left, and what can be changed about it at the right */
+#maker { width: min(1040px, calc(100% - 32px)); outline: 0; }
+#maker[open] { grid-template-columns: 250px minmax(0, 1fr); gap: var(--s5) var(--s8); }
+#maker h3 { margin: 0; font-size: var(--text-body); font-weight: 500; }
+#maker > .row { grid-column: 1 / -1; }
+.making { display: grid; align-content: center; justify-items: center; gap: var(--s4); }
+.making .orb { width: 220px; margin-bottom: var(--s2); }
+.making input { text-align: center; }
+.parts { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: var(--s4); }
+.parts section { display: grid; align-content: start; gap: var(--s3); padding: var(--s4) var(--s5); border-radius: var(--round-tile); background: var(--raised); }
+.parts section:first-child { grid-column: 1 / -1; }
+.parts section > .row:first-child, .parts h3 { min-height: 32px; align-items: center; }
+.parts h3 { display: flex; }
+.parts .white { background: var(--ground); }
+.parts .plain:last-child { margin-right: calc(-1 * var(--s3)); }
+.parts .row .plain, .parts .row .white, .tint { min-height: 32px; }
+.parts section:nth-child(2) { align-content: stretch; grid-template-rows: auto 1fr; }
+.kinds, .tints { display: flex; gap: var(--s1); }
+.tints { margin-right: calc(-1 * var(--s3)); }
+.kinds { padding: 2px; border-radius: var(--round); background: var(--ground); }
+.kinds .plain, .kinds .plain:last-child { min-height: 28px; margin: 0; }
+.kinds [aria-pressed="true"] { background: var(--raised); color: var(--ink); }
+.tint { gap: 6px; padding: 0 var(--s3) 0 6px; font-weight: 400; color: var(--soft); }
+.tint .swatch { width: 18px; height: 18px; box-shadow: inset 0 0 0 1px var(--line); }
+.tint[aria-pressed="true"] { background: var(--ground); color: var(--ink); }
+/* What can be seen through has squares behind it */
+.ramp { position: relative; height: 34px; margin: 2px 11px; }
+.ramp > i { position: absolute; inset: 0 -11px; border-radius: var(--round); box-shadow: inset 0 0 0 1px var(--line); cursor: copy; }
+.ramp::before { content: ""; position: absolute; inset: 0 -11px; border-radius: var(--round); background: repeating-conic-gradient(var(--sunk) 0 25%, var(--raised) 0 50%) 0 0 / 12px 12px; }
+.ramp button { position: absolute; top: 50%; width: 22px; height: 22px; min-height: 0; margin: -11px; padding: 0; border: 3px solid var(--white); border-radius: 50%; box-shadow: 0 0 0 1px var(--rim), var(--shadow-small); cursor: grab; touch-action: none; }
+.ramp button[aria-pressed="true"] { z-index: 1; box-shadow: 0 0 0 2px var(--ink); scale: 1.2; }
+.colour { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: var(--s4); }
+.colour > div:last-child { display: grid; align-content: space-between; }
+.field { position: relative; min-height: 150px; border-radius: var(--round-inner); background-image: linear-gradient(transparent, #000), linear-gradient(90deg, #fff, transparent); cursor: crosshair; touch-action: none; }
+.field i { position: absolute; width: 18px; height: 18px; margin: -9px; border: 3px solid var(--white); border-radius: 50%; box-shadow: 0 0 0 1px var(--rim); pointer-events: none; }
+.parts .bar { display: grid; grid-template-columns: 4.4em minmax(0, 1fr) 4.2ch; align-items: center; gap: var(--s3); min-height: 32px; font-size: var(--text-button); }
+.parts .bar > .soft { text-align: right; font-variant-numeric: tabular-nums; }
+.parts .bar > input:not([type]) { grid-column: 2 / -1; min-height: 32px; font-size: var(--text-button); padding: 0 var(--s3); font-variant-numeric: tabular-nums; }
+.parts .bar.off { visibility: hidden; }
+input[type="range"].hue::-webkit-slider-runnable-track { height: 10px; background: linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+input[type="range"].hue::-webkit-slider-thumb { margin-top: -3px; background: var(--white); }
+input[type="range"].hue::-moz-range-track { height: 10px; background: linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+#maker > .end .danger { margin: 0 auto 0 calc(-1 * var(--s3)); }
+@media (max-width: 860px) {
+  #maker[open] { grid-template-columns: minmax(0, 1fr); }
+  .making .orb { width: 150px; }
+  .parts { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 480px) { .colour { grid-template-columns: minmax(0, 1fr); } #maker { padding: var(--s4); } }
+
 /* Overlays */
 dialog { width: min(440px, calc(100% - 32px)); padding: var(--s6); border: 0; border-radius: var(--round-card); background: var(--card); color: inherit; }
 dialog[open] { overflow: hidden auto; display: grid; gap: var(--s4); }
@@ -669,7 +723,7 @@ dialog ol { padding-left: var(--s5); display: grid; gap: var(--s1); }
 .pair { position: relative; grid-column: 1 / -1; aspect-ratio: 2.06; }
 .pair .orb { position: absolute; top: 0; left: .37%; width: auto; height: 100%; }
 .pair .orb + .orb { left: auto; right: .37%; }
-.pair.drawn .orb { background: none; }
+.pair.drawn .orb { background: none !important; }
 .pair canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 #camera-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); padding: var(--s1) 0; align-content: start; }
 #camera-side > .soft { min-height: 2.8em; }
