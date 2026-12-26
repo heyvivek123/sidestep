@@ -119,6 +119,19 @@ def test_cursor_is_unknown_on_the_lock_screen(backend, monkeypatch):
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="only macOS")
+def test_the_mouse_is_given_back_on_the_lock_screen(backend, monkeypatch):
+    if not backend.grab(lambda *a: None):
+        pytest.skip("no permission")
+    try:
+        assert backend.still_grabbed()
+        time.sleep(.6)
+        monkeypatch.setattr(type(backend), "locked", lambda self: True)
+        assert not backend.still_grabbed()
+    finally:
+        backend.ungrab()
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="only macOS")
 def test_screen_is_remembered_while_the_displays_sleep(backend, monkeypatch):
     from sidestep.backends import macos
     before = backend.screen()

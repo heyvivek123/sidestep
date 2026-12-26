@@ -89,6 +89,7 @@ class MacBackend:
 
     def __init__(self):
         self._tap = None
+        self._looked = 0.0  # when it was last checked that we still have the input
         self._awake = None
         self._held_buttons = []
         self._held_mods = set()
@@ -153,6 +154,8 @@ class MacBackend:
     def warp(self, x, y):
         Q.CGWarpMouseCursorPosition((x, y))
         self._position = (x, y)
+        if not self._tap:
+            Q.CGAssociateMouseAndMouseCursorPosition(True)  # or macOS ignores the mouse for the next quarter of a second
 
     def grab(self, emit):
         tap = _Tap(emit)
@@ -169,7 +172,12 @@ class MacBackend:
             Q.CGAssociateMouseAndMouseCursorPosition(True)
 
     def still_grabbed(self):
-        return True  # the tap switches itself back on
+        """Not on the lock screen, where the person needs the mouse and keyboard here, nor when macOS has ended the tap."""
+        now = time.monotonic()
+        if now - self._looked < 0.5:
+            return True
+        self._looked = now
+        return self._tap.alive() and not self.locked()
 
     def _flags(self):
         flags = 0
@@ -351,6 +359,12 @@ class _Tap:
         self.thread.start()
         self.ready.wait(2)
         return self.ok
+
+    def alive(self):
+        """macOS switches it off now and then, and for good when it takes the permission away."""
+        if not Q.CGEventTapIsEnabled(self.tap):
+            Q.CGEventTapEnable(self.tap, True)
+        return Q.CGEventTapIsEnabled(self.tap)
 
     def end(self):
         Q.CFRunLoopStop(self.loop)

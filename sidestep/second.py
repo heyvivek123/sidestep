@@ -181,6 +181,7 @@ class SecondScreen(ExtraScreen):
         self.status = "off"  # or "installing", "opening", "on"
         self._turns = 0  # how often it was turned on or off, to tell what is no longer wanted
         self._side = "right"  # of the desktop
+        self._lost = False  # whether the cursor had to leave the guest that this is a screen of
 
     def view(self):
         return {"able": bool(self.extra), "id": self.id, "status": self.status, "of": self.of, "lenders": self._lenders()}
@@ -220,6 +221,12 @@ class SecondScreen(ExtraScreen):
     def _begin(self, id_, of):
         self.end()
         self.id, self.of, self.status, self.host.notice = id_, of, "opening", None
+        self._lost = False
+
+    def cursor_lost(self):
+        """The connection dropped or this computer was locked. There is nothing for the cursor on a screen that is
+        covered, so it goes back to the guest as soon as it can."""
+        self._lost = self.covers()
 
     async def _start(self, link):
         turn = self._turns
@@ -259,8 +266,8 @@ class SecondScreen(ExtraScreen):
                 why = watch.detail
             if link and link.extra and watch and watch.status == "live":
                 fine, why = time.monotonic(), None
-                if self.status == "opening":
-                    self.status = "on"
+                if self.status == "opening" or self._lost and self.host.backend.cursor() and not self.host.backend.locked():
+                    self.status, self._lost = "on", False
                     if not self.host.active:
                         self.host.go_to_extra(link)
             elif self.status == "opening" and why:

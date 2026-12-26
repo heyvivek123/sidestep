@@ -328,6 +328,21 @@ def test_returns_when_the_screen_is_locked(pair, monkeypatch):
     assert not host.do("state", {})["error"]
 
 
+def test_a_lock_screen_that_shows_the_cursor_keeps_mouse_and_keyboard(pair, monkeypatch):
+    """As on a Mac, where the person may be typing a password."""
+    host, _ = pair
+    cross(host)
+    monkeypatch.setattr(host.backend, "still_grabbed", lambda: False)
+    monkeypatch.setattr(host.backend, "locked", lambda: True)
+    wait(lambda: active(host) is None)
+    assert not host.do("state", {})["error"]
+    tool(HOST, "mousemove", 999, 400)
+    time.sleep(.3)
+    assert active(host) is None
+    monkeypatch.undo()
+    wait(lambda: active(host))
+
+
 def test_options_apply(pair):
     host, guest = pair
     id_ = host.do("state", {})["devices"][0]["id"]
@@ -1234,6 +1249,13 @@ def test_the_host_as_a_second_screen_of_the_guest(pair, monkeypatch):
         wait(lambda: here() == mac and moves[-1][0] < 0)
         assert abs(moves[-1][0] + 300) < 3
     assert len(snips) == 2
+    # The connection drops for a moment. The screen of the host is covered, so the cursor goes back by itself.
+    monkeypatch.setattr("sidestep.second.GRACE", 6)  # as it is, since connecting again takes longer than one second
+    host.loop.call_soon_threadsafe(role.links[mac].connection.writer.close)
+    wait(lambda: here() is None)
+    wait(lambda: here() == mac)
+    assert view()["status"] == "on"
+    monkeypatch.setattr("sidestep.second.GRACE", 1)
     # The person wants the host back.
     tool(HOST, "key", "ctrl+alt+Escape")
     wait(lambda: view()["status"] == "off" and not extra.now and windows[-1] == (True, False))

@@ -1018,6 +1018,7 @@ class Host:
             self.sound.dropped(link)
             self.keep_awake()
         if self.active is link:
+            self.second.cursor_lost()
             self._go_local()  # never strand the user on a computer that is gone
         await link.connection.close()
 
@@ -1142,8 +1143,9 @@ class Host:
         """Take the input back when the system has stopped giving it to us."""
         if self.backend.still_grabbed():
             return
-        if not self.backend.cursor():
+        if not self.backend.cursor() or self.backend.locked():
             log("the screen was locked or a prompt opened; returning")
+            self.second.cursor_lost()
             self._go_local()
             return
         now = time.monotonic()
@@ -1155,6 +1157,7 @@ class Host:
             self._recaptures = []
             self._go_local()
             self.notice = (
+                "macOS would not let Rybbon hold the mouse, so the cursor came back." if self.backend.os_name == "macos" else
                 "Windows would not let Rybbon hold the mouse, so the cursor came back. If a program "
                 "running as administrator is open, such as Task Manager, minimise it and try again.")
 
@@ -1215,7 +1218,7 @@ class Host:
         else:
             if self._local_edge() != direction:
                 return
-            if self.config["stay_full_screen"] and self.backend.full_screen():
+            if self.backend.locked() or self.config["stay_full_screen"] and self.backend.full_screen():
                 return  # the next look at the edge asks again
             left, top, width, height = self.backend.screen()
             x, y = self.backend.cursor()
