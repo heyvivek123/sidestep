@@ -152,6 +152,7 @@ class WindowsBackend:
         volume.unmute()  # in case the last run ended before it could
         self._hooks = None
         self._parked = None
+        self._settled = self._moves = 0  # when it was last put there, and how often the mouse had moved by then
         self._secret_format = RegisterFormat("ExcludeClipboardContentFromMonitorProcessing")
         self._png_format = RegisterFormat("PNG")
 
@@ -186,12 +187,11 @@ class WindowsBackend:
         user32.SetCursorPos(int(x), int(y))
 
     def grab(self, emit):
-        width, height = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
-        self.warp(width // 2, height // 2)
         hooks = _Hooks(emit)
         if hooks.begin():
             self._hooks = hooks
-            self._parked = hooks.parked = self.cursor()
+            self._parked = user32.GetSystemMetrics(0) // 2, user32.GetSystemMetrics(1) // 2
+            self._park()
             return True
         hooks.end()
         return False
@@ -200,7 +200,19 @@ class WindowsBackend:
         """Windows can drop the hooks without a word. The cursor, which they hold
         in place, then starts to move."""
         here = self.cursor()
-        return bool(here and self._parked) and max(abs(a - b) for a, b in zip(here, self._parked)) <= 2
+        held = bool(here and self._parked) and max(abs(a - b) for a, b in zip(here, self._parked)) <= 2
+        if held and self._hooks and time.monotonic() - self._settled > 1 and self._hooks.seen["moves"] != self._moves:
+            self._park()
+        return held
+
+    def _park(self):
+        """Hold the cursor in the middle, and have Windows count from there. A last movement that got through while the
+        hooks were starting is otherwise part of every one after it, and pulls the cursor over there to that side. So
+        this comes after them, now and then again, and by way of another place, as Windows may skip one where it is."""
+        x, y = self._parked
+        self.warp(x + 1, y)
+        self.warp(x, y)
+        self._settled, self._moves = time.monotonic(), self._hooks.seen["moves"]
 
     def ungrab(self):
         if self._hooks:
@@ -439,9 +451,8 @@ class _Hooks:
         self.pressed = set()
         self.ready = threading.Event()
         self.ok = False
-        self.parked = None  # where the cursor is held
         self.moved_by_hand = 0.0  # when a mouse last moved
-        self.seen = dict.fromkeys(("moves", "right", "down", "programs", "away"), 0)  # for the log
+        self.seen = dict.fromkeys(("moves", "right", "down", "programs"), 0)  # for the log
 
     def begin(self):
         self.thread = threading.Thread(target=self._run, daemon=True)
@@ -455,7 +466,7 @@ class _Hooks:
         s = self.seen
         if s["moves"] or s["programs"]:
             print(f"Mouse: {s['moves']} moves, {s['right']} right and {s['down']} down in all, "
-                  f"{s['programs']} by other programs, {s['away']} while not held in place")
+                  f"{s['programs']} by other programs")
 
     def _run(self):
         self.tid = kernel32.GetCurrentThreadId()
@@ -483,7 +494,7 @@ class _Hooks:
             # Blocked moves never land, so the offset from the cursor is the movement.
             here = w.POINT()
             if GetCursorPos(ctypes.byref(here)):
-                self._moved(info.pt.x - here.x, info.pt.y - here.y, info.flags & 1, (here.x, here.y))
+                self._moved(info.pt.x - here.x, info.pt.y - here.y, info.flags & 1)
         elif message == 0x020A:
             self.emit("scroll", 0, high)
         elif message == 0x020E:
@@ -493,7 +504,7 @@ class _Hooks:
             self.emit("button", name or ("back" if high == 1 else "forward"), down)
         return 1
 
-    def _moved(self, dx, dy, by_program, here):
+    def _moved(self, dx, dy, by_program):
         """A program that moves the cursor along with the person would pull it to one side on the other computer."""
         now, seen = time.monotonic(), self.seen
         if by_program and now - self.moved_by_hand < 1:
@@ -501,9 +512,6 @@ class _Hooks:
             return
         if not by_program:
             self.moved_by_hand = now
-        if self.parked and here != self.parked:
-            seen["away"] += 1
-            user32.SetCursorPos(*self.parked)
         if dx or dy:
             seen["moves"] += 1
             seen["right"] += dx

@@ -2,6 +2,7 @@
 
 import io
 import sys
+import threading
 import time
 
 import pytest
@@ -127,11 +128,42 @@ def test_the_hand_moves_the_other_cursor_and_nothing_else(backend):
         assert len(moves) >= 200 and all(abs(sum(m[i] for m in moves)) <= 2 for i in (0, 1))
         assert backend.still_grabbed()
         seen.clear()
-        hooks._moved(5, 0, 0, hooks.parked)
-        hooks._moved(3, -1, 1, hooks.parked)
+        hooks._moved(5, 0, 0)
+        hooks._moved(3, -1, 1)
         assert seen == [("motion", 5, 0)]
     finally:
         backend.ungrab()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="only Windows")
+def test_a_hand_that_goes_on_while_crossing_does_not_pull(backend):
+    """The mouse moves right the whole time that it is being captured. After that, back and forth adds up to nothing."""
+    pulls = []
+    for _ in range(12):
+        seen, going = [], threading.Event()
+        going.set()
+
+        def push():
+            while going.is_set():
+                backend._mouse(0x0001, 7, -2)
+        hand = threading.Thread(target=push)
+        hand.start()
+        try:
+            assert backend.grab(lambda *event: seen.append(event))
+            going.clear()
+            hand.join()
+            time.sleep(.05)
+            seen.clear()
+            for sign in (1, -1) * 10:
+                backend._mouse(0x0001, sign, sign)
+            time.sleep(.05)
+            pulls.append(tuple(sum(e[i] for e in seen if e[0] == "motion") for i in (1, 2)))
+        finally:
+            going.clear()
+            hand.join()
+            backend.ungrab()
+    print("pulls", pulls)
+    assert all(max(map(abs, pull)) <= 2 for pull in pulls)
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="only Windows hides the cursor")
