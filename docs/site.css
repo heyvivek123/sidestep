@@ -291,8 +291,9 @@ main > .page-head + * { margin-top: 0; }
 .systems { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); align-items: start; }
 .page-head:has(#elsewhere:not([hidden])) + .systems .button { display: none; } /* a phone has no use for the files */
 .system { display: grid; gap: var(--s6); }
-.tile span { color: inherit; font-weight: 500; }
-.tile { display: grid; place-content: center; justify-items: center; text-wrap: balance; gap: var(--s2); height: clamp(220px, 22vw, 320px); padding: var(--s6); border-radius: var(--round-card); }
+.which { display: grid; justify-items: center; gap: var(--s2); text-align: center; text-wrap: balance; }
+.which .orb { width: clamp(190px, 17vw, 260px); margin-bottom: var(--s4); }
+.which span { color: var(--soft); }
 .steps { padding: 0; list-style: none; counter-reset: step; }
 .steps li { counter-increment: step; display: grid; grid-template-columns: var(--s8) 1fr; padding: var(--s4) 0; border-top: 1px solid var(--line); }
 .steps li::before { content: counter(step); color: var(--soft); }
@@ -446,7 +447,7 @@ main > .page-head + * { margin-top: 0; }
 /* A contrast theme of Windows, see shared.css. */
 @media (forced-colors: active) {
   .face { border: 0; forced-color-adjust: none; }
-  .groove, .tag, .tile, .window, #elsewhere, .name { border: 1px solid; }
+  .groove, .tag, .window, #elsewhere, .name { border: 1px solid; }
   #chapters .now h3 button { outline: 3px solid Highlight; outline-offset: -3px; }
 }
 

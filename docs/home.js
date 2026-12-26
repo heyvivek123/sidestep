@@ -8,8 +8,6 @@ function svg(tag, attributes) {
 }
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 const within = (v, least, most) => Math.min(most, Math.max(least, v));
-/** Call seen with whether any of it is on the screen, whenever that changes. In a busy moment several changes come at once. */
-const whenSeen = (node, seen, threshold = 0) => new IntersectionObserver((all) => seen(all.at(-1).isIntersecting), { threshold }).observe(node);
 
 /* The light where the cursor crosses. It has the shape, colours and timing of sidestep/light.py. */
 
@@ -379,31 +377,6 @@ follow();
 tabs.forEach((tab, i) => {
   tab.onclick = () => scrollTo({ top: tour.offsetTop + step() * (i + .3), behavior: still.matches ? "auto" : "smooth" });
 });
-
-/* Balls of colour as in the app. They are fetched only where they are shown. */
-
-/** What orbs.js needs from the app's own code. */
-function el(tag, props = {}, ...children) {
-  const node = Object.assign(document.createElement(tag), props);
-  node.append(...children);
-  return node;
-}
-
-/** One that drifts by itself, and that a finger or the mouse pushes about. If it is calm, only a press does. */
-function ball(seed, look, place, calm) {
-  const orb = new Orb(seed);
-  orb.wear(look, null);
-  orb.node.onpointerdown = (e) => orb.press(e);
-  // Once when the mouse moves onto it, but not when it only rolls by under one that stands still.
-  let over = false;
-  orb.node.onpointermove = (e) => { if (!calm && e.pointerType === "mouse" && !over) { over = true; orb.press(e); } };
-  orb.node.onpointerleave = () => { over = false; };
-  whenSeen(place || orb.node, (seen) => {
-    orb.node.classList.toggle("unseen", !seen); // nothing is drawn out of sight
-    if (seen) Orb.go();
-  });
-  return orb;
-}
 
 // The three scenes that Rybbon starts with, and what someone may have added, up to the twelve there is room for. Each has its own colours.
 const SCENES = [

@@ -183,3 +183,36 @@ addEventListener("pointermove", (e) => {
   const moves = e.getCoalescedEvents?.() ?? [];
   for (const move of moves.length ? moves : [e]) points.push({ x: move.clientX + 7, y: move.clientY + 11, at });
 }, { passive: true });
+
+/* Balls of colour as in the app. orbs.js, which draws them, is only fetched where they are shown. */
+
+/** What orbs.js needs from the app's own code. */
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+/** Call seen with whether any of it is on the screen, whenever that changes. In a busy moment several changes come at once. */
+const whenSeen = (node, seen, threshold = 0) => new IntersectionObserver((all) => seen(all.at(-1).isIntersecting), { threshold }).observe(node);
+
+/** One that drifts by itself, and that a finger or the mouse pushes about. If it is calm, only a press does. */
+function ball(seed, look, place, calm) {
+  const orb = new Orb(seed);
+  orb.wear(look, null);
+  orb.node.onpointerdown = (e) => orb.press(e);
+  // Once when the mouse moves onto it, but not when it only rolls by under one that stands still.
+  let over = false;
+  orb.node.onpointermove = (e) => { if (!calm && e.pointerType === "mouse" && !over) { over = true; orb.press(e); } };
+  orb.node.onpointerleave = () => { over = false; };
+  whenSeen(place || orb.node, (seen) => {
+    orb.node.classList.toggle("unseen", !seen); // nothing is drawn out of sight
+    if (seen) Orb.go();
+  });
+  return orb;
+}
+
+// Where a page has a round gradient for one of them, it takes its place. orbs.js has been read by then.
+addEventListener("DOMContentLoaded", () => {
+  for (const [i, plain] of document.querySelectorAll("[data-ball]").entries()) plain.replaceWith(ball(11 + 20 * i, plain.dataset.ball, null, true).node);
+});
