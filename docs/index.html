@@ -22,11 +22,11 @@
   if (document.referrer.startsWith(location.origin)) document.documentElement.classList.add("inside");
 </script>
 <link rel="stylesheet" href="demo/shared.css?v=c79e420e">
-<link rel="stylesheet" href="site.css?v=aa1419e0">
+<link rel="stylesheet" href="site.css?v=061272da">
 <script src="site.js?v=51e23917" defer></script>
 <script src="demo/graphs.js?v=c69609ac" defer></script>
 <script src="demo/devices.js?v=830a748e" defer></script>
-<script src="home.js?v=48451430" defer></script>
+<script src="home.js?v=cca7e3da" defer></script>
 <script src="lock.js?v=66e3e511" defer></script>
 </head>
 <body>
@@ -86,6 +86,17 @@
   </div>
 </section>
 
+<section class="balls" id="extend">
+  <header class="wrap"><h2>Use a second screen</h2><p class="lead">Your PC gets the MacBook as one more screen, or your Mac gets the PC’s monitor. <span class="wide">Then move the cursor across.</span></p></header>
+  <div class="wrap">
+    <div class="desk">
+      <div class="stand"></div>
+      <div class="use" data-id="pc"><b>Windows PC</b><button class="button white" type="button" aria-pressed="false" aria-label="Use the Windows PC as second screen"><span class="wide">Use as second screen</span><span class="narrow">Second screen</span></button></div>
+      <div class="use" data-id="mac"><b>MacBook</b><button class="button white" type="button" aria-pressed="false" aria-label="Use the MacBook as second screen"><span class="wide">Use as second screen</span><span class="narrow">Second screen</span></button></div>
+    </div>
+  </div>
+</section>
+
 <section class="balls" id="routes">
   <header class="wrap"><h2>Share sound</h2><p class="lead">Your PC plays through the MacBook’s earphones, or the other way round. <span class="wide">The microphone can cross too.</span></p></header>
   <div class="routes wrap"></div>
@@ -120,14 +131,6 @@
   <h2>There’s more</h2>
   <p class="lead ask">Press a button to see what else Rybbon does.</p>
   <div class="capsules">
-    <article class="capsule" data-orb="teal">
-      <div class="groove"><div class="trail teal"><h3>Second screen</h3></div><button class="sign" aria-expanded="false" aria-controls="capsule-1" aria-label="Show Second screen"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="12" height="9" rx="2"/><path d="M17 9h2.5a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2"/></svg></button></div>
-      <div class="told" id="capsule-1">
-        <svg class="lines" viewBox="0 0 400 220" aria-hidden="true"><rect x="1" y="1" width="192" height="168" rx="24" pathLength="1"/><path d="M97 169v50M57 219h80" pathLength="1"/><rect x="207" y="1" width="192" height="168" rx="24" pathLength="1"/><path d="M303 169v50M263 219h80" pathLength="1"/><path d="M193 53h-54a14 14 0 0 0-14 14v36a14 14 0 0 0 14 14h54" pathLength="1"/><path d="M207 53h54a14 14 0 0 1 14 14v36a14 14 0 0 1-14 14h-54" pathLength="1"/><circle class="lit" cx="275" cy="85" r="8"/></svg>
-        <b aria-hidden="true">Second screen</b>
-        <p>The MacBook becomes another screen of the PC, or the PC’s monitor one of the MacBook.</p>
-      </div>
-    </article>
     <article class="capsule" data-orb="green">
       <div class="groove"><div class="trail green"><h3>Quick panel</h3></div><button class="sign" aria-expanded="false" aria-controls="capsule-2" aria-label="Show Quick panel"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8 9h8M8 14h3"/><circle cx="15.5" cy="14" r="1.6"/></svg></button></div>
       <div class="told" id="capsule-2">

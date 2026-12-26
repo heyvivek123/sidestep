@@ -578,11 +578,136 @@ function sorting(node) {
   whenSeen(node, (now) => { if (now !== seen) { seen = now; next(1200); } }, .4);
 }
 
-/** Files on their way, both ways that sound can go, and the scenes. */
+/** Two computers as orbs, and a button for each that makes it the second screen of the other. Then the screens come out of a blur
+    around the orbs, and that of the main one grows like water until it covers both, for they are one desk now. The mouse goes
+    into them, and from one to the other as it does with Rybbon. */
+function extend(node) {
+  const stand = node.querySelector(".stand"), buttons = [...node.querySelectorAll(".use button")];
+  const AT = { pc: [264, 166, 500, 300], mac: [742, 219, 420, 258] }; // the middle of each screen, and its size, as in site.css
+  const [SIZE, LEVEL, ALL] = [250, 178, [483, 180, 1230]]; // of the orbs, how high both are, and where the one that covers all is
+  const parts = {}, picked = { pc: any(["teal", "lagoon", "violet"]), mac: any(["sunset", "ember", "citrus"]) };
+  for (const id of ["pc", "mac"]) {
+    const own = el("div", { className: "flood" }), other = el("canvas", { className: "flood" }), orb = ball(id === "pc" ? 23 : 35, picked[id], node, true);
+    own.append(orb.node);
+    const view = el("div", { className: id }, el("div", { className: "soft-edge" }, own), el("div", { className: "soft-edge" }, other));
+    view.insertAdjacentHTML("beforeend", '<svg class="inner" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 2.6v16.6l4.4-4 2.8 6.3 2.9-1.3-2.8-6.2h6z"/></svg>');
+    const [shell, frame] = [el("div", { className: "shell " + id }), el("div", { className: "ring-of " + id })];
+    parts[id] = { own, other, orb, view, shell, frame, arrow: view.lastChild };
+    stand.append(shell, view, frame);
+    // The other screen shows the same picture, so it is only copied.
+    const draw = orb.draw.bind(orb);
+    orb.draw = () => { draw(); if (id === main && swell) copy(); };
+  }
+  let main = null, next = null, shown = 0, swell = 0, clock = 0, last = 0, going = false, fit = 1;
+
+  function copy() {
+    const from = parts[main].orb.canvas, { other } = parts[OTHER[main]];
+    if (other.width !== from.width) other.width = other.height = from.width;
+    const g = other.getContext("2d");
+    g.globalCompositeOperation = "copy";
+    if (from.width) g.drawImage(from, 0, 0);
+  }
+
+  const mix = (a, b, t) => a + (b - a) * t, gentle = (t) => (t < .5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2);
+  /** A drop: a circle in the middle of a flood, whose edge is never quite still. */
+  const drop = (r, wave) => `polygon(${Array.from({ length: 72 }, (_, i) => {
+    const a = i / 36 * Math.PI, far = r * (1 + wave * (.55 * Math.sin(2 * a + clock * 1.7) + .3 * Math.sin(3 * a - clock * 2.3) + .15 * Math.sin(5 * a + clock * 1.2)));
+    return `${(260 + far * Math.cos(a)).toFixed(1)}px ${(260 + far * Math.sin(a)).toFixed(1)}px`;
+  }).join()})`;
+  /** Put a flood there, seen from the corner of its screen. While it is on its way, its edge is soft and waves. */
+  function pour(flood, [x, y, wide], [cx, cy, w, h], busy) {
+    const wave = .075 * busy, full = wide * (1 + wave * 1.5);
+    flood.style.transform = `translate(${x - full / 2 - cx + w / 2}px, ${y - full / 2 - cy + h / 2}px) scale(${full / 520})`;
+    flood.style.clipPath = busy ? drop(260 * wide / full, wave) : "";
+    flood.parentNode.style.filter = busy > .03 ? `blur(${(12 * busy).toFixed(1)}px)` : "";
+  }
+
+  /** How much of what happens between these two moments has happened. It begins and ends slowly. */
+  const slow = (from, to) => (1 - Math.cos(Math.PI * within((shown - from) / (to - from), 0, 1))) / 2;
+
+  function lay() {
+    const see = slow(0, .8), big = gentle(swell), busy = swell > 0 && swell < 1 ? Math.sin(Math.PI * swell) ** .8 : 0;
+    const dip = 1 - .05 * Math.sin(Math.PI * shown), places = {};
+    for (const id in parts) {
+      const [x, y] = AT[id], level = mix(LEVEL, y, see);
+      places[id] = id === main ? [mix(x, ALL[0], big), mix(level, ALL[1], big), mix(SIZE * dip, ALL[2], big)] : [x, level, SIZE * dip * (1 - .06 * big)];
+    }
+    const room = 70 * Math.max(0, 1 - see * 1.1); // nothing is cut off before its screen is there
+    for (const id in parts) {
+      const { own, other, view, shell, frame } = parts[id], first = id === main;
+      // First the glass, like a light behind the orb, then the frame around it, and the foot comes down from it at last.
+      for (const [one, from, to] of [[shell, 0, .75], [frame, .2, .9]]) {
+        const there = slow(from, to);
+        Object.assign(one.style, { opacity: there, scale: .8 + .2 * slow(0, .9), filter: there < 1 ? `blur(${((1 - there) * 26).toFixed(1)}px)` : "" });
+      }
+      shell.style.setProperty("--foot", slow(.55, 1));
+      view.style.clipPath = `inset(${-room}px round ${20 + room}px)`;
+      own.hidden = !first && swell === 1; // covered, so it need not be drawn
+      other.hidden = first || !swell;
+      pour(own, places[id], AT[id], first ? busy : 0);
+      if (!other.hidden) pour(other, places[main], AT[id], busy);
+    }
+  }
+
+  function step(time) {
+    const past = Math.min(.05, (time - last) / 1000);
+    last = time;
+    clock += past;
+    const on = next && next === main;
+    const towards = (v, up, seconds) => within(v + (up ? past : -past) / seconds, 0, 1);
+    if (on) {
+      shown = towards(shown, true, 1.7);
+      if (shown > .52) swell = towards(swell, true, 1.7);
+    } else {
+      swell = towards(swell, false, 1.15);
+      if (!next && swell < .3) shown = towards(shown, false, 1.3);
+      if (!swell && (next || !shown)) main = next;
+    }
+    lay();
+    going = main !== next || (on ? swell < 1 : shown > 0);
+    if (going) requestAnimationFrame(step);
+  }
+
+  /** From now on that one is the second screen, or none is. */
+  function use(id) {
+    next = id && OTHER[id];
+    if (!shown) main = next;
+    for (const button of buttons) button.setAttribute("aria-pressed", button.parentNode.dataset.id === id);
+    if (!next) node.classList.remove("inside");
+    if (still.matches) {
+      main = next;
+      shown = swell = next ? 1 : 0;
+      lay();
+      if (main) copy();
+    } else if (!going) {
+      going = true;
+      last = performance.now();
+      requestAnimationFrame(step);
+    }
+  }
+  for (const button of buttons) button.onclick = () => use(button.getAttribute("aria-pressed") === "true" ? null : button.parentNode.dataset.id);
+
+  // The mouse is in a screen, or behind the edges between the two. Each of them shows the part of the arrow that is on it.
+  node.onpointermove = (e) => {
+    if (e.pointerType !== "mouse") return;
+    const { left, top } = stand.getBoundingClientRect(), x = (e.clientX - left) / fit, y = (e.clientY - top) / fit;
+    const on = ([cx, cy, w, h], beside = 0) => Math.abs(x - cx) <= w / 2 + beside && Math.abs(y - cy) <= h / 2;
+    const inside = !!next && next === main && swell > .6 && (on(AT.pc) || on(AT.mac) || (on(AT.pc, 18) && on(AT.mac, 18)));
+    node.classList.toggle("inside", inside);
+    if (inside) for (const id in parts) parts[id].arrow.style.transform = `translate(${x - AT[id][0] + AT[id][2] / 2 - 5.6}px, ${y - AT[id][1] + AT[id][3] / 2 - 2.9}px)`;
+  };
+  node.onpointerleave = () => node.classList.remove("inside");
+
+  new ResizeObserver(() => node.style.setProperty("--fit", fit = node.clientWidth / 985)).observe(node);
+  lay();
+}
+
+/** Files on their way, the second screen, both ways that sound can go, and the scenes. */
 function colour() {
   document.querySelector(".routes").append(route(["Playing on", "Heard on"], 11, colours),
     route(["Microphone on", "Used on"], 31, colours.slice(2), true));
   sorting($("tray"));
+  extend(document.querySelector(".desk"));
   fillTray();
   const ring = document.querySelector("#switch .orbit");
   // Whether the ring is on the screen counts for all of them: Safari loses sight of single ones that go round in space.
