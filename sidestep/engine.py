@@ -10,6 +10,7 @@ import contextlib
 import io
 import itertools
 import json
+import math
 import socket
 import subprocess
 import sys
@@ -27,7 +28,7 @@ from .power import Power
 from .protocol import Connection, ProtocolError
 from .scenes import SceneError, Scenes
 from .screens import ScreenError, Screens
-from .second import SINCE, LentScreen, SecondScreen, main_screen
+from .second import SINCE, LentScreen, SecondScreen, all_screens, main_screen
 from .webcam import Webcam
 from .sound import ROUTES, GuestSound, HostSound
 from .transfers import MAX_IMAGE, Offer, Transfers, check_files
@@ -41,6 +42,7 @@ PAIRING_ATTEMPTS = 5
 DIRECTIONS = {"left": (-1, 0), "right": (1, 0), "up": (0, -1), "down": (0, 1)}
 MODIFIER_KEYS = {side + end for side in ("Control", "Shift", "Alt", "Meta") for end in ("Left", "Right")}
 CORNER = 48  # pixels
+INSET = 4  # pixels from the edge, where the cursor comes in
 AWAY = 40  # pixels from the edge it came in by, from where the cursor may go back as quickly as anywhere else
 GO_BACK = 0.5  # seconds at that edge until then, as a hand that has just pushed often springs back a little
 OWN = ("clipboard", "share_screen", "auto_update")  # up to each computer
@@ -469,7 +471,40 @@ class Engine:
         task.add_done_callback(lambda t: t in self._tasks and self._tasks.remove(t))
 
 
-class Link:
+class Monitors:
+    """The monitors of a computer. They need not be the same size, nor level."""
+
+    parts = ()  # each as (left, top, width, height), the main one first
+
+    def part(self, x, y):
+        """The screen with this point, if it is on one."""
+        return next((p for p in self.parts if p[0] <= x < p[0] + p[2] and p[1] <= y < p[1] + p[3]), None)
+
+    def nearest(self, x, y):
+        """The screen with this point, or else the closest."""
+        away = lambda at, start, size: max(start - at, at - start - size + 1, 0)
+        return min(self.parts, key=lambda p: away(x, p[0], p[2]) ** 2 + away(y, p[1], p[3]) ** 2)
+
+    def inside(self, x, y, part=None):
+        """The closest point that is on a screen, or on that one."""
+        left, top, width, height = part or self.nearest(x, y)
+        # Up to the very end of its last pixel, or a slow cursor would never reach the screen next to it.
+        return clamp(x, left, left + width - .001), clamp(y, top, top + height - .001)
+
+    def entry(self, direction, fx, fy):
+        """Where a cursor going that way comes in, at this part of the whole width or height."""
+        dx, dy = DIRECTIONS[direction]
+        axis, on, forward = (1, fy, dx > 0) if dx else (0, fx, dy > 0)  # it can be anywhere along this axis
+        start, end = min(p[axis] for p in self.parts), max(p[axis] + p[axis + 2] for p in self.parts)
+        at, other = start + on * (end - start), 1 - axis
+        facing = lambda p: p[other] if forward else -(p[other] + p[other + 2])
+        there = [p for p in self.parts if p[axis] <= at < p[axis] + p[axis + 2]]
+        part = min(there, key=facing) if there else min(self.parts, key=lambda p: max(p[axis] - at, at - p[axis] - p[axis + 2]))
+        inside = part[other] + INSET if forward else part[other] + part[other + 2] - 1 - INSET
+        return self.inside(*((at, inside) if other else (inside, at)), part)
+
+
+class Link(Monitors):
     """Host side: one connected guest."""
 
     def __init__(self, connection, device_id, options, screen, version):
@@ -498,21 +533,6 @@ class Link:
 
     def _fits(self, part):
         return part and min(part[:2]) >= 0 and min(part[2:]) > 0 and part[0] + part[2] <= self.width and part[1] + part[3] <= self.height
-
-    def part(self, x, y):
-        """The screen with this point, if it is on one."""
-        return next((p for p in self.parts if p[0] <= x < p[0] + p[2] and p[1] <= y < p[1] + p[3]), None)
-
-    def nearest(self, x, y):
-        """The screen with this point, or else the closest."""
-        away = lambda at, start, size: max(start - at, at - start - size + 1, 0)
-        return min(self.parts, key=lambda p: away(x, p[0], p[2]) ** 2 + away(y, p[1], p[3]) ** 2)
-
-    def inside(self, x, y, part=None):
-        """The closest point that is on a screen, or on that one."""
-        left, top, width, height = part or self.nearest(x, y)
-        # Up to the very end of its last pixel, or a slow cursor would never reach the screen next to it.
-        return clamp(x, left, left + width - .001), clamp(y, top, top + height - .001)
 
 
 def _whole(values, count):
@@ -566,7 +586,8 @@ class Host:
         self.notice = None  # why the cursor last had to come back
         self._recaptures = []  # when capturing had to be started again
         self._cursor = self._cursor_was = None
-        self._measured = 0.0  # when the screen was last measured
+        self._own = Monitors()  # of this computer
+        self._measured = 0.0  # when they were last measured
         self._room = self._moved = 0  # pixels to the nearest edge; when the cursor last moved
         self._crossing = None  # (direction, timer) while pushing against an edge
         self._way_back = None  # the edge the cursor has just come in by
@@ -1118,15 +1139,12 @@ class Host:
     def _local_edge(self):
         now = time.monotonic()
         if now - self._measured > 0.5:  # asking every time is slow
-            self._screen, self._measured = self.backend.screen(), now
-        left, top, width, height = self._screen
+            self._own.parts, self._measured = all_screens(self.backend), now
         cursor = self._cursor = self.backend.cursor()
         # Neither is known while the computer is locked, asleep or changing displays.
-        if not cursor or width <= 0 or height <= 0:
+        if not cursor or any(min(part[2:]) <= 0 for part in self._own.parts):
             return None
-        x, y = cursor[0] - left, cursor[1] - top
-        self._room = min(x, y, width - x, height - y)
-        return self._way_out(x, y, width, height)
+        return self._way_out(*cursor, self._own)
 
     def _pace(self):
         """How long until the cursor needs another look: often only where it could cross soon."""
@@ -1168,35 +1186,31 @@ class Host:
         for name in list(self.keys):
             self._on_key(link, name, False)
 
-    @staticmethod
-    def _edge(x, y, width, height):
-        # The far edge can sit a fraction of a pixel past the last whole one (macOS).
-        if x < 1:
-            return "left"
-        if x >= width - 1:
-            return "right"
-        if y < 1:
-            return "up"
-        if y >= height - 1:
-            return "down"
-        return None
-
-    def _way_out(self, x, y, width, height):
-        """The edge the cursor is pressing, unless it is in a corner and those are ignored."""
-        if self._way_back and {"left": x, "right": width - x, "up": y, "down": height - y}[self._way_back] > AWAY:
+    def _way_out(self, x, y, monitors):
+        """The edge that the cursor is pressing, if it leads to another computer. In a corner there are two to choose
+        from, unless those are ignored."""
+        left, top, width, height = monitors.nearest(x, y)
+        room = {"left": x - left, "right": left + width - x, "up": y - top, "down": top + height - y}
+        self._room = min(room.values())
+        if self._way_back and room[self._way_back] > AWAY:
             self._way_back = None
-        edge = self._edge(x, y, width, height)
-        along, length = (y, height) if edge in ("left", "right") else (x, width)
-        if edge and self.config["ignore_corners"] and not CORNER <= along < length - CORNER:
-            return None
-        return edge
+        for edge, (dx, dy) in DIRECTIONS.items():
+            # The far edge can sit a fraction of a pixel past the last whole one (macOS).
+            if room[edge] >= 1 if edge in ("left", "up") else room[edge] > 1:
+                continue
+            sides = ("up", "down") if dx else ("left", "right")
+            if self.config["ignore_corners"] and min(room[side] for side in sides) < CORNER:
+                continue
+            if self._neighbour(edge) and not monitors.part(x + 2 * dx, y + 2 * dy):  # or its next monitor is there
+                return edge
+        return None
 
     def _push(self, direction):
         """Cross over once the cursor has pressed the same edge for the set delay."""
         if self._crossing and self._crossing[0] == direction:
             return
         self._cancel_crossing()
-        if direction and not self.locked and self._neighbour(direction):
+        if direction and not self.locked:
             delay = max(self.config["edge_delay_ms"] / 1000, GO_BACK if direction == self._way_back else 0)
             timer = self.engine.loop.call_later(delay, self._cross, direction)
             self._crossing = (direction, timer)
@@ -1213,26 +1227,20 @@ class Host:
         if not target or self.locked or self.buttons or (not self.active and self.backend.buttons_down()):
             return
         if self.active:
-            left, top, width, height = self.active.nearest(self.x, self.y)
-            fx, fy = (self.x - left) / width, (self.y - top) / height
+            here, x, y = self.active, self.x, self.y
         else:
             if self._local_edge() != direction:
                 return
             if self.backend.locked() or self.config["stay_full_screen"] and self.backend.full_screen():
                 return  # the next look at the edge asks again
-            left, top, width, height = self.backend.screen()
-            x, y = self.backend.cursor()
-            fx, fy = (x - left) / width, (y - top) / height
-        width, height = (
-            self.backend.screen()[2:] if target == "local" else (target.width, target.height))
-        # Arrive just inside the facing edge, at the same relative height or width.
-        inset = 4
-        x = {"left": width - 1 - inset, "right": inset}.get(direction, fx * width)
-        y = {"up": height - 1 - inset, "down": inset}.get(direction, fy * height)
+            here, (x, y) = self._own, self.backend.cursor()
+        left, top, width, height = here.nearest(x, y)
+        fx, fy = (x - left) / width, (y - top) / height
         if target == "local":
-            self._go_local((x, y), direction)
+            self._own.parts = all_screens(self.backend)
+            self._go_local(self._own.entry(direction, fx, fy), direction)
         else:
-            self._go_to(target, x, y, direction)
+            self._go_to(target, *target.entry(direction, fx, fy), direction)
 
     @staticmethod
     def side_of(link):
@@ -1300,9 +1308,10 @@ class Host:
         edge = edge or self._towards(None)
         self._leave(edge, self.config["look"], quiet)
         self.backend.ungrab()
-        left, top, width, height = self.backend.screen()
-        x, y = position or (width / 2, height / 2)
-        point = left + clamp(x, 0, width - 1), top + clamp(y, 0, height - 1)
+        self._own.parts = all_screens(self.backend)
+        left, top, width, height = self._own.parts[0]
+        # Down to whole pixels, as those left of or above the main monitor are below zero.
+        point = tuple(math.floor(v) for v in self._own.inside(*position or (left + width / 2, top + height / 2)))
         self.backend.warp(*point)
         if not quiet:
             self._shine(light.OPPOSITE[edge], point, self.config["look"], True)
@@ -1320,12 +1329,9 @@ class Host:
     def _on_motion(self, link, dx, dy):
         speed = link.options["speed"]
         x, y = self.x + dx * speed, self.y + dy * speed
-        part = link.part(x, y) or link.nearest(self.x, self.y)
-        self.x, self.y = link.inside(x, y, part)
+        self.x, self.y = link.inside(x, y, link.part(x, y) or link.nearest(self.x, self.y))
         link.connection.send_motion(int(self.x), int(self.y))
-        edge = None if self.buttons else self._way_out(x - part[0], y - part[1], *part[2:])
-        dx, dy = DIRECTIONS.get(edge, (0, 0))
-        self._push(None if edge and link.part(self.x + 2 * dx, self.y + 2 * dy) else edge)  # the next screen may go on there
+        self._push(None if self.buttons else self._way_out(self.x, self.y, link))
 
     def _on_button(self, link, name, down):
         (self.buttons.add if down else self.buttons.discard)(name)
@@ -1365,9 +1371,8 @@ class Host:
         """Take a screenshot of this screen while it is one of a guest. That guest does not show there what its own
         screenshots look like while a part is chosen, so this computer does it, with its own mouse and keyboard."""
         x, y, width, height = link.extra or link.parts[0]
-        left, top, _, _ = self.backend.screen()
         own = main_screen(self.backend)
-        self._go_local((own[0] - left + (self.x - x) / width * own[2], own[1] - top + (self.y - y) / height * own[3]), quiet=True)
+        self._go_local((own[0] + (self.x - x) / width * own[2], own[1] + (self.y - y) / height * own[3]), quiet=True)
         self.engine.spawn(self._after_snip(link, self.backend.snip()))
 
     async def _after_snip(self, link, done):

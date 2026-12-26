@@ -19,9 +19,13 @@ LOOK_EVERY = 1  # seconds between looks at where the extra screen is
 WIDEST = 2560  # pixels, as more would only slow it down
 
 
+def all_screens(backend):
+    """Each monitor of this computer as (left, top, width, height), the main one first."""
+    return getattr(backend, "screens", lambda: None)() or [backend.screen()]
+
+
 def main_screen(backend):
-    """(left, top, width, height) of the screen of this computer, or of the main one if it has several."""
-    return (getattr(backend, "screens", lambda: None)() or [backend.screen()])[0]
+    return all_screens(backend)[0]
 
 
 class ExtraScreen:
