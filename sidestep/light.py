@@ -9,7 +9,7 @@ import sys
 import threading
 import time
 
-from .looks import colours
+from . import looks
 
 DEPTH = 190  # how far the light reaches into the screen, in points
 SECONDS = 1.4
@@ -69,7 +69,7 @@ def strip(look, tail, head, depth, scale=1.0):
         value = .5 * 2.718 ** (-z / 5) + .72 * 2.718 ** (-z / 48)
         inward.putpixel((0, y), round(255 * min(1.0, value) * (1 - y / size[1]) ** .8))
     colours = Image.new("RGB", (4, 1))
-    for x, colour in enumerate(reversed(colours(look))):
+    for x, colour in enumerate(reversed(looks.colours(look))):
         colours.putpixel((x, 0), tuple(bytes.fromhex(colour[1:])))
     smooth = Image.Resampling.BICUBIC
     alpha = ImageChops.multiply(along.resize(size, smooth), inward.resize(size, Image.Resampling.NEAREST))

@@ -32,7 +32,8 @@ def test_how_it_moves_and_fades():
 
 def test_the_strip_has_soft_ends_and_lies_along_each_side():
     assert set(looks.COLOURS) == set(LOOKS)
-    for look in LOOKS:
+    made = "own:ff5500ff@0,2c7f904d@50;ecf7ff@95;07303f@90;round;22;100;100;100;100"
+    for look in (*LOOKS, made):
         image = light.strip(look, 400, 80, 100)
         alpha = image.getchannel("A")
         assert image.size == (480, 100)
