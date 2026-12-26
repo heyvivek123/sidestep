@@ -36,7 +36,7 @@ a:hover { text-decoration-color: currentColor; }
 main { overflow-x: clip; }
 main > section + section { margin-top: var(--space); }
 .lead { color: var(--soft); font-size: var(--text-lead); line-height: 1.42; }
-.skip { position: absolute; left: 20px; top: -80px; z-index: 5; padding: var(--s3) var(--s5); border-radius: var(--round); background: var(--strong); color: var(--on-strong); }
+.skip { position: absolute; left: 20px; top: -80px; z-index: 11; padding: var(--s3) var(--s5); border-radius: var(--round); background: var(--strong); color: var(--on-strong); }
 .skip:focus { top: 16px; }
 .button { padding: 0 var(--s6); }
 .buttons { display: flex; flex-wrap: wrap; gap: var(--s3); }
@@ -289,6 +289,10 @@ main > .page-head + * { margin-top: 0; }
 .more dt { font-size: var(--text-lead); letter-spacing: -.012em; line-height: 1.3; }
 .page-head h1 { max-width: 15ch; }
 .page-head .lead { max-width: 56ch; }
+/* The page for an address that is not there: in the middle, with the foot at the bottom */
+body:has(.lost) { min-height: 100svh; display: flex; flex-direction: column; }
+body:has(.lost) main { width: 100%; flex: 1; display: grid; align-items: center; }
+.lost { justify-items: center; text-align: center; text-wrap: balance; }
 #elsewhere { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s4); padding: var(--inside); border-radius: var(--round-card); background: var(--card); }
 .systems { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); align-items: start; }
 .page-head:has(#elsewhere:not([hidden])) + .systems .button { display: none; } /* a phone has no use for the files */
@@ -296,6 +300,7 @@ main > .page-head + * { margin-top: 0; }
 .which { display: grid; justify-items: center; gap: var(--s2); text-align: center; text-wrap: balance; }
 .which .orb { width: clamp(190px, 17vw, 260px); margin-bottom: var(--s4); }
 .which span { color: var(--soft); }
+@media (min-width: 801px) and (max-width: 960px) { .which span { min-height: 2lh; } } /* the longer one takes two lines there, and the buttons stay level */
 .steps { padding: 0; list-style: none; counter-reset: step; }
 .steps li { counter-increment: step; display: grid; grid-template-columns: var(--s8) 1fr; padding: var(--s4) 0; border-top: 1px solid var(--line); }
 .steps li::before { content: counter(step); color: var(--soft); }

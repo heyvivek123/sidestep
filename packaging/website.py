@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 UI, DOCS = ROOT / "sidestep/ui", ROOT / "docs"
 DEMO = DOCS / "demo"
 FILES = ("shared.css", "app.css", "app.js", "common.js", "devices.js", "graphs.js", "orbs.js", "maker.js", "quick.js", "index.html", "quick.html")
-LOADED = re.compile(r'\b((?:data-)?src|srcset|data-dark|href)="((?:[\w-]+/)*[\w-]+\.(?:css|js|webp|html))(?:\?v=\w+)?"')
+LOADED = re.compile(r'\b((?:data-)?src|srcset|data-dark|href)="(/?(?:[\w-]+/)*[\w-]+\.(?:css|js|webp|html))(?:\?v=\w+)?"')
 
 
 def made():
@@ -26,7 +26,7 @@ def made():
 
     def stamp(text, folder):
         def mark(m):
-            path = folder / m[2]
+            path = DOCS / m[2][1:] if m[2][0] == "/" else folder / m[2]
             if m[1] == "href" and path.suffix == ".html":
                 return m[0]  # a link to a page
             data = done[path].encode() if path in done else path.read_bytes().replace(b"\r\n", b"\n")
