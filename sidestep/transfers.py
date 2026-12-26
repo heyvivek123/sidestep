@@ -21,7 +21,7 @@ CHUNK = 256 * 1024
 STALLED_AFTER = 30
 MAX_IMAGE = 64 * 1024 * 1024
 MAX_FILES = 20_000  # in one folder
-KEEP = 8  # finished transfers listed in the window
+KEEP = 12  # finished transfers listed in the window, as many as the ring on its Files page holds
 RESERVED = {"con", "prn", "aux", "nul", *(f"{p}{n}" for p in ("com", "lpt") for n in range(1, 10))}
 
 

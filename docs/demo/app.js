@@ -943,43 +943,91 @@ function acceptFiles(node, id) {
   };
 }
 
-const flows = new Map(); // transfer id -> { moved, time, speeds }
-let flowing; // the transfer whose graphs are shown
+const HOLLOWS = 12, AROUND = 2.36; // in a ring, and how far they are from its middle, in widths of a ball
+const rings = new Map(); // computer id -> its ring
 
-/** Follow the newest running transfer, and keep its graphs once it has finished. */
-function renderFlow() {
-  const now = performance.now();
-  for (const t of state.transfers) {
-    const seen = flows.get(t.id);
-    if (!seen) {
-      if (t.status === "active") flows.set(t.id, { moved: t.moved, time: now, speeds: [] });
-    } else if (now - seen.time > 400 && t.moved > seen.moved) {
-      seen.speeds.push(((t.moved - seen.moved) / (now - seen.time)) * 1000);
-      if (seen.speeds.length > 40) seen.speeds.shift();
-      Object.assign(seen, { moved: t.moved, time: now });
-    }
+/** Where a file goes that is sent to that computer: a ring that fills with what went there and what came from there. */
+function buildRing(p) {
+  const ring = { files: new Map(), last: -1, colour: Math.floor(Math.random() * LOOKS.length), paces: new Map(),
+    done: el("span", { className: "dots" }), name: el("b"), pace: el("span", { className: "soft" }) };
+  ring.hollows = Array.from({ length: HOLLOWS }, (_, i) => {
+    const turn = (i / HOLLOWS) * 2 * Math.PI, hollow = el("i");
+    hollow.style.translate = [Math.sin(turn), -Math.cos(turn)].map((far) => `calc(var(--file) * ${(far * AROUND).toFixed(4)})`).join(" ");
+    return hollow;
+  });
+  ring.choose = el("div", { className: "choose-files" },
+    el("button", { id: "choose-" + p.id, className: "dark", textContent: "Choose files", ariaLabel: `Choose files for ${p.name}` }),
+    el("button", { id: "folder-" + p.id, className: "plain", textContent: "Choose folder", ariaLabel: `Choose folder for ${p.name}`,
+      onclick: (e) => { e.stopPropagation(); chooseFolder(p.id); } }));
+  ring.node = el("div", { className: "ring", onclick: () => chooseFiles(p.id) }, ...ring.hollows,
+    el("div", { className: "middle" }, ring.done, ring.name, ring.pace, ring.choose));
+  ring.place = el("div", { className: "ring-place" }, ring.node);
+  acceptFiles(ring.node, p.id);
+  return ring;
+}
+
+/** A ball for a transfer, in the next hollow that is free. What is new flies there: from outside, or from the computer it came from. */
+function addFile(ring, t, fresh) {
+  let n = ring.last;
+  do n = (n + 1) % HOLLOWS; while (ring.hollows[n].firstChild);
+  ring.last = n;
+  const orb = new Orb(100 * Math.random()), look = LOOKS[(ring.colour += 5) % LOOKS.length]; // so that neighbours differ
+  const node = el("div", { className: "file", title: t.name }, orb.node, icon(signOf(t)));
+  ring.files.set(t.id, { orb, node, look });
+  ring.hollows[n].append(node);
+  if (!fresh || still.matches) return;
+  const turn = (n / HOLLOWS) * 2 * Math.PI, far = ring.node.offsetWidth * (t.incoming ? -.3 : .25);
+  node.animate([{ translate: `${Math.sin(turn) * far}px ${-Math.cos(turn) * far}px`, scale: .3, opacity: 0 }, {}], { duration: 900, easing: GLIDE });
+}
+const PICTURE = /\.(jpe?g|png|gif|webp|heic|heif|avif|tiff?|bmp|svg|mov|mp4|m4v|mkv|webm)$/i;
+const signOf = (t) => (t.files !== null ? "folder" : PICTURE.test(t.name) ? "picture" : "file");
+
+function renderRing(ring, p) {
+  // A transfer knows the name of the other computer only.
+  const list = state.transfers.filter((t) => t.peer === p.name).slice(0, HOLLOWS), fresh = ring.filled && page === "files";
+  for (const [id, file] of ring.files) {
+    if (list.some((t) => t.id === id)) continue;
+    file.orb.remove();
+    file.node.remove();
+    ring.files.delete(id);
+    ring.paces.delete(id);
   }
-  const find = (id) => state.transfers.find((t) => t.id === id);
-  if (find(flowing)?.status !== "active") {
-    flowing = (state.transfers.find((t) => t.status === "active") || find(flowing))?.id;
+  for (const t of [...list].reverse()) {
+    if (!ring.files.has(t.id)) addFile(ring, t, fresh);
+    const file = ring.files.get(t.id), done = t.size ? t.moved / t.size : 0;
+    file.orb.wear(t.status === "failed" ? "offline" : file.look, null);
+    file.node.classList.toggle("moving", t.status === "active");
+    file.node.style.setProperty("--done", done.toFixed(3));
+    if (file.status === "active" && t.status === "done") file.orb.press();
+    file.status = t.status;
+    const open = t.incoming && t.status === "done";
+    file.node.classList.toggle("opens", open);
+    file.node.onclick = open ? (e) => { e.stopPropagation(); run("reveal", { id: t.id }); } : null;
   }
-  const t = find(flowing), seen = flows.get(flowing), was = $("flow").hidden;
-  $("flow").hidden = !t || !seen;
-  if (!t || !seen) return;
-  const done = t.status === "done" ? 1 : t.size ? t.moved / t.size : 0, speeds = seen.speeds;
-  const speed = t.status === "active" ? speeds.at(-1) || 0 : speeds.reduce((a, b) => a + b, 0) / (speeds.length || 1);
-  const [amount, unit] = fileSize(speed).split(" ");
-  drawDots($("flow-done"), Math.floor(done * 100) + "%");
-  drawDots($("flow-speed"), String(Math.round(amount)));
-  $("flow-left").textContent = t.status === "failed" ? "Stopped" : t.status === "done" ? "Finished"
-    : speed ? timeLeft((t.size - t.moved) / speed) : "Starting";
-  $("flow-unit").textContent = `${unit} a second${t.status === "active" ? "" : ", on average"}`;
-  say($("flow-name"), t.name);
-  say($("flow-status"), t.status === "active" ? `${t.incoming ? "From" : "To"} ${t.peer}` : t.status === "done" ? "Done" : "Failed");
-  $("flow-status").classList.toggle("on", t.status === "active");
-  drawBurst($("burst"), done);
-  drawSteps($("steps"), speeds);
-  if (was && entered) reveal([$("flow")]);
+  ring.filled = true;
+  let next = ring.last;
+  for (let i = 0; i < HOLLOWS; i++) if (!ring.hollows[next = (next + 1) % HOLLOWS].firstChild) break;
+  ring.hollows.forEach((hollow, i) => hollow.classList.toggle("next", i === next && !hollow.firstChild));
+
+  const t = list.find((one) => one.status === "active");
+  ring.done.hidden = ring.pace.hidden = !t;
+  ring.choose.hidden = Boolean(t);
+  say(ring.name, t ? t.name : p.name);
+  if (!t) return;
+  drawDots(ring.done, Math.floor((t.size ? t.moved / t.size : 0) * 100) + "%");
+  const speed = paceOf(ring, t), way = t.incoming ? "Receiving" : "Sending";
+  ring.pace.textContent = speed ? `${fileSize(speed)} a second, ${timeLeft((t.size - t.moved) / speed)}` : way;
+}
+
+/** How many bytes a second a transfer moves, evened out a little. */
+function paceOf(ring, t) {
+  const now = performance.now(), seen = ring.paces.get(t.id);
+  if (!seen) ring.paces.set(t.id, { moved: t.moved, time: now, speed: 0 });
+  else if (now - seen.time > 400 && t.moved > seen.moved) {
+    const speed = ((t.moved - seen.moved) / (now - seen.time)) * 1000;
+    Object.assign(seen, { moved: t.moved, time: now, speed: seen.speed ? seen.speed * .6 + speed * .4 : speed });
+  }
+  return seen?.speed || 0;
 }
 
 function timeLeft(seconds) {
@@ -995,26 +1043,27 @@ function fileSize(bytes) {
 
 function renderFiles() {
   const online = peers().filter((p) => p.online);
-  keep($("drops"), online.map((p) => [p.id, p.name, p.look]), () => online.length ? online.map((p) => {
-    const tile = el("div", { className: `tile opens aura ${p.look}`, onclick: () => chooseFiles(p.id) },
-      el("div", { className: "label" }, el("b", { textContent: p.name })),
-      el("div", { className: "more" }, el("div", {},
-        el("button", { id: "choose-" + p.id, className: "solid", textContent: "Choose files", ariaLabel: `Choose files for ${p.name}` }),
-        el("button", { id: "folder-" + p.id, className: "solid", textContent: "Choose folder", ariaLabel: `Choose folder for ${p.name}`,
-          onclick: (e) => { e.stopPropagation(); chooseFolder(p.id); } }))));
-    tile.dataset.id = p.id;
-    acceptFiles(tile, p.id);
-    return tile;
-  }) : []);
+  for (const [id, ring] of rings) {
+    if (online.some((p) => p.id === id)) continue;
+    for (const { orb } of ring.files.values()) orb.remove();
+    rings.delete(id);
+  }
+  for (const p of online) if (!rings.has(p.id)) rings.set(p.id, buildRing(p));
+  keep($("drops"), online.map((p) => p.id), () => online.map((p) => {
+    const { place } = rings.get(p.id);
+    place.dataset.id = p.id;
+    return place;
+  }));
+  for (const p of online) renderRing(rings.get(p.id), p);
+  $("drops").hidden = !online.length;
   $("files-none").hidden = Boolean(online.length);
   renderEmpty($("files-none"), "Connect a computer to send files and folders to it.");
 
-  renderFlow();
   const list = state.transfers;
   $("transfers").hidden = $("clear-transfers").hidden = !list.length;
   $("no-transfers").hidden = Boolean(list.length);
   keep($("transfers"), list.map((t) => [t.id, t.status]), () => list.map((t) => {
-    const item = el("li", {}, icon(t.files === null ? "file" : "folder"),
+    const item = el("li", {}, icon(signOf(t)),
       el("div", {}, el("b", { textContent: t.name, title: t.name }), el("span", { className: "soft" }),
         t.status === "active" ? el("progress", { max: t.size || 1, ariaLabel: t.name }) : null),
       t.incoming && t.status === "done"
@@ -1029,7 +1078,7 @@ function renderFiles() {
     const detail = t.status === "failed" ? t.error : t.status === "active"
       ? `${fileSize(t.moved)} of ${fileSize(t.size)}` : fileSize(t.size);
     const count = t.files === null ? "" : t.files === 1 ? "1 file, " : `${t.files.toLocaleString()} files, `;
-    item.querySelector(".soft").textContent = `${t.incoming ? "From" : "To"} ${t.peer}. ${t.status === "failed" ? "" : count}${detail}`;
+    item.querySelector(".soft").textContent = `${t.incoming ? "From" : "To"} ${t.peer}. ${t.status === "done" ? count : ""}${detail}`;
     if (t.status === "active") item.querySelector("progress").value = t.moved;
   });
 }

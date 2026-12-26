@@ -15,7 +15,8 @@ window.demo = (() => {
     role: "guest", id: MAC, name: "MacBook", look: "sunset", os: "macos", problem: null, fixable: false, battery: mac.battery,
     power: { on: false, battery: true, below: 20, schedule: false, from: "22:00", to: "07:00", low: false, why: null, refused: false },
     address: "192.0.2.7", port: 24850, clipboard: true, share_screen: true, auto_update: true, appearance: parent.document.documentElement.dataset.theme || "light", autostart: true,
-    transfers: [], watched_by: [], controlled: false, found: [], cable: {},
+    transfers: [["Budget.xlsx", 2.1e5], ["Garden.jpg", 4.8e6], ["Music", 1.9e8, 31], ["Trip plan.pdf", 1.3e6], ["Beach.jpg", 5.6e6]].map(([name, size, files = null], i) =>
+      ({ id: "e" + i, name, size, files, peer: "Windows PC", incoming: i === 1 || i === 3, moved: size, status: "done", error: null })), watched_by: [], controlled: false, found: [], cable: {},
     copied: [
       { id: 3, from: PC, at: start - 40, text: "Dinner on Saturday, table for four" },
       { id: 2, from: MAC, at: start - 300, text: "https://rybbon.app/" },
@@ -118,7 +119,7 @@ window.demo = (() => {
   /** Show a file on its way. Only its name and size are looked at. */
   function carry(name, size, files = null) {
     const t = { id: "t" + Math.random(), name, size, files, peer: "Windows PC", incoming: false, moved: 0, status: "active", error: null };
-    s.transfers = [t, ...s.transfers].slice(0, 6);
+    s.transfers = [t, ...s.transfers].slice(0, 12);
     const speed = Math.max(size / 7, 1), begun = performance.now();
     let last = begun;
     return new Promise((done) => {
@@ -197,7 +198,7 @@ window.demo = (() => {
   /** What the website shows as one scrolls: a page, with something going on there. */
   const pages = {
     desk: () => show("desk"),
-    files: () => { show("files"); if (!s.transfers.length) carry("Lisbon photos", 2.4e8, 48); },
+    files: () => { show("files"); if (!s.transfers.some((t) => t.name === "Lisbon photos")) carry("Lisbon photos", 2.4e8, 48); },
     sound: () => { show("sound"); turn("sound", { on: true }); turn("mic", { on: true }); },
     camera: () => { show("camera"); acts.set_camera({ changes: { on: true } }); },
     scenes: () => { show("scenes"); if (!desk.scene) acts.use_scene({ id: "call" }); },

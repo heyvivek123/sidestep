@@ -68,11 +68,11 @@ Each computer is a ball of colour that moves with the sound.
 
 ### Files
 
-Drop files or a whole folder on a computer. They arrive in its Downloads folder.
+Drop files or a whole folder into the ring. Each one becomes a ball in it and arrives in the Downloads folder of the other computer.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/images/files-dark.webp">
-  <img src=".github/images/files.webp" alt="The Files page: a folder on its way, with speed, time left and progress" width="100%">
+  <img src=".github/images/files.webp" alt="The Files page: a ring of colourful balls, one for each file, with a folder on its way in the middle" width="100%">
 </picture>
 
 ### Camera
