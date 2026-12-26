@@ -41,6 +41,8 @@ PAIRING_ATTEMPTS = 5
 DIRECTIONS = {"left": (-1, 0), "right": (1, 0), "up": (0, -1), "down": (0, 1)}
 MODIFIER_KEYS = {side + end for side in ("Control", "Shift", "Alt", "Meta") for end in ("Left", "Right")}
 CORNER = 48  # pixels
+AWAY = 40  # pixels from the edge it came in by, from where the cursor may go back as quickly as anywhere else
+GO_BACK = 0.5  # seconds at that edge until then, as a hand that has just pushed often springs back a little
 OWN = ("clipboard", "share_screen", "auto_update")  # up to each computer
 SWITCHES = (*OWN, "keep_awake", "lock_together", "stay_full_screen", "ignore_corners", "edge_light")
 DESK_SETTINGS = (*SWITCHES[len(OWN):], "edge_delay_ms")  # decided by the host for all of them
@@ -509,7 +511,8 @@ class Link:
     def inside(self, x, y, part=None):
         """The closest point that is on a screen, or on that one."""
         left, top, width, height = part or self.nearest(x, y)
-        return clamp(x, left, left + width - 1), clamp(y, top, top + height - 1)
+        # Up to the very end of its last pixel, or a slow cursor would never reach the screen next to it.
+        return clamp(x, left, left + width - .001), clamp(y, top, top + height - .001)
 
 
 def _whole(values, count):
@@ -566,6 +569,7 @@ class Host:
         self._measured = 0.0  # when the screen was last measured
         self._room = self._moved = 0  # pixels to the nearest edge; when the cursor last moved
         self._crossing = None  # (direction, timer) while pushing against an edge
+        self._way_back = None  # the edge the cursor has just come in by
         self._tasks = []
         self._handlers = set()
         self._stop_shortcuts = lambda: None
@@ -1176,6 +1180,8 @@ class Host:
 
     def _way_out(self, x, y, width, height):
         """The edge the cursor is pressing, unless it is in a corner and those are ignored."""
+        if self._way_back and {"left": x, "right": width - x, "up": y, "down": height - y}[self._way_back] > AWAY:
+            self._way_back = None
         edge = self._edge(x, y, width, height)
         along, length = (y, height) if edge in ("left", "right") else (x, width)
         if edge and self.config["ignore_corners"] and not CORNER <= along < length - CORNER:
@@ -1188,7 +1194,7 @@ class Host:
             return
         self._cancel_crossing()
         if direction and not self.locked and self._neighbour(direction):
-            delay = self.config["edge_delay_ms"] / 1000
+            delay = max(self.config["edge_delay_ms"] / 1000, GO_BACK if direction == self._way_back else 0)
             timer = self.engine.loop.call_later(delay, self._cross, direction)
             self._crossing = (direction, timer)
 
@@ -1254,6 +1260,7 @@ class Host:
         if self.active is link:
             return True
         self._cancel_crossing()
+        way_back = light.OPPOSITE.get(edge)
         edge, look = edge or self._towards(link), link.options["look"]
         if self.active:
             self._leave(edge, look)
@@ -1263,7 +1270,7 @@ class Host:
                 return False
             if not quiet:
                 self._shine(edge, point, look, False)
-        self.active, self.notice = link, None
+        self.active, self.notice, self._way_back = link, None, way_back
         self.x, self.y = link.inside(x, y)
         link.connection.send("enter", x=int(self.x), y=int(self.y), light=None if quiet else self._glow(light.OPPOSITE[edge], look))
         return True
@@ -1286,6 +1293,7 @@ class Host:
         if not self.active:
             return
         self._cancel_crossing()
+        self._way_back = light.OPPOSITE.get(edge)
         edge = edge or self._towards(None)
         self._leave(edge, self.config["look"], quiet)
         self.backend.ungrab()

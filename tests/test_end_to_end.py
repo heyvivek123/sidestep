@@ -16,7 +16,7 @@ import pytest
 
 from sidestep import handover, protocol, transfers
 from sidestep.config import Config
-from sidestep.engine import Engine, UserError
+from sidestep.engine import Engine, Link, UserError
 from sidestep.screens import ScreenError
 
 pytestmark = pytest.mark.skipif(
@@ -145,6 +145,34 @@ def test_cross_move_and_return(pair):
     wait(lambda: active(host) is None)
     x, y = wait(lambda: cursor(HOST))
     assert x > 980 and abs(y - 267) < 8  # 400/1200 of the way down, on an 800 pixel screen
+
+
+def test_a_small_move_back_after_crossing_stays(pair):
+    """A hand that has just pushed the cursor across often springs back a little."""
+    host, _ = pair
+    cross(host)
+    push(-12, 0)
+    time.sleep(.25)
+    assert active(host)
+    wait(lambda: not active(host), 2)  # but it goes back for someone who stays there
+    push(12, 0)
+    time.sleep(.25)
+    assert not active(host)
+    push(-200, 0)
+    tool(HOST, "mousemove", 999, 400)
+    wait(lambda: active(host), .4)  # and at once for a cursor that has been away from the edge
+    push(200, 0)
+    push(-300, 0)
+    wait(lambda: not active(host), .4)
+
+
+def test_a_slow_cursor_gets_from_one_screen_to_the_next():
+    link = Link(None, "g", {}, {"w": 3390, "h": 1080, "x": 0, "y": 0, "screens": [[0, 0, 1470, 956], [1470, 0, 1920, 1080]]}, "0.21.0")
+    x, y = 1460, 500
+    for _ in range(100):
+        x, y = link.inside(x + .25, y, link.part(x + .25, y) or link.nearest(x, y))
+    assert x == 1485
+    assert int(link.inside(9999, y)[0]) == 3389
 
 
 def test_typing_reaches_the_guest(pair, tmp_path):
