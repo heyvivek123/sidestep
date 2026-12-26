@@ -100,9 +100,9 @@ main > section + section { margin-top: var(--space); }
 .narrow { display: none; }
 
 /* The app, page by page */
-/* The app belongs to what is above it, so it is closer than two other parts are. The room below the computers and above the
-   app itself counts too. */
-main > .tour { height: 475vh; margin-top: calc(var(--space) * .6 - var(--under) - (100vh - var(--app)) / 2); }
+/* It stands in the middle of the window, so there is room above and below it that counts as space too. */
+main > .tour { height: 475vh; }
+main > .balls + .tour, main > .tour + .more:has(.capsules) { margin-top: calc(var(--space) - (100vh - var(--app)) / 2); }
 .tour-pin { position: sticky; top: 0; height: 100vh; display: grid; grid-template-columns: minmax(230px, 1fr) minmax(0, 3.4fr); gap: var(--gap); align-items: center; }
 .tour-side { display: grid; gap: clamp(20px, 4vh, 40px); }
 .tour h2 { font-size: var(--text-section); }
@@ -129,11 +129,9 @@ iframe { display: block; border: 0; transform-origin: 0 0; }
 .orb canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .unseen canvas { display: none; }
 
-/* What they stand for on the large page: the two computers that share their sound, and the scenes. The app above ends before its
-   part of the page does, which counts as space too. */
+/* What they stand for on the large page: the two computers that share their sound, and the scenes. */
 .balls { --orb: max(7vw, min(16vw, 300px)); display: grid; gap: calc(var(--even) + 6px); }
-main > .balls, main > .balls + section { margin-top: var(--even); }
-main > .tour + .balls { margin-top: calc(var(--even) - (100vh - var(--app)) / 2); }
+main > .balls { margin-top: var(--even); }
 .balls > header { display: grid; grid-template-columns: 1.2fr 1fr; gap: var(--gap); align-items: end; }
 .balls b { font-size: var(--text-lead); font-weight: 500; line-height: 1.2; letter-spacing: -.012em; white-space: nowrap; }
 .routes { display: grid; grid-template-columns: 1fr 1fr; justify-items: center; min-height: calc(var(--orb) + 70px); }
@@ -181,7 +179,6 @@ main > .tour + .balls { margin-top: calc(var(--even) - (100vh - var(--app)) / 2)
 
 /* Cards */
 .more { display: grid; gap: var(--gap); }
-main > .balls + .more:has(.capsules) { margin-top: var(--space); }
 @media (min-width: 1021px) { main > section:has(> .private) { margin-top: calc(var(--space) - 50px); } } /* the padlock begins lower in its part, so that it looks the same */
 /* A tray with five grooves, each with a button on top. An orb comes out of the button that is pressed, rolls down and stays there.
    Until then there is only a plus: the sign and the name come with the orb, on its colours, which stay behind it as a light that
@@ -341,7 +338,7 @@ body:has(.lost) main { width: 100%; flex: 1; display: grid; align-items: center;
 /* A phone or tablet: one thing after the other down the middle, and no app to try, as its pages are too small to read there. */
 @media (max-width: 1020px) {
   :root { --space: clamp(96px, 13vw, 128px); --between: 40px; } /* between two parts, and from words to their picture */
-  .wide, .tour, .nav [href*="#features"] { display: none; }
+  .wide, .tour, .nav [href*="#send"] { display: none; }
   .narrow { display: block; }
   span.narrow { display: inline; }
 
@@ -363,7 +360,7 @@ body:has(.lost) main { width: 100%; flex: 1; display: grid; align-items: center;
   /* The heading of a part, one sentence, and its picture, all down the middle. */
   :is(.balls, .shots, .start, .private) h2, .more:has(.capsules) h2 { max-width: none; font-size: clamp(34px, 9.2vw, 44px); line-height: 1.04; }
   .balls, .more:has(.capsules), .shots, .private { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--between); justify-items: center; text-align: center; }
-  main > :is(.balls, .balls + section, .balls + .more:has(.capsules)) { margin-top: var(--space); }
+  main > :is(.balls, .tour + .more:has(.capsules)) { margin-top: var(--space); }
   .balls > header { grid-template-columns: minmax(0, 1fr); gap: var(--s4); justify-items: center; }
   .balls .lead, .shots > p, .private > p, .ask { max-width: 32ch; color: var(--soft); font-size: var(--text-body); line-height: 1.45; text-wrap: balance; }
   .shots > p, .private > p { margin-top: calc(var(--s4) - var(--between)); }

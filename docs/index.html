@@ -22,7 +22,7 @@
   if (document.referrer.startsWith(location.origin)) document.documentElement.classList.add("inside");
 </script>
 <link rel="stylesheet" href="demo/shared.css?v=c79e420e">
-<link rel="stylesheet" href="site.css?v=5862b414">
+<link rel="stylesheet" href="site.css?v=aa1419e0">
 <script src="site.js?v=51e23917" defer></script>
 <script src="demo/graphs.js?v=c69609ac" defer></script>
 <script src="demo/devices.js?v=830a748e" defer></script>
@@ -34,7 +34,7 @@
 <header class="nav wrap">
   <a class="brand" href="./" aria-label="Rybbon"><svg viewBox="-56 -441 1709 647" aria-hidden="true"><g id="logo"><path style="--at:0.00s;--for:0.24s" d="M0 0V-105A105 105 0 0 1 140.9-203.7"/><path style="--at:0.20s;--for:0.24s" d="M237-210V-92.4a92.4 92.4 0 0 0 184.8 0"/><path style="--at:0.42s;--for:0.26s" d="M421.8-210V42A92.4 108 0 0 1 272.5 127.1"/><path style="--at:0.64s;--for:0.42s" d="M511.8-385V-105a105 105 0 0 0 210 0a105 105 0 0 0-210 0"/><path style="--at:0.98s;--for:0.42s" d="M811.8-385V-105a105 105 0 0 0 210 0a105 105 0 0 0-210 0"/><path style="--at:1.32s;--for:0.34s" d="M1321.8-105a105 105 0 1 0-210 0a105 105 0 1 0 210 0"/><path style="--at:1.60s;--for:0.36s" d="M1411.8 0V-117.6a92.4 92.4 0 0 1 184.8 0V0"/></g></svg></a>
   <nav aria-label="Main">
-    <a href="#features">Features</a>
+    <a href="#send">Features</a>
     <a href="guide.html">Guide</a>
     <a href="https://github.com/heyvivek123/sidestep">GitHub</a>
   </nav>
@@ -59,22 +59,6 @@
       <button class="name" type="button" aria-label="Move the MacBook. Drag it, or press the arrow keys."><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="5" width="15" height="10.5" rx="2.5"/><path d="M2.5 19h19"/></svg></i><b>MacBook</b><span>Connected</span></button>
     </div>
     <p class="hint"><span>Drag a computer to turn it, or its name to move it.</span><button id="back" class="button white" type="button" hidden>Put them back</button></p>
-  </div>
-</section>
-
-<section class="tour" id="features">
-  <div class="tour-pin wrap">
-    <div class="tour-side">
-      <h2>Try the whole app here</h2>
-      <ol id="chapters">
-        <li class="now"><h3><button type="button" data-page="desk" aria-expanded="true">Desk</button></h3><div><p>Place each screen as it stands on your desk. Move the laptop to the other side, and the cursor crosses there.</p></div></li>
-        <li><h3><button type="button" data-page="files" aria-expanded="false">Files</button></h3><div><p>Drop files or a whole folder on a computer. They arrive in its Downloads folder.</p></div></li>
-        <li><h3><button type="button" data-page="sound" aria-expanded="false">Sound</button></h3><div><p>Hear your PC through the MacBook’s earphones, or the other way round. The microphone can cross too, with <a href="guide.html#microphone">a free virtual cable</a>.<button class="talk" id="talk" type="button" hidden><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg></i><b>Talk to the orbs</b><span role="status">Nothing is recorded or sent</span></button></p></div></li>
-        <li><h3><button type="button" data-page="camera" aria-expanded="false">Camera</button></h3><div><p>Pick Rybbon Camera in a call on Windows to use the MacBook’s camera there. It is only on while a program uses it.</p></div></li>
-        <li><h3><button type="button" data-page="scenes" aria-expanded="false">Scenes</button></h3><div><p>Set where sound and the microphone go for calls, work and films, in one press. Turn a scene off and everything goes back to how it was.</p></div></li>
-      </ol>
-    </div>
-    <div class="window" id="app"><iframe aria-label="Rybbon, running on this page with two made-up computers" data-src="demo/index.html?v=ff48b32a"></iframe></div>
   </div>
 </section>
 
@@ -113,6 +97,22 @@
     <div class="orbit"></div>
     <button type="button" data-way="-1" aria-label="Hold to turn the scenes to the left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5.5-6.5 6.5 6.5 6.5"/></svg></button>
     <button type="button" data-way="1" aria-label="Hold to turn the scenes to the right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 5.5 6.5 6.5-6.5 6.5"/></svg></button>
+  </div>
+</section>
+
+<section class="tour" id="features">
+  <div class="tour-pin wrap">
+    <div class="tour-side">
+      <h2>Try the whole app here</h2>
+      <ol id="chapters">
+        <li class="now"><h3><button type="button" data-page="desk" aria-expanded="true">Desk</button></h3><div><p>Place each screen as it stands on your desk. Move the laptop to the other side, and the cursor crosses there.</p></div></li>
+        <li><h3><button type="button" data-page="files" aria-expanded="false">Files</button></h3><div><p>Drop files or a whole folder on a computer. They arrive in its Downloads folder.</p></div></li>
+        <li><h3><button type="button" data-page="sound" aria-expanded="false">Sound</button></h3><div><p>Hear your PC through the MacBook’s earphones, or the other way round. The microphone can cross too, with <a href="guide.html#microphone">a free virtual cable</a>.<button class="talk" id="talk" type="button" hidden><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg></i><b>Talk to the orbs</b><span role="status">Nothing is recorded or sent</span></button></p></div></li>
+        <li><h3><button type="button" data-page="camera" aria-expanded="false">Camera</button></h3><div><p>Pick Rybbon Camera in a call on Windows to use the MacBook’s camera there. It is only on while a program uses it.</p></div></li>
+        <li><h3><button type="button" data-page="scenes" aria-expanded="false">Scenes</button></h3><div><p>Set where sound and the microphone go for calls, work and films, in one press. Turn a scene off and everything goes back to how it was.</p></div></li>
+      </ol>
+    </div>
+    <div class="window" id="app"><iframe aria-label="Rybbon, running on this page with two made-up computers" data-src="demo/index.html?v=ff48b32a"></iframe></div>
   </div>
 </section>
 
