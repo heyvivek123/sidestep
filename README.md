@@ -131,7 +131,7 @@ The other computer's screen as video, in a window that stays in front.
   <img src=".github/images/website.webp" alt="The first screen of rybbon.app: One mouse and keyboard for your Mac and PC, above a monitor and a laptop" width="100%">
 </picture>
 
-Drag files into the ring, watch the scenes go round, and press the buttons of the tray to see what else there is.
+Drag files into the ring, hold a button beside the scenes to turn them faster, and press the buttons of the tray to see what else there is.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/images/website-parts-dark.webp">
