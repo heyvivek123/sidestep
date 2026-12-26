@@ -22,7 +22,7 @@
   if (document.referrer.startsWith(location.origin)) document.documentElement.classList.add("inside");
 </script>
 <link rel="stylesheet" href="demo/shared.css?v=c79e420e">
-<link rel="stylesheet" href="site.css?v=d145f0b9">
+<link rel="stylesheet" href="site.css?v=ee95e7aa">
 <script src="site.js?v=51e23917" defer></script>
 </head>
 <body>
@@ -52,7 +52,9 @@
     <a href="#sound"><span class="wide">Listen to one computer on another</span><span class="narrow">Sound</span></a>
     <a href="#microphone"><span class="wide">Use the microphone in a call</span><span class="narrow">Microphone</span></a>
     <a href="#camera"><span class="wide">Use the MacBook’s camera on Windows</span><span class="narrow">Camera</span></a>
-    <a href="#screen"><span class="wide">See the other screen</span><span class="narrow">Screen</span></a>
+    <a href="#scenes"><span class="wide">Switch scenes</span><span class="narrow">Scenes</span></a>
+    <a href="#screen"><span class="wide">See the other screen</span><span class="narrow">See screen</span></a>
+    <a href="#second"><span class="wide">Use a second screen</span><span class="narrow">Second screen</span></a>
     <a href="#power"><span class="wide">Save battery</span><span class="narrow">Battery</span></a>
     <a href="#limits"><span class="wide">Know the limits</span><span class="narrow">Limits</span></a>
     <a href="#privacy"><span class="wide">Privacy and security</span><span class="narrow">Privacy</span></a>
@@ -110,10 +112,31 @@
     <p>The camera is only on while a program uses it.</p>
     <p class="soft">This works from a Mac to a Windows PC. The Windows Camera app and 32-bit programs do not list it.</p>
   </section>
+  <section id="scenes">
+    <h2>Switch scenes</h2>
+    <p>A scene sets where sound and the microphone go, in one press. <b>Call</b>, <b>Work</b> and <b>Movie night</b> are ready on the <b>Scenes</b> page.</p>
+    <ol class="steps">
+      <li><span>Press a scene to turn it on. The quick panel has your scenes too.</span></li>
+      <li><span>Set <b>Listen</b> and <b>Microphone</b> for it at the side.</span></li>
+      <li><span>Turn it off, and everything goes back to how it was.</span></li>
+    </ol>
+    <p><b>New scene</b> starts with the sound as it is now.</p>
+  </section>
   <section id="screen">
     <h2>See the other screen</h2>
     <p>Press <b>See screen</b> on the Desk page or in the quick panel. The small window stays in front. <b>Fill the screen</b> makes it large, and <kbd>Esc</kbd> closes it.</p>
     <p>A Mac has to allow this once, under <b>Privacy &amp; Security</b>, <b>Screen &amp; System Audio Recording</b>. Then quit Rybbon and open it again. Under Settings, each computer can keep its screen to itself.</p>
+  </section>
+  <section id="second">
+    <h2>Use a second screen</h2>
+    <p>Either computer can be an extra screen of the other: a MacBook for the PC, or the PC’s monitor for the Mac.</p>
+    <ol class="steps">
+      <li><span>On the Desk page, choose the computer that should become the screen.</span></li>
+      <li><span>Turn on <b>Second screen</b>. The extra screen fills its whole display.</span></li>
+      <li><span>Drag windows there, as with any other monitor.</span></li>
+    </ol>
+    <p>To end it, turn the switch off. If the computer with the mouse and keyboard is the screen itself, press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Esc</kbd>.</p>
+    <p class="soft">The computer that gets an extra screen asks for permission once: Windows to install a driver, a Mac to record its screen. A MacBook can be closed while the PC is its screen.</p>
   </section>
   <section id="power">
     <h2>Save battery</h2>

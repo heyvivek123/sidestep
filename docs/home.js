@@ -313,7 +313,10 @@ function frame(node, wide, ready = () => {}) {
 
 const tour = document.querySelector(".tour"), chapters = [...document.querySelectorAll("#chapters li")], tabs = [...document.querySelectorAll("#chapters h3 button")];
 let chapter = 0;
-const app = frame($("app"), () => 1280, () => inFrame(app).go(tabs[chapter].dataset.page));
+// As narrow as the app can be with all of a page in sight, so that its words are as large as they can be. In a low window
+// they would get too small for that: there, only the longest page scrolls.
+const fits = (wide, high) => Math.max(1121, wide, wide * (high < 560 ? 750 : 800) / high);
+const app = frame($("app"), (wide) => fits(wide, $("app").clientHeight), () => inFrame(app).go(tabs[chapter].dataset.page));
 const pin = document.querySelector(".tour-pin");
 const step = () => (tour.offsetHeight - pin.offsetHeight) / chapters.length;
 
