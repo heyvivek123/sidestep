@@ -861,8 +861,9 @@ $("pair").oninput = () => {
 
 function renderEmpty(node, use) {
   const away = peers(), names = away.map((p) => p.name).join(" or ");
-  const text = away.length ? `${names} ${away.length === 1 ? "is" : "are"} not connected. Open Rybbon there, and the two connect by themselves.` : use;
-  keep(node, [text, away.length], () => [el("p", { textContent: text }),
+  const text = away.length ? `${names} ${away.length === 1 ? "is" : "are"} not connected` : use;
+  keep(node, [text, away.length], () => [el("p", {}, el("b", { textContent: text }),
+    away.length ? el("span", { className: "soft", textContent: "Open Rybbon there, and the two connect by themselves." }) : null),
     away.length ? null : el("button", { id: node.id + "-add", className: "dark", onclick: () => { show("desk"); if (desk) run("start_pairing"); } },
       desk ? "Add computer" : "Connect to your main computer")].filter(Boolean));
 }
@@ -964,15 +965,19 @@ function acceptFiles(node, id) {
 const HOLLOWS = 12, AROUND = 2.36; // in a ring, and how far they are from its middle, in widths of a ball
 const rings = new Map(); // computer id -> its ring
 
+/** The hollows for files, in a circle. */
+const buildHollows = () => Array.from({ length: HOLLOWS }, (_, i) => {
+  const turn = (i / HOLLOWS) * 2 * Math.PI, hollow = el("i");
+  hollow.style.translate = [Math.sin(turn), -Math.cos(turn)].map((far) => `calc(var(--file) * ${(far * AROUND).toFixed(4)})`).join(" ");
+  return hollow;
+});
+$("files-none").before(...buildHollows()); // without a computer to send to, the ring is still there, and says why
+
 /** Where a file goes that is sent to that computer: a ring that fills with what went there and what came from there. */
 function buildRing(p) {
   const ring = { files: new Map(), last: -1, colour: Math.floor(Math.random() * LOOKS.length), paces: new Map(),
     done: el("span", { className: "dots" }), name: el("b"), pace: el("span", { className: "soft" }) };
-  ring.hollows = Array.from({ length: HOLLOWS }, (_, i) => {
-    const turn = (i / HOLLOWS) * 2 * Math.PI, hollow = el("i");
-    hollow.style.translate = [Math.sin(turn), -Math.cos(turn)].map((far) => `calc(var(--file) * ${(far * AROUND).toFixed(4)})`).join(" ");
-    return hollow;
-  });
+  ring.hollows = buildHollows();
   ring.choose = el("div", { className: "choose-files" },
     el("button", { id: "choose-" + p.id, className: "dark", textContent: "Choose files", ariaLabel: `Choose files for ${p.name}` }),
     el("button", { id: "folder-" + p.id, className: "plain", textContent: "Choose folder", ariaLabel: `Choose folder for ${p.name}`,
@@ -1081,8 +1086,10 @@ function renderFiles() {
   }));
   for (const p of online) renderRing(rings.get(p.id), p);
   $("drops").hidden = !online.length;
-  $("files-none").hidden = Boolean(online.length);
-  renderEmpty($("files-none"), "Connect a computer to send files and folders to it.");
+  $("files-away").hidden = Boolean(online.length);
+  renderEmpty($("files-none"), "Connect a computer to send files to it");
+  say($("files-hint"), online.length ? "Drop files or folders into the ring, or press it to choose some. They arrive in Downloads."
+    : "Send files and folders between your computers. They arrive in Downloads.");
 
   const list = state.transfers;
   $("transfers").hidden = $("clear-transfers").hidden = !list.length;
