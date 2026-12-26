@@ -587,18 +587,20 @@ function extend(node) {
   const [SIZE, LEVEL, ALL] = [250, 178, [483, 180, 1230]]; // of the orbs, how high both are, and where the one that covers all is
   const parts = {}, picked = { pc: any(["teal", "lagoon", "violet"]), mac: any(["sunset", "ember", "citrus"]) };
   for (const id of ["pc", "mac"]) {
-    const own = el("div", { className: "flood" }), other = el("canvas", { className: "flood" }), orb = ball(id === "pc" ? 23 : 35, picked[id], node, true);
+    const own = el("div", { className: "flood" }), other = el("canvas", { className: "flood" }), orb = ball(id === "pc" ? 23 : 35, picked[id], node);
     own.append(orb.node);
+    const over = orb.node.onpointermove;
+    orb.node.onpointermove = (e) => { if (!shown) over(e); }; // in the screens the mouse leaves smaller ripples
     const view = el("div", { className: id }, el("div", { className: "soft-edge" }, own), el("div", { className: "soft-edge" }, other));
     view.insertAdjacentHTML("beforeend", '<svg class="inner" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 2.6v16.6l4.4-4 2.8 6.3 2.9-1.3-2.8-6.2h6z"/></svg>');
     const [shell, frame] = [el("div", { className: "shell " + id }), el("div", { className: "ring-of " + id })];
-    parts[id] = { own, other, orb, view, shell, frame, arrow: view.lastChild };
+    parts[id] = { own, other, orb, view, shell, frame, arrow: view.lastChild, kicked: -9 };
     stand.append(shell, view, frame);
     // The other screen shows the same picture, so it is only copied.
     const draw = orb.draw.bind(orb);
     orb.draw = () => { draw(); if (id === main && swell) copy(); };
   }
-  let main = null, next = null, shown = 0, swell = 0, clock = 0, last = 0, going = false, fit = 1;
+  let main = null, next = null, shown = 0, swell = 0, clock = 0, last = 0, drawn = 0, born = 0, wound = 0, wind = 1, going = false, seen = false, fit = 1;
 
   function copy() {
     const from = parts[main].orb.canvas, { other } = parts[OTHER[main]];
@@ -614,64 +616,106 @@ function extend(node) {
     const a = i / 36 * Math.PI, far = r * (1 + wave * (.55 * Math.sin(2 * a + clock * 1.7) + .3 * Math.sin(3 * a - clock * 2.3) + .15 * Math.sin(5 * a + clock * 1.2)));
     return `${(260 + far * Math.cos(a)).toFixed(1)}px ${(260 + far * Math.sin(a)).toFixed(1)}px`;
   }).join()})`;
-  /** Put a flood there, seen from the corner of its screen. While it is on its way, its edge is soft and waves. */
-  function pour(flood, [x, y, wide], [cx, cy, w, h], busy) {
-    const wave = .075 * busy, full = wide * (1 + wave * 1.5);
-    flood.style.transform = `translate(${x - full / 2 - cx + w / 2}px, ${y - full / 2 - cy + h / 2}px) scale(${full / 520})`;
-    flood.style.clipPath = busy ? drop(260 * wide / full, wave) : "";
+  /** Put a flood there, seen from the corner of its screen. Its edge waves, and is soft while it is on its way. */
+  function pour(flood, [x, y, wide, stretch = 0], [cx, cy, w, h], wave, busy) {
+    const full = wide * (1 + wave * 1.5), [across, down] = [full * (1 + stretch), full * (1 - stretch)];
+    flood.style.transform = `translate(${x - across / 2 - cx + w / 2}px, ${y - down / 2 - cy + h / 2}px) scale(${across / 520}, ${down / 520})`;
+    flood.style.clipPath = wave ? drop(260 * wide / full, wave) : "";
     flood.parentNode.style.filter = busy > .03 ? `blur(${(12 * busy).toFixed(1)}px)` : "";
   }
+  /** The first time they are seen they come in from both sides, one shortly after the other, and grow a little too large at first. */
+  function arrived(id) {
+    if (still.matches) return 1;
+    const t = within((clock - born - (id === "pc" ? .1 : .28)) / 1.3, 0, 1);
+    return born && t < 1 ? (t ? 1 - 2 ** (-9 * t) * Math.cos(t * 7.5) : 0) : born ? 1 : 0;
+  }
+  /** What is left of its last knock: it shakes like jelly and calms down. */
+  const jelly = ({ kicked }) => Math.exp(-2.4 * (clock - kicked));
 
   /** How much of what happens between these two moments has happened. It begins and ends slowly. */
   const slow = (from, to) => (1 - Math.cos(Math.PI * within((shown - from) / (to - from), 0, 1))) / 2;
 
   function lay() {
     const see = slow(0, .8), big = gentle(swell), busy = swell > 0 && swell < 1 ? Math.sin(Math.PI * swell) ** .8 : 0;
-    const dip = 1 - .05 * Math.sin(Math.PI * shown), places = {};
+    const places = {}, loose = still.matches ? 0 : 1 - .85 * see; // how freely they float
+    const aside = (id) => (id === "pc" ? -52 : 52) * (1 - slow(.1, 1)); // the screens come together from both sides
     for (const id in parts) {
-      const [x, y] = AT[id], level = mix(LEVEL, y, see);
-      places[id] = id === main ? [mix(x, ALL[0], big), mix(level, ALL[1], big), mix(SIZE * dip, ALL[2], big)] : [x, level, SIZE * dip * (1 - .06 * big)];
+      const [x, y] = AT[id], first = id === main, left = id === "pc" ? -1 : 1, { kicked } = parts[id], shake = jelly(parts[id]), here = arrived(id);
+      const back = Math.sin(Math.PI * gentle(within((clock - wound) / wind, 0, 1))) * (1 - big); // the main one draws back and gets small before it bursts out
+      const near = main && !first ? gentle(within(big * 2.4, 0, 1)) : 0; // and the other one makes way for it
+      const along = x + loose * 15 * Math.sin(clock * .9 + left) + 160 * left * (1 - here) + (first ? 34 * left * back : 58 * left * near);
+      const level = mix(LEVEL, y, see) + loose * 15 * Math.sin(clock * 1.35 + left * 1.2);
+      const size = SIZE * (1 - .11 * see) * Math.max(.001, here) * (1 + loose * .055 * Math.sin(clock * 1.1 - left * 1.6)) * (1 - .12 * shake * Math.cos(9 * (clock - kicked))) * (first ? 1 - .2 * back : 1 - .3 * near);
+      const squeeze = .09 * shake * Math.sin(9 * (clock - kicked));
+      places[id] = first ? [mix(along, ALL[0], big), mix(level, ALL[1], big), size * (ALL[2] / size) ** big, squeeze * (1 - big)] : [along, level, size, squeeze];
     }
-    const room = 70 * Math.max(0, 1 - see * 1.1); // nothing is cut off before its screen is there
+    const room = 130 * Math.max(0, 1 - see * 1.1); // nothing is cut off before its screen is there
     for (const id in parts) {
       const { own, other, view, shell, frame } = parts[id], first = id === main;
       // First the glass, like a light behind the orb, then the frame around it, and the foot comes down from it at last.
       for (const [one, from, to] of [[shell, 0, .75], [frame, .2, .9]]) {
         const there = slow(from, to);
-        Object.assign(one.style, { opacity: there, scale: .8 + .2 * slow(0, .9), filter: there < 1 ? `blur(${((1 - there) * 26).toFixed(1)}px)` : "" });
+        Object.assign(one.style, { opacity: there, translate: aside(id) + "px", scale: .8 + .2 * slow(0, .9), filter: there < 1 ? `blur(${((1 - there) * 26).toFixed(1)}px)` : "" });
       }
       shell.style.setProperty("--foot", slow(.55, 1));
+      const [x, ...rest] = AT[id], at = [x + aside(id), ...rest];
+      view.style.translate = aside(id) + "px";
       view.style.clipPath = `inset(${-room}px round ${20 + room}px)`;
       own.hidden = !first && swell === 1; // covered, so it need not be drawn
       other.hidden = first || !swell;
-      pour(own, places[id], AT[id], first ? busy : 0);
-      if (!other.hidden) pour(other, places[main], AT[id], busy);
+      const wave = still.matches ? 0 : .016 + .05 * jelly(parts[id]);
+      pour(own, places[id], at, first ? Math.max(wave * (1 - big), .085 * busy) : wave, first ? busy : 0);
+      if (!other.hidden) pour(other, places[main], at, .085 * busy, busy);
     }
   }
 
   function step(time) {
-    const past = Math.min(.05, (time - last) / 1000);
+    going = seen && !still.matches;
+    if (!going) return;
+    const past = within((time - last) / 1000, 0, .05), before = swell; // the first time can lie before the start
     last = time;
     clock += past;
     const on = next && next === main;
     const towards = (v, up, seconds) => within(v + (up ? past : -past) / seconds, 0, 1);
     if (on) {
       shown = towards(shown, true, 1.7);
-      if (shown > .52) swell = towards(swell, true, 1.7);
+      if (shown > .52 && clock - wound > wind * .55) swell = towards(swell, true, 1.9);
     } else {
-      swell = towards(swell, false, 1.15);
+      swell = towards(swell, false, 1.6);
+      if (before && !swell) for (const id in parts) parts[id].kicked = clock; // it is a ball again, and still shakes
       if (!next && swell < .3) shown = towards(shown, false, 1.3);
-      if (!swell && (next || !shown)) main = next;
+      if (!swell && (next || !shown)) {
+        main = next;
+        [wound, wind] = [clock, .95]; // the other one draws back now
+      }
+    }
+    // Their colours turn over, and those of the main one stream towards the second screen: quickly while they flow in, then calmly.
+    for (const id in parts) {
+      const { orb } = parts[id];
+      orb.time += past * .9;
+      if (id === main) orb.gone = [orb.gone[0] + (id === "pc" ? -1 : 1) * past * (.13 * swell + .75 * Math.sin(Math.PI * gentle(swell))), orb.gone[1]];
     }
     lay();
-    going = main !== next || (on ? swell < 1 : shown > 0);
-    if (going) requestAnimationFrame(step);
+    if (swell && time - drawn > 30) {
+      drawn = time;
+      parts[main].orb.draw();
+    }
+    requestAnimationFrame(step);
   }
+  function start() {
+    if (going || !seen || still.matches) return;
+    going = true;
+    last = performance.now();
+    requestAnimationFrame(step);
+  }
+  whenSeen(node, (now) => { seen = now; start(); });
+  whenSeen(node, (now) => { if (now) born ||= clock + .001; }, .35);
+  still.addEventListener("change", () => { lay(); start(); });
 
   /** From now on that one is the second screen, or none is. */
   function use(id) {
     next = id && OTHER[id];
-    if (!shown) main = next;
+    if (!shown) [main, wound, wind] = [next, clock, 1.6];
     for (const button of buttons) button.setAttribute("aria-pressed", button.parentNode.dataset.id === id);
     if (!next) node.classList.remove("inside");
     if (still.matches) {
@@ -679,20 +723,35 @@ function extend(node) {
       shown = swell = next ? 1 : 0;
       lay();
       if (main) copy();
-    } else if (!going) {
-      going = true;
-      last = performance.now();
-      requestAnimationFrame(step);
+      return;
     }
+    for (const each in parts) {
+      parts[each].kicked = clock;
+      if (each !== id || !next) parts[each].orb.press();
+    }
+    start();
   }
   for (const button of buttons) button.onclick = () => use(button.getAttribute("aria-pressed") === "true" ? null : button.parentNode.dataset.id);
 
+  let [atX, atY, way] = [0, 0, 0]; // where the mouse was, and how far it has gone since the last ripple
   // The mouse is in a screen, or behind the edges between the two. Each of them shows the part of the arrow that is on it.
   node.onpointermove = (e) => {
     if (e.pointerType !== "mouse") return;
     const { left, top } = stand.getBoundingClientRect(), x = (e.clientX - left) / fit, y = (e.clientY - top) / fit;
     const on = ([cx, cy, w, h], beside = 0) => Math.abs(x - cx) <= w / 2 + beside && Math.abs(y - cy) <= h / 2;
     const inside = !!next && next === main && swell > .6 && (on(AT.pc) || on(AT.mac) || (on(AT.pc, 18) && on(AT.mac, 18)));
+    // It pulls the colours along a little, and leaves ripples as in water.
+    if (inside && node.classList.contains("inside") && !still.matches) {
+      const { orb } = parts[main], [right, down] = [x - atX, y - atY];
+      orb.gone = [orb.gone[0] - right * .0005, orb.gone[1] + down * .0005];
+      way += Math.hypot(right, down);
+      if (way > 120) {
+        way = 0;
+        orb.press(e);
+        orb.pushes.at(-1).hit.force = .22;
+      }
+    }
+    [atX, atY] = [x, y];
     node.classList.toggle("inside", inside);
     if (inside) for (const id in parts) parts[id].arrow.style.transform = `translate(${x - AT[id][0] + AT[id][2] / 2 - 5.6}px, ${y - AT[id][1] + AT[id][3] / 2 - 2.9}px)`;
   };
