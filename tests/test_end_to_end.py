@@ -452,6 +452,64 @@ def test_mouse_stays_responsive_during_a_transfer(pair, downloads):
     assert (downloads / "huge").stat().st_size == size
 
 
+@pytest.mark.parametrize("from_host", [True, False])
+@pytest.mark.parametrize("by_sender", [True, False])
+def test_a_file_can_be_paused_and_continued_or_stopped(pair, downloads, monkeypatch, from_host, by_sender):
+    monkeypatch.setattr(transfers, "SIGN_OF_LIFE", .2)
+    monkeypatch.setattr(transfers, "STALLED_AFTER", 1)
+    sender, receiver = pair if from_host else pair[::-1]
+    chooser = sender if by_sender else receiver
+    data = os.urandom(30_000_000)
+    target = peer(sender, "devices" if from_host else "hosts")
+    latest = lambda engine: engine.do("state", {})["transfers"][0]
+
+    def start():
+        stream, problems = io.BytesIO(data), []
+
+        def read(n):  # slow enough to be caught
+            time.sleep(.02)
+            return stream.read(n)
+
+        def send():
+            try:
+                sender.send_file(target, "long.bin", len(data), read)
+            except UserError as e:
+                problems.append(str(e))
+        thread = threading.Thread(target=send)
+        thread.start()
+        wait(lambda: all(e.do("state", {})["transfers"] and latest(e)["status"] == "active" and latest(e)["moved"] for e in pair))
+        return thread, problems
+
+    thread, problems = start()
+    chooser.do("pause_transfer", {"id": latest(chooser)["id"], "on": True})
+    wait(lambda: all(latest(e)["paused"] for e in pair))
+    time.sleep(.5)
+    before = latest(sender)["moved"]
+    time.sleep(1.5)  # longer than one that says nothing may take
+    assert latest(sender)["status"] == latest(receiver)["status"] == "active"
+    assert latest(sender)["moved"] - before < 20 and before < len(data)
+    other = receiver if by_sender else sender
+    other.do("pause_transfer", {"id": latest(other)["id"], "on": False})
+    thread.join(20)
+    assert not problems and (downloads / "long.bin").read_bytes() == data
+
+    (downloads / "long.bin").unlink()
+    for paused in (False, True):
+        thread, problems = start()
+        if paused:
+            chooser.do("pause_transfer", {"id": latest(chooser)["id"], "on": True})
+        chooser.do("stop_transfer", {"id": latest(chooser)["id"]})
+        thread.join(5)
+        assert not thread.is_alive() and len(problems) == 1 and problems[0].startswith("Stopped")
+        wait(lambda: not list(downloads.iterdir()))
+        wait(lambda: {latest(e)["status"] for e in pair} == {"stopped"})
+        assert latest(chooser)["error"] == "Stopped." and " on " in latest(other)["error"]
+    with pytest.raises(UserError):
+        chooser.do("stop_transfer", {"id": latest(chooser)["id"]})
+    sender.send_file(target, "next.txt", 2, io.BytesIO(b"ok").read)  # and the next one goes through
+    assert (downloads / "next.txt").read_bytes() == b"ok"
+
+
 def test_interrupted_file_leaves_nothing_behind(pair, downloads):
     host, _ = pair
     with pytest.raises(UserError):

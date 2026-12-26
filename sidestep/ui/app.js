@@ -866,7 +866,7 @@ function chooseFiles(id) {
 async function sendFiles(id, items) {
   if (items.length) show("files");
   for (const item of items) {
-    const query = new URLSearchParams({ to: id, name: item.name });
+    const query = new URLSearchParams({ to: id, name: item.name }), before = new Set(state.transfers.map((t) => t.id));
     let body = item;
     if (item.files) {
       query.set("folder", 1);
@@ -878,8 +878,11 @@ async function sendFiles(id, items) {
     try {
       await request("send?" + query, { method: "POST", body });
     } catch (e) {
-      // A send that fails midway also shows in the list with its reason.
-      if (!state.transfers.some((t) => t.name === item.name && t.status === "failed")) toast(e.message);
+      // A send that ends midway also shows in the list with its reason.
+      await refresh();
+      const ended = state.transfers.find((t) => !before.has(t.id) && !t.incoming && t.name === item.name);
+      if (ended?.status === "stopped") break; // and what waits behind it does not start
+      if (ended?.status !== "failed") toast(e.message);
     }
   }
   refresh();
@@ -959,8 +962,11 @@ function buildRing(p) {
     el("button", { id: "choose-" + p.id, className: "dark", textContent: "Choose files", ariaLabel: `Choose files for ${p.name}` }),
     el("button", { id: "folder-" + p.id, className: "plain", textContent: "Choose folder", ariaLabel: `Choose folder for ${p.name}`,
       onclick: (e) => { e.stopPropagation(); chooseFolder(p.id); } }));
+  ring.hold = el("button", { id: "hold-" + p.id, className: "dark", onclick: (e) => { e.stopPropagation(); hold(ring.now); } });
+  ring.stop = el("button", { id: "stop-" + p.id, className: "white", textContent: "Stop", onclick: (e) => { e.stopPropagation(); run("stop_transfer", { id: ring.now.id }); } });
+  ring.control = el("div", { className: "control-file" }, ring.hold, ring.stop);
   ring.node = el("div", { className: "ring", onclick: () => chooseFiles(p.id) }, ...ring.hollows,
-    el("div", { className: "middle" }, ring.done, ring.name, ring.pace, ring.choose));
+    el("div", { className: "middle" }, ring.done, ring.name, ring.pace, ring.control, ring.choose));
   ring.place = el("div", { className: "ring-place" }, ring.node);
   acceptFiles(ring.node, p.id);
   return ring;
@@ -995,8 +1001,9 @@ function renderRing(ring, p) {
   for (const t of [...list].reverse()) {
     if (!ring.files.has(t.id)) addFile(ring, t, fresh);
     const file = ring.files.get(t.id), done = t.size ? t.moved / t.size : 0;
-    file.orb.wear(t.status === "failed" ? "offline" : file.look, null);
+    file.orb.wear(t.status === "failed" || t.status === "stopped" ? "offline" : file.look, null);
     file.node.classList.toggle("moving", t.status === "active");
+    file.node.classList.toggle("paused", Boolean(t.paused));
     file.node.style.setProperty("--done", done.toFixed(3));
     if (file.status === "active" && t.status === "done") file.orb.press();
     file.status = t.status;
@@ -1009,20 +1016,21 @@ function renderRing(ring, p) {
   for (let i = 0; i < HOLLOWS; i++) if (!ring.hollows[next = (next + 1) % HOLLOWS].firstChild) break;
   ring.hollows.forEach((hollow, i) => hollow.classList.toggle("next", i === next && !hollow.firstChild));
 
-  const t = list.find((one) => one.status === "active");
-  ring.done.hidden = ring.pace.hidden = !t;
+  const t = ring.now = list.find((one) => one.status === "active" && !one.paused) || list.find((one) => one.status === "active");
+  ring.done.hidden = ring.pace.hidden = ring.control.hidden = !t;
   ring.choose.hidden = Boolean(t);
   say(ring.name, t ? t.name : p.name);
   if (!t) return;
   drawDots(ring.done, Math.floor((t.size ? t.moved / t.size : 0) * 100) + "%");
+  say(ring.hold, t.paused ? "Continue" : "Pause");
   const speed = paceOf(ring, t), way = t.incoming ? "Receiving" : "Sending";
-  ring.pace.textContent = speed ? `${fileSize(speed)} a second, ${timeLeft((t.size - t.moved) / speed)}` : way;
+  ring.pace.textContent = t.paused ? "Paused" : speed ? `${fileSize(speed)} a second, ${timeLeft((t.size - t.moved) / speed)}` : way;
 }
 
 /** How many bytes a second a transfer moves, evened out a little. */
 function paceOf(ring, t) {
   const now = performance.now(), seen = ring.paces.get(t.id);
-  if (!seen) ring.paces.set(t.id, { moved: t.moved, time: now, speed: 0 });
+  if (!seen || t.paused) ring.paces.set(t.id, { moved: t.moved, time: now, speed: 0 });
   else if (now - seen.time > 400 && t.moved > seen.moved) {
     const speed = ((t.moved - seen.moved) / (now - seen.time)) * 1000;
     Object.assign(seen, { moved: t.moved, time: now, speed: seen.speed ? seen.speed * .6 + speed * .4 : speed });
@@ -1040,6 +1048,8 @@ function fileSize(bytes) {
   while (bytes >= 1000 && n < units.length - 1) { bytes /= 1000; n++; }
   return `${n && bytes < 10 ? bytes.toFixed(1) : Math.round(bytes)} ${units[n]}`;
 }
+
+const hold = (t) => run("pause_transfer", { id: t.id, on: !t.paused });
 
 function renderFiles() {
   const online = peers().filter((p) => p.online);
@@ -1062,23 +1072,28 @@ function renderFiles() {
   const list = state.transfers;
   $("transfers").hidden = $("clear-transfers").hidden = !list.length;
   $("no-transfers").hidden = Boolean(list.length);
-  keep($("transfers"), list.map((t) => [t.id, t.status]), () => list.map((t) => {
+  keep($("transfers"), list.map((t) => [t.id, t.status, t.paused]), () => list.map((t) => {
     const item = el("li", {}, icon(signOf(t)),
       el("div", {}, el("b", { textContent: t.name, title: t.name }), el("span", { className: "soft" }),
         t.status === "active" ? el("progress", { max: t.size || 1, ariaLabel: t.name }) : null),
       t.incoming && t.status === "done"
         ? el("button", { id: "reveal-" + t.id, className: "plain", onclick: () => run("reveal", { id: t.id }) }, t.files === null ? "Show file" : "Show folder", icon("out"))
-        : badge({ active: t.incoming ? "Receiving" : "Sending", done: "Sent", failed: "Failed" }[t.status], t.status === "active"));
+        : t.status === "active" ? el("span", { className: "control-file" },
+          el("button", { id: "row-hold-" + t.id, className: "key", title: t.paused ? "Continue" : "Pause", ariaLabel: `${t.paused ? "Continue" : "Pause"} ${t.name}`,
+            onclick: () => hold(t) }, icon(t.paused ? "play" : "pause")),
+          el("button", { id: "row-stop-" + t.id, className: "key", title: "Stop", ariaLabel: `Stop ${t.name}`, onclick: () => run("stop_transfer", { id: t.id }) }, icon("close")))
+        : badge({ done: "Sent", failed: "Failed", stopped: "Stopped" }[t.status]));
     item.dataset.id = t.id;
     if (t.status !== "active") reveal([item.lastChild], 10);
     return item;
   }));
   list.forEach((t, i) => {
     const item = $("transfers").children[i];
-    const detail = t.status === "failed" ? t.error : t.status === "active"
-      ? `${fileSize(t.moved)} of ${fileSize(t.size)}` : fileSize(t.size);
+    const ended = t.status === "failed" || t.status === "stopped";
+    const detail = ended ? t.error : t.status === "active"
+      ? `${t.paused ? "Paused. " : ""}${fileSize(t.moved)} of ${fileSize(t.size)}` : fileSize(t.size);
     const count = t.files === null ? "" : t.files === 1 ? "1 file, " : `${t.files.toLocaleString()} files, `;
-    item.querySelector(".soft").textContent = `${t.incoming ? "From" : "To"} ${t.peer}. ${t.status === "done" ? count : ""}${detail}`;
+    item.querySelector(".soft").textContent = `${t.paused || (t.status === "stopped" && t.error !== "Stopped.") ? "" : `${t.incoming ? "From" : "To"} ${t.peer}. `}${t.status === "done" ? count : ""}${detail}`;
     if (t.status === "active") item.querySelector("progress").value = t.moved;
   });
 }

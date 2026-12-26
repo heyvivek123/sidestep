@@ -111,6 +111,8 @@ window.demo = (() => {
     remove_scene: ({ id }) => { if (desk.scene === id) acts.use_scene({ id: null }); desk.scenes = desk.scenes.filter((one) => one.id !== id); },
     copy_again: () => {},
     clear_copied: () => { s.copied = []; },
+    pause_transfer: ({ id, on }) => { s.transfers.find((t) => t.id === id).paused = on; },
+    stop_transfer: ({ id }) => Object.assign(s.transfers.find((t) => t.id === id), { status: "stopped", error: "Stopped.", paused: false }),
     clear_transfers: () => { s.transfers = s.transfers.filter((t) => t.status === "active"); },
     check_updates: () => {},
     show_light: () => {},
@@ -118,13 +120,15 @@ window.demo = (() => {
 
   /** Show a file on its way. Only its name and size are looked at. */
   function carry(name, size, files = null) {
-    const t = { id: "t" + Math.random(), name, size, files, peer: "Windows PC", incoming: false, moved: 0, status: "active", error: null };
+    const t = { id: "t" + Math.random(), name, size, files, peer: "Windows PC", incoming: false, moved: 0, status: "active", paused: false, error: null };
     s.transfers = [t, ...s.transfers].slice(0, 12);
     const speed = Math.max(size / 7, 1), begun = performance.now();
     let last = begun;
-    return new Promise((done) => {
+    return new Promise((done, fail) => {
       const timer = setInterval(() => {
         const now = performance.now();
+        if (t.status === "stopped") { clearInterval(timer); return fail(new Error("Stopped.")); }
+        if (t.paused) { last = now; return; }
         t.moved = Math.min(size, t.moved + speed * ((now - last) / 1000) * (1 + .35 * Math.sin((now - begun) / 900)));
         last = now;
         if (t.moved >= size) { t.status = "done"; clearInterval(timer); done(); }
@@ -159,7 +163,11 @@ window.demo = (() => {
     }
     if (name === "folder") return answer({ browser: true });
     if (name === "send") {
-      await carry(about.get("name"), Math.max(1, options.body.size), about.get("folder") ? 1 : null);
+      try {
+        await carry(about.get("name"), Math.max(1, options.body.size), about.get("folder") ? 1 : null);
+      } catch (e) {
+        return answer({ error: e.message }, 400);
+      }
       return answer({});
     }
     const act = name.startsWith("do/") && acts[name.slice(3)];
@@ -198,7 +206,7 @@ window.demo = (() => {
   /** What the website shows as one scrolls: a page, with something going on there. */
   const pages = {
     desk: () => show("desk"),
-    files: () => { show("files"); if (!s.transfers.some((t) => t.name === "Lisbon photos")) carry("Lisbon photos", 2.4e8, 48); },
+    files: () => { show("files"); if (!s.transfers.some((t) => t.name === "Lisbon photos")) carry("Lisbon photos", 2.4e8, 48).catch(() => {}); },
     sound: () => { show("sound"); turn("sound", { on: true }); turn("mic", { on: true }); },
     camera: () => { show("camera"); acts.set_camera({ changes: { on: true } }); },
     scenes: () => { show("scenes"); if (!desk.scene) acts.use_scene({ id: "call" }); },

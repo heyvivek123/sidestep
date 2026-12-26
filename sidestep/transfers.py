@@ -19,6 +19,7 @@ from .protocol import ProtocolError
 
 CHUNK = 256 * 1024
 STALLED_AFTER = 30
+SIGN_OF_LIFE = 10  # seconds between the single bytes that a paused transfer goes on with, so that nobody gives up on it
 MAX_IMAGE = 64 * 1024 * 1024
 MAX_FILES = 20_000  # in one folder
 KEEP = 12  # finished transfers listed in the window, as many as the ring on its Files page holds
@@ -34,23 +35,37 @@ class Transfer:
         self.purpose, self.name, self.size = purpose, name, size
         self.peer, self.incoming = peer, incoming
         self.moved = 0
-        self.status = "active"  # then "done" or "failed"
+        self.status = "active"  # then "done", "failed" or "stopped"
         self.error = None
         self.path = None
+        self.other = None  # id of the computer on the other end
+        self.theirs = None  # what a transfer that comes in is called where it comes from
+        self.connection = None
+        self.going = asyncio.Event()  # not set while it is paused
+        self.going.set()
 
     def finish(self, error=None):
         if self.status == "active":
             self.status = "failed" if error else "done"
             self.error = error
 
+    def stop(self, reason):
+        """End it for good. Whoever waits for the connection finds it closed, and tidies up."""
+        if self.status == "active":
+            self.status, self.error = "stopped", reason
+            self.going.set()
+            if self.connection:
+                self.connection.writer.transport.abort()
+
     def state(self):
         return {"files": None if self.files is None else sum(not path.endswith("/") for path, _ in self.files),
+                "paused": not self.going.is_set(),
                 **{key: getattr(self, key) for key in (
                     "id", "name", "size", "peer", "incoming", "moved", "status", "error")}}
 
     def header(self):
         """How the transfer is announced to the other computer."""
-        header = {"purpose": self.purpose, "name": self.name, "size": self.size}
+        header = {"purpose": self.purpose, "name": self.name, "size": self.size, "id": self.id}
         return header if self.files is None else {**header, "files": self.files}
 
 
@@ -207,10 +222,37 @@ class Transfers:
     def find(self, id_):
         return next((t for t in self.all if t.id == id_), None)
 
+    def told(self, id_, message):
+        """The computer on the other end pauses, continues or stops a transfer. It says whether that is one it sends."""
+        incoming, name = bool(message.get("sent")), message.get("id")
+        t = next((t for t in reversed(self.all) if t.other == id_ and t.incoming == incoming
+                  and name == (t.theirs if incoming else t.id)), None)
+        if not t:
+            return
+        if message.get("do") == "pause":
+            t.going.clear() if t.status == "active" else None
+        elif message.get("do") == "continue":
+            t.going.set()
+        elif message.get("do") == "stop":
+            reason = f"Stopped on {t.peer}."
+            t.stop(reason)
+            if t.status == "failed":  # the closed connection was noticed first
+                t.status, t.error = "stopped", reason
+
     async def send(self, connection, transfer, read):
         """Stream size bytes from read(n), a blocking function."""
+        transfer.connection = connection
         while transfer.moved < transfer.size:
-            chunk = await asyncio.to_thread(read, min(CHUNK, transfer.size - transfer.moved))
+            most = CHUNK
+            if not transfer.going.is_set():
+                try:
+                    async with asyncio.timeout(SIGN_OF_LIFE):
+                        await transfer.going.wait()
+                except TimeoutError:
+                    most = 1
+            if transfer.status != "active":
+                raise EOFError
+            chunk = await asyncio.to_thread(read, min(most, transfer.size - transfer.moved))
             if not chunk:
                 raise ProtocolError("The file could not be read to the end.")
             connection.writer.write(chunk)
@@ -219,7 +261,7 @@ class Transfers:
             transfer.moved += len(chunk)
         await connection.expect("done", 60)
 
-    async def receive(self, connection, header, peer):
+    async def receive(self, connection, header, peer, id_):
         """Take in a file or image announced by header, then confirm it."""
         purpose, size = header.get("purpose"), header.get("size")
         if purpose not in ("file", "folder", "image") or not isinstance(size, int) or size < 0:
@@ -241,6 +283,7 @@ class Transfers:
         name = safe_name(header.get("name"))
         files = check_files(header.get("files"), size) if purpose == "folder" else None
         transfer = self.add(purpose, name, size, peer, True, files)
+        transfer.other, transfer.theirs, transfer.connection = id_, header.get("id"), connection
         folder = downloads_folder()
         if files is not None and sys.platform == "win32":
             folder = Path("\\\\?\\" + str(folder.resolve()))  # allows paths longer than 260 characters
@@ -292,6 +335,8 @@ class Transfers:
                 raise EOFError
             await asyncio.to_thread(write, chunk)
             transfer.moved += len(chunk)
+        if transfer.status != "active":
+            raise EOFError
 
 
 class Offer:

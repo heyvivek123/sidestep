@@ -111,7 +111,7 @@ function render() {
   key("low", "No animations, edge light or live graphs", true, () => run("set_power", { changes: { on: !state.power.low } }), lowPower());
 
   const moving = state.transfers.find((t) => t.status === "active");
-  if (moving) news.unshift(`${moving.incoming ? "Receiving" : "Sending"} ${moving.name}, ${Math.floor(moving.moved / Math.max(1, moving.size) * 100)}%`);
+  if (moving) news.unshift(`${moving.paused ? "Paused:" : moving.incoming ? "Receiving" : "Sending"} ${moving.name}, ${Math.floor(moving.moved / Math.max(1, moving.size) * 100)}%`);
   $("quick-note").textContent = news.find(Boolean) || "";
   $("quick-note").hidden = !$("quick-note").textContent;
   measure();

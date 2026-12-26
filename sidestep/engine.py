@@ -350,6 +350,7 @@ class Engine:
                 if number(self.role.version(target)) < (0, 9):
                     raise UserError(f"Update Rybbon on {peer} first. Its version cannot receive folders.")
             transfer = self.transfers.add("file" if files is None else "folder", name, size, peer, False, files)
+            transfer.other = target
             await self._deliver(transfer, target, read)
             if transfer.error:
                 raise UserError(transfer.error)
@@ -370,6 +371,32 @@ class Engine:
             transfer.finish("Stopped.")
             raise
         transfer.finish()
+
+    def do_pause_transfer(self, id, on):
+        """Hold a file that is on its way, on either computer, or let it go on."""
+        transfer = self._under_way(id)
+        if transfer.incoming and not _newer(self.role and self.role.version(transfer.other), (0, 23)):
+            raise UserError(f"Update Rybbon on {transfer.peer} first. Its version cannot pause.")
+        transfer.going.clear() if on else transfer.going.set()
+        self._tell(transfer, "pause" if on else "continue")
+
+    def do_stop_transfer(self, id):
+        transfer = self._under_way(id)
+        self._tell(transfer, "stop")
+        transfer.stop("Stopped.")
+
+    def _under_way(self, id):
+        transfer = self.transfers.find(id)
+        if not transfer or transfer.status != "active":
+            raise UserError("That file is not on its way any more.")
+        return transfer
+
+    def _tell(self, transfer, what):
+        """Let the other computer know. One with an older version takes no notice."""
+        connection = self.role and self.role.connections().get(transfer.other)
+        if connection:
+            connection.send("transfer", do=what, sent=not transfer.incoming,
+                            id=transfer.theirs if transfer.incoming else transfer.id)
 
     def do_clear_transfers(self):
         self.transfers.clear()
@@ -996,6 +1023,8 @@ class Host:
                 elif message["t"] == "ready":
                     if link.ready and not link.ready.done():
                         link.ready.set_result(message)
+                elif message["t"] == "transfer":
+                    self.engine.transfers.told(link.id, message)
                 elif message["t"] == "do":
                     self.engine.spawn(self._obey(link, message))
                 elif message["t"] == "battery":
@@ -1064,6 +1093,8 @@ class Host:
             self.links[target].connection.send("offer", id=transfer.id)
             async with asyncio.timeout(15):
                 while not offer.taken and not offer.finished.done():
+                    if transfer.status != "active":
+                        raise EOFError
                     await asyncio.sleep(0.02)
             await offer.finished
         finally:
@@ -1083,7 +1114,7 @@ class Host:
         request = await connection.receive(10)
         if request["t"] == "put":
             name = self.config["devices"][id_]["name"]
-            image = await self.engine.transfers.receive(connection, request, name)
+            image = await self.engine.transfers.receive(connection, request, name, id_)
             if image:
                 await self.engine.receive_clip(("image", image), id_)
             return
@@ -1809,7 +1840,7 @@ class Guest:
         try:
             connection.send("fetch", id=offer)
             header = await connection.expect("file")
-            image = await self.engine.transfers.receive(connection, header, self.config["hosts"][id_]["name"])
+            image = await self.engine.transfers.receive(connection, header, self.config["hosts"][id_]["name"], id_)
             if image:
                 await self.engine.receive_clip(("image", image), id_)
         except ProtocolError as e:
@@ -1838,6 +1869,8 @@ class Guest:
                 await self.engine.receive_clip(("text", m["text"]), id_)
             elif kind == "offer":
                 self.engine.spawn(self._collect(id_, m["id"]))
+            elif kind == "transfer":
+                self.engine.transfers.told(id_, m)
             elif kind in ("sound", "volume", "stream", "output"):
                 if kind == "sound":
                     self._take_looks(id_, m["view"]["computers"])

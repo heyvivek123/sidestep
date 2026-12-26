@@ -488,6 +488,11 @@ button.screen.lifted { z-index: 3; scale: 1.08; cursor: grabbing; transition: sc
 .ring .middle { display: grid; justify-items: center; gap: var(--s1); width: calc(var(--file) * 3.1); text-align: center; }
 .ring .dots { height: calc(var(--file) * .5); margin-bottom: var(--s3); }
 .ring b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-heading); font-weight: 500; }
+.control-file { display: flex; gap: var(--s1); }
+.ring .control-file { margin-top: var(--s3); }
+.list .control-file { flex: none; }
+.key { width: 32px; height: 32px; min-height: 0; padding: 0; border-radius: 50%; background: var(--ground); }
+.key:hover { background: var(--raised); }
 .choose-files { display: grid; justify-items: center; margin-top: var(--s2); }
 .file { position: absolute; inset: 0; z-index: 1; display: grid; }
 .file > svg { position: absolute; inset: 0; width: 30%; height: 30%; margin: auto; color: var(--white); pointer-events: none; }
@@ -495,6 +500,8 @@ button.screen.lifted { z-index: 3; scale: 1.08; cursor: grabbing; transition: sc
 .file.opens:hover { scale: 1.06; }
 .file::before { content: ""; position: absolute; inset: -5px; border-radius: 50%; background: conic-gradient(var(--lime) calc(var(--done) * 1turn), var(--sunk) 0); -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px)); mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px)); opacity: 0; transition: opacity .4s; }
 .file.moving::before { opacity: 1; }
+.file.paused::before { filter: grayscale(1); }
+.file.paused { opacity: .6; transition: opacity .3s; }
 #recent { align-self: start; min-height: 0; max-height: 100%; overflow: hidden auto; padding: var(--s5) var(--s6); }
 #recent .list { padding: 0; }
 #recent .row .plain { margin-right: calc(-1 * var(--s3)); }

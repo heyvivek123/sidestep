@@ -21,6 +21,7 @@ and the camera cross over too. It is free, needs no account, and nothing goes th
 
 | Version | What changed |
 | --- | --- |
+| **0.23** | **Pause, continue or stop** a file or folder on its way, on either computer. A paused one goes on where it was. |
 | **0.22** | **A new Files page:** a ring for each computer, with a ball for every file you send or receive. Drop files into it and watch the new one fly in, with its progress around it. |
 | **0.21** | **Change the main computer** with one switch on Desk: use the MacBook's trackpad and keys for both, or the mouse of the PC, whenever you like. The Mac's menu bar shows the new icon too, and a menu bar that hides by itself stays while the quick panel is open. The computer you choose on Desk is an orb. Settings are in four short parts, and on Sound and Camera only the name of a computer opens the list. The orbs take far less drawing, and Rybbon rests while its window is minimised or left alone. 0.21.1: screenshots work on a PC that is a second screen. 0.21.2: a slider for the scroll speed. 0.21.4 and 0.21.5: fixes for several monitors and for a cursor that is pulled to the edge of the screen. |
 | **0.20** | **A new quick panel:** the computers and scenes as balls of colour, and round buttons for sound, microphone, camera, second screen, files, the other screen, cursor lock and low power, with the volume. Cmd+Q or Ctrl+Q in it quits Rybbon altogether. The icon on a Mac has no grey rim or shadow any more. |
@@ -156,7 +157,7 @@ It has the same parts on a phone:
 | | Edge light | A light along the side where the cursor crosses, in the colours of the computer it goes to |
 | **Share** | Copy and paste | Text and images copied on one computer paste on the other |
 | | Copied | The last things you copied on any computer, in memory only |
-| | Files and folders | Drop them into the ring of a computer, with progress, speed and time left |
+| | Files and folders | Drop them into the ring of a computer, with progress, speed and time left. Pause or stop them on either computer |
 | **Sound** | Listen | Hear one computer on another |
 | | Follow my earphones | The sound moves to the computer you plug them into |
 | | Microphone | Use one computer's microphone on another |
@@ -217,6 +218,7 @@ two do not find each other, both go back to how it was within half a minute. Com
 the first one is the main computer again.
 
 **Send files and folders** by dropping them on a computer in the window, or from the **Files** page.
+Pause or stop one there on either computer. A paused one waits for as long as both stay connected.
 They arrive in Downloads. Copied text and images can be pasted on any connected computer.
 
 The clipboard button next to **Settings** opens **Copied**, the last things you copied on any of them. The list is kept in
