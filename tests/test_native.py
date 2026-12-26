@@ -110,6 +110,30 @@ def test_notices_when_capturing_stops(backend):
         backend.ungrab()
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="only Windows")
+def test_the_hand_moves_the_other_cursor_and_nothing_else(backend):
+    """Held in place, moves back and forth add up to nothing, and a program that moves along is left out."""
+    seen = []
+    assert backend.grab(lambda *event: seen.append(event))
+    hooks = backend._hooks
+    try:
+        time.sleep(.2)
+        for step in (1, 3, 40):
+            for sign in (1, -1) * 40:
+                backend._mouse(0x0001, sign * step, -sign * step)
+        time.sleep(.5)
+        moves = [e[1:] for e in seen if e[0] == "motion"]
+        print("moves", len(moves), "in all", [sum(m[i] for m in moves) for i in (0, 1)])
+        assert len(moves) >= 200 and all(abs(sum(m[i] for m in moves)) <= 2 for i in (0, 1))
+        assert backend.still_grabbed()
+        seen.clear()
+        hooks._moved(5, 0, 0, hooks.parked)
+        hooks._moved(3, -1, 1, hooks.parked)
+        assert seen == [("motion", 5, 0)]
+    finally:
+        backend.ungrab()
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="only Windows hides the cursor")
 def test_cursor_is_unknown_on_the_lock_screen(backend, monkeypatch):
     from sidestep.backends import windows

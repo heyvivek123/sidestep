@@ -191,7 +191,7 @@ class WindowsBackend:
         hooks = _Hooks(emit)
         if hooks.begin():
             self._hooks = hooks
-            self._parked = self.cursor()
+            self._parked = hooks.parked = self.cursor()
             return True
         hooks.end()
         return False
@@ -439,6 +439,9 @@ class _Hooks:
         self.pressed = set()
         self.ready = threading.Event()
         self.ok = False
+        self.parked = None  # where the cursor is held
+        self.moved_by_hand = 0.0  # when a mouse last moved
+        self.seen = dict.fromkeys(("moves", "right", "down", "programs", "away"), 0)  # for the log
 
     def begin(self):
         self.thread = threading.Thread(target=self._run, daemon=True)
@@ -449,6 +452,10 @@ class _Hooks:
     def end(self):
         PostThreadMessage(self.tid, WM_QUIT, 0, 0)
         self.thread.join(2)
+        s = self.seen
+        if s["moves"] or s["programs"]:
+            print(f"Mouse: {s['moves']} moves, {s['right']} right and {s['down']} down in all, "
+                  f"{s['programs']} by other programs, {s['away']} while not held in place")
 
     def _run(self):
         self.tid = kernel32.GetCurrentThreadId()
@@ -476,9 +483,7 @@ class _Hooks:
             # Blocked moves never land, so the offset from the cursor is the movement.
             here = w.POINT()
             if GetCursorPos(ctypes.byref(here)):
-                dx, dy = info.pt.x - here.x, info.pt.y - here.y
-                if dx or dy:
-                    self.emit("motion", dx, dy)
+                self._moved(info.pt.x - here.x, info.pt.y - here.y, info.flags & 1, (here.x, here.y))
         elif message == 0x020A:
             self.emit("scroll", 0, high)
         elif message == 0x020E:
@@ -487,6 +492,23 @@ class _Hooks:
             name, down = BUTTON_MESSAGES[message]
             self.emit("button", name or ("back" if high == 1 else "forward"), down)
         return 1
+
+    def _moved(self, dx, dy, by_program, here):
+        """A program that moves the cursor along with the person would pull it to one side on the other computer."""
+        now, seen = time.monotonic(), self.seen
+        if by_program and now - self.moved_by_hand < 1:
+            seen["programs"] += 1
+            return
+        if not by_program:
+            self.moved_by_hand = now
+        if self.parked and here != self.parked:
+            seen["away"] += 1
+            user32.SetCursorPos(*self.parked)
+        if dx or dy:
+            seen["moves"] += 1
+            seen["right"] += dx
+            seen["down"] += dy
+            self.emit("motion", dx, dy)
 
     def _name(self, info):
         if info.vkCode in VK_NAMES:
