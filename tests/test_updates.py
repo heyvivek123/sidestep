@@ -158,7 +158,8 @@ def test_refuses_a_download_that_does_not_match(site):
     assert "damaged" in it.error and not it.started and it.status == "idle"
 
 
-def test_explains_what_went_wrong(site):
+def test_explains_what_went_wrong(site, monkeypatch):
+    monkeypatch.setattr(updates, "AGAIN", (0, 0))
     it = make(site)
     with pytest.raises(UpdateError, match="No versions"):
         asyncio.run(it.check())
@@ -167,7 +168,7 @@ def test_explains_what_went_wrong(site):
     with pytest.raises(UpdateError, match="not ready"):
         asyncio.run(it.check())
     it.source = "http://127.0.0.1:9/"
-    with pytest.raises(UpdateError, match="internet"):
+    with pytest.raises(UpdateError, match="could not be reached"):
         asyncio.run(it.check())
     assert it.status == "idle"
 
