@@ -168,7 +168,14 @@ main > .tour + .balls { margin-top: calc(var(--even) - (100vh - var(--app)) / 2)
 .orbit .orb::after { content: ""; position: absolute; inset: 0; background: var(--ground); opacity: calc(.52 * (1 - var(--near))); pointer-events: none; }
 .orbit b { opacity: calc(5 * var(--near) - 3.7); }
 .orbit .back canvas { width: 55%; height: 55%; scale: 1.819; transform-origin: 0 0; } /* small there, so it need not be drawn as finely */
-#switch .orbit { --orb: min(15.7vw, 270px); --middle: .54; width: min(100%, 1720px); height: calc(var(--orb) * 1.65 + var(--s5) + 32px); margin-inline: auto; }
+#switch .orbit { --orb: min(14.8vw, 255px); --middle: .54; width: min(100%, 1720px); height: calc(var(--orb) * 1.65 + var(--s5) + 32px); margin-inline: auto; }
+/* The buttons beside them, in the room that the ring leaves at its sides. */
+.spin { position: relative; width: min(100%, 1720px); margin-inline: auto; }
+.spin button { position: absolute; top: calc(min(14.8vw, 255px) * .75); left: 4%; translate: -50% -50%; width: var(--control); padding: 0; background: var(--raised); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.spin button + button { left: 96%; }
+.spin button.held { scale: .9; }
+.spin svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .spin button { display: none; } } /* nothing goes round then */
 
 /* Cards */
 .more { display: grid; gap: var(--gap); }
@@ -397,6 +404,9 @@ main > .page-head + * { margin-top: 0; }
   .balls { --orb: min(40vw, 200px); }
   .routes { grid-template-columns: 1fr; gap: var(--between); min-height: calc(2 * (var(--orb) + 74px) + var(--between)); }
   #switch .orbit { --orb: 33vw; --middle: .5; height: calc(var(--orb) * 1.35 + var(--s5) + 32px); }
+  /* The ring is wider than the screen there, so they are below it. */
+  .spin { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s5) var(--s4); }
+  .spin button { position: static; translate: none; }
 }
 @media (min-width: 760px) and (max-width: 1020px) {
   .start .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 var(--s8); }

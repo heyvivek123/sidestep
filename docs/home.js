@@ -612,21 +612,42 @@ function colour() {
   // Whether the ring is on the screen counts for all of them: Safari loses sight of single ones that go round in space.
   // On a narrow screen there are fewer, on a circle that is wider than the screen, so that they stay large.
   ring.append(...SCENES.slice(0, small.matches ? 8 : 12).map((one) => scene(one, ring)));
-  orbit(ring, { wide: () => (small.matches ? .66 : .56), deep: 1.9, tilt: .17, gone: 0, drift: .022, pull: .1 });
+  orbit(ring, { wide: () => (small.matches ? .66 : .5), deep: 1.9, tilt: .17, gone: 0, drift: .022, pull: .1, held: holding(ring.parentNode) });
+}
+
+/** The two buttons beside something that goes round. While one is held, it goes that way and faster. After that it goes on that
+    way as it did before. The function that comes back tells which way it goes, and whether a button is held. */
+function holding(node) {
+  let way = 1, held;
+  for (const button of node.querySelectorAll("[data-way]")) {
+    const hold = () => { way = +button.dataset.way; held = button; button.classList.add("held"); };
+    const leave = () => { if (held === button) held = null; button.classList.remove("held"); };
+    button.onpointerdown = (e) => {
+      if (e.button) return;
+      button.setPointerCapture(e.pointerId); // so that it counts as let go beside the button too
+      hold();
+    };
+    button.onpointerup = button.onpointercancel = button.onlostpointercapture = button.onkeyup = button.onblur = leave;
+    button.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); hold(); } };
+    button.oncontextmenu = (e) => e.preventDefault(); // a finger that stays asks for it
+  }
+  return () => [way, !!held];
 }
 
 /** Something that moves on by itself while it is on the screen: faster while the page is scrolled down, and back while it is
     scrolled up. place(gone) puts it where it is then. drift is how much further it gets in a second by itself, and pull how
-    strongly scrolling takes it along. The function that comes back puts it there again, after its size has changed. */
-function ride(node, { gone, drift, pull }, place) {
-  let pulled = 0, last = 0, from = 0, seen = false;
+    strongly scrolling takes it along. held tells which way it goes, and whether it goes faster now. The function that comes back puts it there again, after its size has changed. */
+function ride(node, { gone, drift, pull, held = () => [1, false] }, place) {
+  let speed = drift, pulled = 0, last = 0, from = 0, seen = false;
   function step(time) {
     if (!seen) return;
     const past = Math.min(.1, (time - last) / 1000);
     if (past > 0) {
       const scrolled = (scrollY - from) / past / innerHeight; // screens a second
       pulled += (within(scrolled * .9 - (scrolled < 0 ? .3 : 0), -3, 3) - pulled) * (1 - Math.exp(-past * 7));
-      gone += (drift + pull * pulled) * past;
+      const [way, fast] = held();
+      speed += (way * drift * (fast ? 9 : 1) - speed) * (1 - Math.exp(-past * (fast ? 5 : 2.5))); // it picks up soon, and runs out slowly
+      gone += (speed + way * pull * pulled) * past;
       [last, from] = [time, scrollY];
       place(gone);
     }

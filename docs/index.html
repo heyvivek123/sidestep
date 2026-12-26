@@ -22,11 +22,11 @@
   if (document.referrer.startsWith(location.origin)) document.documentElement.classList.add("inside");
 </script>
 <link rel="stylesheet" href="demo/shared.css?v=c79e420e">
-<link rel="stylesheet" href="site.css?v=2f54146a">
+<link rel="stylesheet" href="site.css?v=bee2044e">
 <script src="site.js?v=aedea99c" defer></script>
 <script src="demo/graphs.js?v=a85b1893" defer></script>
 <script src="demo/devices.js?v=830a748e" defer></script>
-<script src="home.js?v=f7cb820a" defer></script>
+<script src="home.js?v=7d7f9be6" defer></script>
 <script src="lock.js?v=66e3e511" defer></script>
 </head>
 <body>
@@ -109,7 +109,11 @@
 
 <section class="balls" id="switch">
   <header class="wrap"><h2>Switch scenes</h2><p class="lead">One press sets where your sound and microphone go. <span class="wide">Three are ready, and you can add your own.</span></p></header>
-  <div class="orbit"></div>
+  <div class="spin">
+    <div class="orbit"></div>
+    <button type="button" data-way="-1" aria-label="Hold to turn the scenes to the left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5.5-6.5 6.5 6.5 6.5"/></svg></button>
+    <button type="button" data-way="1" aria-label="Hold to turn the scenes to the right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 5.5 6.5 6.5-6.5 6.5"/></svg></button>
+  </div>
 </section>
 
 <section class="wrap more" id="more">
