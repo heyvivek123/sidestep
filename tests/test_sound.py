@@ -551,6 +551,24 @@ def test_what_a_shared_microphone_needs_can_be_installed(three, monkeypatch):
         host.do("install_cable", {})
 
 
+def test_installing_the_cable_keeps_the_sound_where_it_was(monkeypatch):
+    from sidestep.backends import wincable
+    main, there, runs = ["Speakers"], [False], []
+
+    def setup(command, **_):
+        runs.append(command)
+        there[0], main[0] = True, "CABLE Input"  # as Windows does with a new device
+
+    monkeypatch.setattr(wincable.subprocess, "run", setup)
+    monkeypatch.setattr(wincable.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(audio, "has_cable", lambda: there[0])
+    monkeypatch.setattr(audio, "main_output", lambda: main[0])
+    monkeypatch.setattr(audio, "play_through", lambda name: main.__setitem__(0, name))
+    wincable.install()
+    wincable.install()  # there already
+    assert main == ["Speakers"] and len(runs) == 1
+
+
 def test_devices_close_when_a_computer_leaves_and_reopen(three, devices, monkeypatch):
     host, one, _ = three
     host.do("set_sound", {"name": "sound", "changes": {"on": True}})

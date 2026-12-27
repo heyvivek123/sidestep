@@ -145,6 +145,11 @@ jobs:
           Start-Process "$env:LOCALAPPDATA\Programs\Sidestep\Uninstall.exe" -ArgumentList '/S' -Wait
           for ($i = 0; $i -lt 25 -and (Test-Path "$env:LOCALAPPDATA\Programs\Sidestep\Sidestep.exe"); $i++) { Start-Sleep 1 }
           if (Test-Path "$env:LOCALAPPDATA\Programs\Sidestep\Sidestep.exe") { throw "Uninstalling left files behind" }
+      - name: Click through the installer
+        continue-on-error: ${{ github.ref == 'refs/heads/main' }} # it depends on windows showing up in time
+        timeout-minutes: 5
+        shell: pwsh
+        run: ./packaging/try_installer.ps1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
