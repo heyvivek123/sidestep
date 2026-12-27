@@ -330,4 +330,11 @@ Run the tests on Linux with `pip install -e .[test]` and `pytest`. They need `xv
 Every push to `main` builds and tests the apps on GitHub. When it has a new version number in `sidestep/__init__.py`,
 they are published as a release.
 
+## Licence
+
+Rybbon is free and open source under the [MIT licence](LICENSE). The typeface, Softcam, the Virtual Display Driver and VB-CABLE,
+named above, keep their own licences.
+
+To report a security problem, see [SECURITY.md](SECURITY.md).
+
 Mac and Windows are trademarks of their owners. Rybbon is not made by Apple or Microsoft.
