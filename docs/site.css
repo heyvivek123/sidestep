@@ -226,6 +226,15 @@ main > .balls { margin-top: var(--even); }
 .lines .lit { fill: var(--lime);  stroke: none; transform-box: fill-box; transform-origin: center; }
 .lines .dashed { stroke-dasharray: 5 9; opacity: .4; }
 .lines .lit { scale: clamp(0, 6 * var(--at) - 5, 1); }
+/* Copy and paste: C goes down, a copy of the line crosses to the other computer, and V goes down as it lands. */
+.open .lines .pasted { animation: pasted .8s 2.1s cubic-bezier(.45, 0, .2, 1) backwards; }
+/* The text cursor waits where the line will be, and steps behind it. */
+.open .lines .caret { animation: typed .3s 2.6s cubic-bezier(.45, 0, .2, 1) backwards; }
+.open .lines .key { animation: pressed .32s 1.8s; }
+.open .lines .key + .key { animation-delay: 2.65s; }
+@keyframes typed { from { translate: -96px 0; } }
+@keyframes pasted { from { translate: -228px 0; } }
+@keyframes pressed { 50% { translate: 0 5px; } }
 #code circle { transition: opacity .28s; }
 #code .off { opacity: 0; }
 .later { opacity: 0; }
