@@ -19,9 +19,12 @@ function Pages($seen) {
     $shown = $all | Where-Object { -not $_.Current.IsOffscreen -and $_.Current.Name }
     $text = ($shown | ForEach-Object { $_.Current.Name }) -join ' | '
     if ($text -ne $last) { Write-Host "PAGE: $text"; $last = $text; $seen.Add($text) }
+    # How many parts there are to choose from: the names in that list cannot be read from here.
+    $list = $shown | Where-Object { $_.Current.AutomationId -eq '1032' } | Select-Object -First 1
+    if ($list) { $seen.Add("PARTS $([Win.Api]::SendMessage([IntPtr]$list.Current.NativeWindowHandle, 0x1105, 0, 0))") }
     $run = $shown | Where-Object { $_.Current.Name -match '^&?Run Rybbon' } | Select-Object -First 1
     if ($run) { [Win.Api]::SendMessage([IntPtr]$run.Current.NativeWindowHandle, 0xF1, 0, 0) | Out-Null }
-    $next = $shown | Where-Object { $_.Current.Name -match '^&?(Next|Install|Finish)' -and $_.Current.IsEnabled -and $_.Current.ControlType.ProgrammaticName -match 'Button' } | Select-Object -First 1
+    $next = $shown | Where-Object { $_.Current.Name -match '^&?(Next|Install|Finish)' -and $_.Current.IsEnabled -and $_.Current.AutomationId -eq '1' } | Select-Object -First 1
     # What Windows tells a dialog when its main button is clicked. It works without being the window in front.
     if ($next) { [Win.Api]::PostMessage($setup.MainWindowHandle, 0x111, 1, [IntPtr]$next.Current.NativeWindowHandle) | Out-Null }
   }
@@ -32,8 +35,8 @@ if (Test-Path $cable) { throw 'VB-CABLE was here before' }
 $first = [Collections.Generic.List[string]]::new()
 Pages $first
 if (-not (Test-Path $cable)) { throw 'The installer did not install VB-CABLE' }
-if (-not ($first -match 'Microphone sharing') -or -not ($first -match 'donationware')) { throw 'It does not say whose VB-CABLE is' }
+if (-not ($first -match 'PARTS 2') -or -not ($first -match 'donationware')) { throw 'It does not say whose VB-CABLE is' }
 Write-Host 'Again, with VB-CABLE there already'
 $second = [Collections.Generic.List[string]]::new()
 Pages $second
-if (($second -match 'Microphone sharing') -or ($second -match 'donationware')) { throw 'It still offers VB-CABLE' }
+if (-not ($second -match 'PARTS 1') -or ($second -match 'donationware')) { throw "It still offers VB-CABLE: $second" }

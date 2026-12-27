@@ -20,20 +20,8 @@ jobs:
         run: |
           $env:PATH += ';C:\Program Files (x86)\NSIS'
           mkdir dist/Sidestep/_internal | Out-Null
-          Copy-Item C:\Windows\System32\whoami.exe dist/Sidestep/Sidestep.exe; 'a' > dist/Sidestep/_internal/a
+          'class P { static void Main(string[] a) { if (a.Length > 0 && a[0] == "--install-cable") Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.LocalMachine, Microsoft.Win32.RegistryView.Registry64).CreateSubKey(@"SYSTEM\CurrentControlSet\Services\VBAudioVACMME").SetValue("ImagePath", "x"); } }' > p.cs
+          & C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /out:dist\Sidestep\Sidestep.exe p.cs
+          'a' > dist/Sidestep/_internal/a; mkdir sidestep/backends/cable | Out-Null
           makensis -V1 -DVERSION=1 packaging/windows.nsi
-          Add-Type -AssemblyName System.Drawing, System.Windows.Forms, UIAutomationClient, UIAutomationTypes
-          Add-Type -Namespace Win -Name Api -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr w, uint m, IntPtr a, IntPtr b);'
-          function Shot($name) {
-            $b = [Drawing.Bitmap]::new(1024, 768); $g = [Drawing.Graphics]::FromImage($b); $g.CopyFromScreen(0, 0, 0, 0, $b.Size)
-            $m = [IO.MemoryStream]::new(); $b.Save($m, [Drawing.Imaging.ImageFormat]::Jpeg); "SHOT $name " + [Convert]::ToBase64String($m.ToArray())
-          }
-          $p = Start-Process dist/Rybbon-Setup.exe -PassThru
-          for ($n = 0; $n -lt 4; $n++) {
-            Start-Sleep 4; $p.Refresh(); Shot $n
-            "handle $($p.MainWindowHandle) title $($p.MainWindowTitle) gone $($p.HasExited)"
-            if ($p.HasExited) { break }
-            $root = [Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle)
-            $root.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $c = $_.Current; "  $($c.ControlType.ProgrammaticName) [$($c.Name)] id $($c.AutomationId) window $($c.NativeWindowHandle) on $($c.IsEnabled) off $($c.IsOffscreen)" }
-            "posted " + [Win.Api]::PostMessage($p.MainWindowHandle, 0x111, 1, 0)
-          }
+          ./packaging/try_installer.ps1
