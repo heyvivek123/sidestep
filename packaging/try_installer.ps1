@@ -21,8 +21,8 @@ function Pages($seen) {
     $text = ($shown | ForEach-Object { $_.Current.Name }) -join ' | '
     if ($text -ne $last) { Write-Host "PAGE: $text"; $last = $text; $seen.Add($text) }
     # How many parts there are to choose from: the names in that list cannot be read from here.
-    $list = $shown | Where-Object { $_.Current.AutomationId -eq '1032' } | Select-Object -First 1
-    if ($list) { $seen.Add("PARTS $([Win.Api]::SendMessage([IntPtr]$list.Current.NativeWindowHandle, 0x1105, 0, 0))") }
+    $list = $all | Where-Object { $_.Current.AutomationId -eq '1032' } | Select-Object -First 1
+    if ($list) { $parts = "PARTS $([Win.Api]::SendMessage([IntPtr]$list.Current.NativeWindowHandle, 0x1105, 0, 0))"; Write-Host $parts; $seen.Add($parts) }
     $run = $shown | Where-Object { $_.Current.Name -match '^&?Run Rybbon' } | Select-Object -First 1
     if ($run) { [Win.Api]::SendMessage([IntPtr]$run.Current.NativeWindowHandle, 0xF1, 0, 0) | Out-Null }
     $next = $shown | Where-Object { $_.Current.Name -match '^&?(Next|Install|Finish)' -and $_.Current.IsEnabled -and $_.Current.AutomationId -eq '1' } | Select-Object -First 1
