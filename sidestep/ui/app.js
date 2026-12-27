@@ -1352,12 +1352,11 @@ function renderTrouble(card, name, route, from, to) {
     if (setup === "installing") note = `Installing ${cable[0]}. Windows asks whether that is allowed.`;
     else if (setup === "restart") note = `${cable[0]} is installed. Restart this PC to finish.`;
     else if (setup) {
-      note = `${why}. It comes with Rybbon and is made by VB-Audio, who accept donations for it.`;
+      note = `${why}. It comes with Rybbon. VB-Audio makes it and lives from donations.`;
       help = [`Install ${cable[0]}`, () => run("install_cable")];
       about = [`About ${cable[0]}`, read];
     } else if (to.id !== state.id && to.os === "windows") {
       note = `${why}. Open the Sound page of Rybbon on ${to.name} to install it.`;
-      about = [`About ${cable[0]}`, read];
     } else if (to.os === "macos") {
       note = `${why}, which is free. On ${to.name}, download BlackHole 2ch, open the file, follow its steps and restart the Mac.`;
       help = [`Get ${cable[0]}`, read];

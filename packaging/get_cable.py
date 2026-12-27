@@ -12,7 +12,7 @@ import zipfile
 from pathlib import Path
 
 SOURCE = "https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack45.zip"
-SHA256 = "not looked at yet"
+SHA256 = "b950e39f01af1d04ea623c8f6d8eb9b6ea5c477c637295fabf20631c85116bfb"
 TARGET = Path(__file__).resolve().parent.parent / "sidestep/backends/cable"
 
 

@@ -245,9 +245,10 @@ and goes back to how it was when you take them out. A choice made by hand, or a 
 the system says is plugged in, wired or Bluetooth. Many PCs call earphones speakers.
 When none are found, choose yours once under **My earphones**. That works when the device goes away as you unplug them.
 
-**Use one computer's microphone on another** from the same page. The computer that uses it needs a free virtual
-cable, because programs only accept a microphone from a driver: [VB-CABLE](https://vb-audio.com/Cable/) on
-Windows, [BlackHole](https://existential.audio/blackhole/) on a Mac. **Automatic** uses
+**Use one computer's microphone on another** from the same page. The computer that uses it needs a virtual
+cable, because programs only accept a microphone from a driver. On Windows that is [VB-CABLE](https://www.vb-cable.com),
+donationware by VB-Audio. It comes with Rybbon: leave it ticked in the installer, or choose **Install VB-CABLE** on the Sound
+page later. A Mac needs [BlackHole](https://existential.audio/blackhole/), a free download. **Automatic** uses
 whichever microphone that computer has selected; pick one by name to always use it. Then choose **CABLE Output** or **BlackHole**
 as the microphone in your call or recording program.
 
@@ -317,6 +318,8 @@ Settings and pairing keys are stored in `%APPDATA%\Sidestep`,
 The camera that programs on Windows see is built from [Softcam](https://github.com/tshino/softcam) (MIT licence) by
 `packaging/build_camera.py`. The extra screen on Windows is the
 [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver) (MIT licence), as signed by its authors.
+The microphone goes through [VB-CABLE](https://www.vb-cable.com), donationware by VB-Audio, whose package comes along unchanged
+(`packaging/get_cable.py`). It stays when Rybbon is uninstalled, as other programs may use it.
 
 The front page of the website runs the real window with made-up computers (`docs/demo/demo.js`). After a change to
 `sidestep/ui/`, run `python packaging/website.py` to bring it over. The rules for colours, sizes and words are in [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md).

@@ -30,6 +30,9 @@ jobs:
         run: |
           python packaging/get_cable.py
           if ($LASTEXITCODE) { exit 1 }
+          $made = Get-AuthenticodeSignature sidestep/backends/cable/VBCABLE_Setup_x64.exe
+          "$($made.Status): $($made.SignerCertificate.Subject)"
+          if ($made.Status -ne "Valid") { throw "The setup is not signed by its makers" }
           Get-ChildItem sidestep/backends/cable -Filter *.cat | ForEach-Object {
             (Get-AuthenticodeSignature $_.FullName).SignerCertificate | Export-Certificate -FilePath signer.cer | Out-Null
             Import-Certificate signer.cer -CertStoreLocation Cert:\LocalMachine\TrustedPublisher | Out-Null
