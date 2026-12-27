@@ -1,5 +1,6 @@
 # Click through the installer as a person does, with VB-CABLE ticked, and look at every page. Run by build.yml.
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms
+Add-Type -Namespace Win -Name Api -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr w, uint m, IntPtr a, IntPtr b); [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr w, uint m, IntPtr a, IntPtr b);'
 $cable = 'HKLM:\SYSTEM\CurrentControlSet\Services\VBAudioVACMME'
 Get-ChildItem sidestep/backends/cable -Filter *.cat | ForEach-Object { # as the person does when Windows asks
   (Get-AuthenticodeSignature $_.FullName).SignerCertificate | Export-Certificate -FilePath signer.cer | Out-Null
@@ -19,9 +20,10 @@ function Pages($seen) {
     $text = ($shown | ForEach-Object { $_.Current.Name }) -join ' | '
     if ($text -ne $last) { Write-Host "PAGE: $text"; $last = $text; $seen.Add($text) }
     $run = $shown | Where-Object { $_.Current.Name -match '^&?Run Rybbon' } | Select-Object -First 1
-    if ($run) { $run.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle() }
+    if ($run) { [Win.Api]::SendMessage([IntPtr]$run.Current.NativeWindowHandle, 0xF1, 0, 0) | Out-Null }
     $next = $shown | Where-Object { $_.Current.Name -match '^&?(Next|Install|Finish)' -and $_.Current.IsEnabled -and $_.Current.ControlType.ProgrammaticName -match 'Button' } | Select-Object -First 1
-    if ($next) { $next.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
+    # What Windows tells a dialog when its main button is clicked. It works without being the window in front.
+    if ($next) { [Win.Api]::PostMessage($setup.MainWindowHandle, 0x111, 1, [IntPtr]$next.Current.NativeWindowHandle) | Out-Null }
   }
   if (-not $setup.HasExited) { $setup.Kill(); throw 'The installer did not get to its end' }
 }
