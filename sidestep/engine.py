@@ -99,6 +99,8 @@ class Engine:
         self.screens = Screens(self)
         self.webcam = Webcam(self)
         self.handover = Handover(self)
+        # What comes with Rybbon for a shared microphone: "ready" to install, "installing", or "restart" if Windows needs that
+        self.cable_setup = "ready" if getattr(backend, "has_cable_setup", lambda: False)() else None
         self._awake = False
         self._commanded = 0.0  # when someone last did something in a window
         self.battery = None  # {"percent", "charging"} where there is one
@@ -218,6 +220,7 @@ class Engine:
             "watched_by": sorted(set(self.screens.watched_by.values())),
             "update": self.updates.state(),
             "cable": audio.CABLES,
+            "cable_setup": self.cable_setup,
             "sound": self.role.sound.view() if self.role else None,
             **(self.role.state() if self.role else {}),
         }
@@ -250,6 +253,20 @@ class Engine:
         cable = audio.CABLES.get({"windows": "win32", "macos": "darwin"}.get(os))
         if cable:
             webbrowser.open(cable[2])
+
+    def do_install_cable(self):
+        """Install it on this computer. Windows asks the person first."""
+        if self.cable_setup != "ready":
+            raise UserError("Restart this computer first." if self.cable_setup == "restart" else "It cannot be installed from here.")
+        self.cable_setup = "installing"
+        self._installing = asyncio.create_task(self._install_cable())
+
+    async def _install_cable(self):
+        done = False
+        try:
+            done = await asyncio.to_thread(self.backend.install_cable)
+        finally:
+            self.cable_setup = "restart" if done and not await asyncio.to_thread(audio.has_cable) else "ready"
 
     def do_fix_problem(self):
         self.backend.fix_problem()

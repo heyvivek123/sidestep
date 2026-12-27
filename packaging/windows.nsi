@@ -5,6 +5,7 @@ Unicode true
 !include MUI2.nsh
 !include FileFunc.nsh
 !include LogicLib.nsh
+!include Sections.nsh
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Sidestep"
 
 Name "Rybbon"
@@ -16,8 +17,14 @@ SetCompressor /SOLID lzma
 !define MUI_ICON "icon.ico"
 !define MUI_UNICON "icon.ico"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\Sidestep.exe"
+; Its makers let it come along as long as people see whose it is and can donate.
+!define MUI_FINISHPAGE_LINK "VB-CABLE is donationware by VB-Audio: www.vb-cable.com"
+!define MUI_FINISHPAGE_LINK_LOCATION "https://www.vb-cable.com"
+!define MUI_COMPONENTSPAGE_SMALLDESC
 !insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW show_link
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
@@ -35,7 +42,8 @@ SetCompressor /SOLID lzma
   gone:
 !macroend
 
-Section
+Section "Rybbon" app
+  SectionIn RO
   ; Stop a running copy so its files can be replaced.
   IfFileExists "$INSTDIR\Sidestep.exe" 0 +2
     ExecWait '"$INSTDIR\Sidestep.exe" --quit'
@@ -70,6 +78,36 @@ Section
     Exec '"$INSTDIR\Sidestep.exe"'
   done:
 SectionEnd
+
+; An update never asks. The Sound page of the app installs it too.
+Section "Microphone sharing (VB-CABLE by VB-Audio)" cable
+  ${IfNot} ${Silent}
+    DetailPrint "Installing VB-CABLE by VB-Audio..."
+    ExecShellWait "runas" "$INSTDIR\Sidestep.exe" "--install-cable" SW_HIDE
+  ${EndIf}
+SectionEnd
+
+!insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
+  !insertmacro MUI_DESCRIPTION_TEXT ${app} "The app itself."
+  !insertmacro MUI_DESCRIPTION_TEXT ${cable} "Lets calls and other programs on this PC use the microphone of your other computer. Windows asks for permission. Rybbon works without it, and you can add it later on its Sound page."
+!insertmacro MUI_FUNCTION_DESCRIPTION_END
+
+; Nothing to choose where it is installed already.
+Function .onInit
+  SetRegView 64
+  ReadRegStr $0 HKLM "SYSTEM\CurrentControlSet\Services\VBAudioVACMME" "ImagePath"
+  SetRegView lastused
+  ${If} $0 != ""
+    !insertmacro UnselectSection ${cable}
+    SectionSetText ${cable} ""
+  ${EndIf}
+FunctionEnd
+
+Function show_link
+  ${IfNot} ${SectionIsSelected} ${cable}
+    ShowWindow $mui.FinishPage.Link ${SW_HIDE}
+  ${EndIf}
+FunctionEnd
 
 Section Uninstall
   ExecWait '"$INSTDIR\Sidestep.exe" --quit'

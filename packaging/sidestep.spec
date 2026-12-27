@@ -30,10 +30,10 @@ a = Analysis(
     [str(root / "packaging/launch.py")],
     pathex=[str(root)],
     datas=[(str(root / "sidestep/ui"), "sidestep/ui")]
-    + ([(str(root / "packaging/en.lproj"), "en.lproj"), (str(made / "Assets.car"), ".")] if mac else [(str(root / "sidestep/backends" / part), "sidestep/backends/" + part) for part in ("camera", "display")]),
+    + ([(str(root / "packaging/en.lproj"), "en.lproj"), (str(made / "Assets.car"), ".")] if mac else [(str(root / "sidestep/backends" / part), "sidestep/backends/" + part) for part in ("camera", "display", "cable")]),
     hiddenimports=["_cffi_backend", "_miniaudio", *(
         ["sidestep.backends.macos", "sidestep.backends.mactap", "sidestep.backends.macscreen", "sidestep.backends.macwebcam"] if mac
-        else ["sidestep.backends.windows", "sidestep.backends.volume", "sidestep.backends.winloop", "sidestep.backends.winscreen", "sidestep.backends.wincam", "sidestep.backends.windisplay", "pystray._win32"])],
+        else ["sidestep.backends.windows", "sidestep.backends.volume", "sidestep.backends.winloop", "sidestep.backends.winscreen", "sidestep.backends.wincam", "sidestep.backends.windisplay", "sidestep.backends.wincable", "pystray._win32"])],
     excludes=["tkinter", "test", "av", "numpy"],
 )
 exe = EXE(

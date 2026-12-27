@@ -529,6 +529,28 @@ def test_problems_are_shown_and_tried_again(three, devices, monkeypatch):
         wait(lambda: route(host, name)["status"] == "live")
 
 
+def test_what_a_shared_microphone_needs_can_be_installed(three, monkeypatch):
+    host, _, _ = three
+    there, answers = [False], [False, True, True]
+    assert host.do("state", {})["cable_setup"] is None  # nothing comes along on this system
+    with pytest.raises(UserError):
+        host.do("install_cable", {})
+    monkeypatch.setattr(audio, "has_cable", lambda: there[0])
+    monkeypatch.setattr(host.backend, "install_cable", lambda: answers.pop(0), raising=False)
+    status = lambda: host.do("state", {})["cable_setup"]
+    host.cable_setup = "ready"
+    host.do("install_cable", {})  # the person said no
+    wait(lambda: len(answers) == 2 and status() == "ready")
+    there[0] = True
+    host.do("install_cable", {})
+    wait(lambda: len(answers) == 1 and status() == "ready")
+    there[0] = False
+    host.do("install_cable", {})
+    wait(lambda: status() == "restart")
+    with pytest.raises(UserError):
+        host.do("install_cable", {})
+
+
 def test_devices_close_when_a_computer_leaves_and_reopen(three, devices, monkeypatch):
     host, one, _ = three
     host.do("set_sound", {"name": "sound", "changes": {"on": True}})

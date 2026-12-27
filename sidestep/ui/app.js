@@ -1181,9 +1181,10 @@ function routeCard(name) {
     icon("swap"));
   card.note = el("p", { className: "soft" });
   card.help = el("button", { className: "dark", id: name + "-help" });
+  card.about = el("button", { className: "plain", id: name + "-about" });
   card.output = el("select", { id: name + "-output", ariaLabel: "Play its sound through" });
   card.outputBox = el("span", { className: "select" }, card.output, icon("down"));
-  card.trouble = el("div", { className: "trouble" }, card.note, card.outputBox, card.help);
+  card.trouble = el("div", { className: "trouble" }, card.note, card.outputBox, el("div", { className: "row" }, card.help, card.about));
   card.device = el("select", { id: name + "-device", onchange: (e) => change({ device: e.target.value }) });
   card.keepRow = el("label", {}, el("span"), card.keep);
   card.follow = el("input", { type: "checkbox", className: "switch", id: name + "-follow", onchange: (e) => change({ follow: e.target.checked }) });
@@ -1343,12 +1344,27 @@ function keepOptions(pick, computers, chosen) {
 }
 
 function renderTrouble(card, name, route, from, to) {
-  let note = "", help = null, others = [];
+  let note = "", help = null, about = null, others = [];
   const cable = state.cable[{ windows: "win32", macos: "darwin" }[to.os]];
   if (route.status === "driver" && cable) {
-    note = `${to.name} needs ${cable[0]}, a free add-on that lets other programs use a shared microphone. `
-      + `Install it on ${to.name} and restart it. If its sound stops afterwards, choose your speakers again in its sound settings.`;
-    help = [`Get ${cable[0]}`, () => run("get_cable", { os: to.os })];
+    const read = () => run("get_cable", { os: to.os }), setup = to.id === state.id ? state.cable_setup : null;
+    const why = `Other programs can only use a shared microphone through ${cable[0]}`;
+    if (setup === "installing") note = `Installing ${cable[0]}. Windows asks whether that is allowed.`;
+    else if (setup === "restart") note = `${cable[0]} is installed. Restart this PC to finish.`;
+    else if (setup) {
+      note = `${why}. It comes with Rybbon and is made by VB-Audio, who accept donations for it.`;
+      help = [`Install ${cable[0]}`, () => run("install_cable")];
+      about = [`About ${cable[0]}`, read];
+    } else if (to.id !== state.id && to.os === "windows") {
+      note = `${why}. Open the Sound page of Rybbon on ${to.name} to install it.`;
+      about = [`About ${cable[0]}`, read];
+    } else if (to.os === "macos") {
+      note = `${why}, which is free. On ${to.name}, download BlackHole 2ch, open the file, follow its steps and restart the Mac.`;
+      help = [`Get ${cable[0]}`, read];
+    } else {
+      note = `${why}, which is free. Install it and restart this PC.`;
+      help = [`Get ${cable[0]}`, read];
+    }
   } else if (name === "mic" && route.on && to.online && to.outputs?.leaks) {
     others = to.outputs.others;
     note = `People also hear everything ${to.name} plays, because its main sound output is the virtual cable. `
@@ -1372,6 +1388,9 @@ function renderTrouble(card, name, route, from, to) {
     others.includes(card.output.value) ? card.output.value : others[0]);
   card.help.hidden = !help;
   if (help) [card.help.textContent, card.help.onclick] = help;
+  card.about.hidden = !about;
+  if (about) [card.about.textContent, card.about.onclick] = about;
+  card.help.parentNode.hidden = !help && !about;
   if (appears) reveal([card.trouble]);
 }
 

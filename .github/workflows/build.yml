@@ -116,6 +116,7 @@ jobs:
       - run: pytest -q -rs -rP
       - run: python packaging/build_camera.py
       - run: python packaging/get_display.py
+      - run: python packaging/get_cable.py
       - name: Use the camera as other programs do
         run: |
           pip install -q opencv-python-headless

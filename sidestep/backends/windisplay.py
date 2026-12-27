@@ -204,14 +204,14 @@ def enlarge(scale):
 
 # --- Installing it. From here on, as an administrator.
 
-def ask(what):
+def ask(what, thing="display"):
     """Have this app do that as an administrator: Windows asks the person first. Waits for it, and says whether it worked."""
     class Execute(ctypes.Structure):
         _fields_ = [("size", w.DWORD), ("mask", w.ULONG), ("window", w.HWND), ("verb", w.LPCWSTR), ("file", w.LPCWSTR),
                     ("parameters", w.LPCWSTR), ("directory", w.LPCWSTR), ("show", ctypes.c_int), ("app", w.HINSTANCE),
                     ("list", w.LPVOID), ("type", w.LPCWSTR), ("key", w.HKEY), ("hot", w.DWORD), ("icon", w.HANDLE), ("process", w.HANDLE)]
 
-    arguments = [f"--{what}-display"]
+    arguments = [f"--{what}-{thing}"]
     if not getattr(sys, "frozen", False):
         arguments = ["-m", "sidestep", *arguments]
     about = Execute(size=ctypes.sizeof(Execute), mask=0x40, verb="runas", file=sys.executable,

@@ -279,6 +279,14 @@ class WindowsBackend:
         from .winscreen import Camera
         return Camera(width, near, video)
 
+    def has_cable_setup(self):
+        from . import wincable
+        return wincable.SETUP.exists()
+
+    def install_cable(self):
+        from . import windisplay
+        return windisplay.ask("install", "cable")
+
     def extra_screen(self):
         """What makes a screen that is not there, if this copy has it."""
         from . import windisplay

@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - sidestep/audio.py
+      - packaging/get_cable.py
+      - sidestep/backends/wincable.py
       - sidestep/backends/mactap.py
       - sidestep/backends/volume.py
       - sidestep/backends/winloop.py
@@ -26,14 +28,23 @@ jobs:
       - name: Install VB-CABLE
         shell: pwsh
         run: |
-          Invoke-WebRequest https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack43.zip -OutFile cable.zip
-          Expand-Archive cable.zip cable
-          Get-ChildItem cable -Filter *.cat | ForEach-Object {
-            (Get-AuthenticodeSignature $_.FullName).SignerCertificate | Export-Certificate -FilePath cable/signer.cer | Out-Null
-            Import-Certificate cable/signer.cer -CertStoreLocation Cert:\LocalMachine\TrustedPublisher | Out-Null
+          python packaging/get_cable.py
+          if ($LASTEXITCODE) { exit 1 }
+          Get-ChildItem sidestep/backends/cable -Filter *.cat | ForEach-Object {
+            (Get-AuthenticodeSignature $_.FullName).SignerCertificate | Export-Certificate -FilePath signer.cer | Out-Null
+            Import-Certificate signer.cer -CertStoreLocation Cert:\LocalMachine\TrustedPublisher | Out-Null
           }
-          Start-Process cable/VBCABLE_Setup_x64.exe -ArgumentList '-i','-h' -Wait
           Start-Service audiosrv
+          python -m sidestep --install-cable
+          if ($LASTEXITCODE) { exit 1 }
+          python -c "from sidestep import audio; print(audio.main_output(), audio.has_cable()); assert audio.has_cable()"
+          if ($LASTEXITCODE) { exit 1 }
+          # What the installer looks for, to know that it is there already.
+          if (-not (Get-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\VBAudioVACMME).ImagePath) { throw "The driver has another name" }
+          Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*, HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\* |
+            Where-Object DisplayName -Match VB | Format-List DisplayName, UninstallString
+          python -m sidestep --install-cable # there already: nothing happens
+          if ($LASTEXITCODE) { exit 1 }
           foreach ($key in 'HKLM:', 'HKCU:') {
             foreach ($part in 'microphone', 'microphone\NonPackaged') {
               $path = "$key\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\$part"

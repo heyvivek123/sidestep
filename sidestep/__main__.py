@@ -315,6 +315,7 @@ def main():
     parser.add_argument("--no-window", action="store_true", help="only print the window's address")
     parser.add_argument("--install-display", action="store_true", help=argparse.SUPPRESS)  # as an administrator, on Windows
     parser.add_argument("--remove-display", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--install-cable", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--version", action="version", version=__version__)
     args, _ = parser.parse_known_args()  # macOS can add arguments of its own
 
@@ -324,6 +325,14 @@ def main():
             windisplay.install() if args.install_display else windisplay.remove()
         except Exception as e:
             fail(f"The extra screen could not be {'installed' if args.install_display else 'removed'}: {e}")
+        return
+
+    if args.install_cable:
+        from .backends import wincable
+        try:
+            wincable.install()
+        except Exception as e:
+            fail(f"VB-CABLE could not be installed: {e}")
         return
 
     config = Config()

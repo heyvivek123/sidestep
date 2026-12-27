@@ -305,6 +305,15 @@ def _outputs(ma):
     return _listed(ma)[0]
 
 
+def main_output():
+    """The name of what this computer plays through, if there is anything."""
+    return next((name for name, _, main in _outputs(_library()) if main), None)
+
+
+def has_cable():
+    return bool(CABLE) and any(CABLE[1] in name for name, _, _ in _outputs(_library()))
+
+
 def _plays_into_cable(ma):
     """Whether a virtual cable is the main output. Muting it would silence a shared microphone."""
     return bool(CABLE) and any(main and CABLE[1] in name for name, _, main in _outputs(ma))
