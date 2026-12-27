@@ -21,6 +21,7 @@ and the camera cross over too. It is free, needs no account, and nothing goes th
 
 | Version | What changed |
 | --- | --- |
+| **0.25** | **Microphone sharing is set up for you on Windows:** VB-CABLE by VB-Audio comes with the installer, as a part you can leave out. On a PC that has Rybbon already, a button on the Sound page installs it. The sound stays on the speakers or earphones you use. |
 | **0.24** | **Make your own orbs:** up to 8 colours, each with its own place and opacity, a linear or round gradient, a highlight and a shadow, and how the orb swirls and moves. They are on all your computers, for computers and for scenes. The Files page keeps its ring while the other computer is off, and says so in the middle. |
 | **0.23** | **Pause, continue or stop** a file or folder on its way, on either computer. A paused one goes on where it was. The cursor no longer jumps once when your hand keeps moving while it crosses from Windows. |
 | **0.22** | **A new Files page:** a ring for each computer, with a ball for every file you send or receive. Drop files into it and watch the new one fly in, with its progress around it. |
