@@ -14,8 +14,9 @@ function Pages($seen) {
   for ($i = 0; $i -lt 90 -and -not $setup.HasExited; $i++) {
     Start-Sleep 1
     $setup.Refresh()
-    if (-not $setup.MainWindowHandle) { continue }
-    $all = [Windows.Automation.AutomationElement]::FromHandle($setup.MainWindowHandle).FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition)
+    $window = $setup.MainWindowHandle
+    if ($window -eq 0) { continue }
+    $all = [Windows.Automation.AutomationElement]::FromHandle($window).FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition)
     $shown = $all | Where-Object { -not $_.Current.IsOffscreen -and $_.Current.Name }
     $text = ($shown | ForEach-Object { $_.Current.Name }) -join ' | '
     if ($text -ne $last) { Write-Host "PAGE: $text"; $last = $text; $seen.Add($text) }
@@ -26,7 +27,7 @@ function Pages($seen) {
     if ($run) { [Win.Api]::SendMessage([IntPtr]$run.Current.NativeWindowHandle, 0xF1, 0, 0) | Out-Null }
     $next = $shown | Where-Object { $_.Current.Name -match '^&?(Next|Install|Finish)' -and $_.Current.IsEnabled -and $_.Current.AutomationId -eq '1' } | Select-Object -First 1
     # What Windows tells a dialog when its main button is clicked. It works without being the window in front.
-    if ($next) { [Win.Api]::PostMessage($setup.MainWindowHandle, 0x111, 1, [IntPtr]$next.Current.NativeWindowHandle) | Out-Null }
+    if ($next) { [Win.Api]::PostMessage($window, 0x111, 1, [IntPtr]$next.Current.NativeWindowHandle) | Out-Null }
   }
   if (-not $setup.HasExited) { $setup.Kill(); throw 'The installer did not get to its end' }
 }
