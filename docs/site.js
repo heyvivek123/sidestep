@@ -78,6 +78,7 @@ if (files.length) {
       if (file) link.href = file.browser_download_url;
     }
   }).catch(() => {}); // the page reads well without it
+  for (const link of files) link.addEventListener("click", () => window.umami?.track("Download", { system: link.href.includes("Mac") ? "Mac" : "Windows" }));
 }
 
 /* The contents of the guide follow along */
