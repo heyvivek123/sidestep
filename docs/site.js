@@ -36,13 +36,50 @@ $("theme").onclick = () => {
 // While the one look fades into the other, the browser gives every press to the page and none to the button.
 addEventListener("click", (e) => {
   const { left, right, top, bottom } = $("theme").getBoundingClientRect();
-  if (e.target === document.documentElement && e.clientX >= left && e.clientX <= right && e.clientY >= top && e.clientY <= bottom) $("theme").click();
+  if (isOpen() && e.target === document.documentElement && e.clientX >= left && e.clientX <= right && e.clientY >= top && e.clientY <= bottom) $("theme").click();
 });
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (e) => {
   try { if (localStorage.look) return; } catch { /* nothing was kept */ }
   wear(e.matches ? "dark" : "light");
 });
 dress();
+
+/* The menu at the top, one shape that grows. */
+const isOpen = () => document.documentElement.classList.contains("menu-open");
+function openMenu(yes) {
+  document.documentElement.classList.toggle("menu-open", yes);
+  $("menu").setAttribute("aria-expanded", yes);
+  from = scrollY;
+}
+$("menu").onclick = () => openMenu(!isOpen());
+$("veil").onclick = () => openMenu(false);
+$("bar").addEventListener("click", (e) => { if (e.target.closest("a")) openMenu(false); });
+$("bar").addEventListener("focusout", (e) => { if (e.relatedTarget && !$("bar").contains(e.relatedTarget)) openMenu(false); });
+addEventListener("keydown", (e) => { if (e.key === "Escape" && isOpen()) { openMenu(false); $("menu").focus(); } });
+let from = 0; // who scrolls on is done with the menu
+addEventListener("scroll", () => { if (isOpen() && Math.abs(scrollY - from) > 60) openMenu(false); }, { passive: true });
+document.querySelectorAll("#panel li, #panel .foot").forEach((node, i) => node.style.setProperty("--i", i));
+for (const tile of document.querySelectorAll(".tile")) tile.addEventListener("pointerenter", (e) => {
+  const { left, top, width, height } = tile.getBoundingClientRect(), x = (e.clientX - left) / width, y = (e.clientY - top) / height;
+  tile.style.setProperty("--x", `${Math.min(1, Math.max(0, x)) * 100}%`);
+  tile.style.setProperty("--y", y < .5 ? "0%" : "100%");
+});
+{ // A dot goes to the link one points at, as the arrow does from one computer to the other. On its own page it waits at that one.
+  const list = document.querySelector("#panel ul"), dot = el("li", { className: "at", ariaHidden: "true" }), now = list.querySelector("[aria-current]");
+  list.append(dot);
+  const to = (link) => {
+    if (!link) return dot.classList.remove("on");
+    const { offsetLeft, offsetTop, offsetWidth, offsetHeight } = link.parentNode;
+    if (!dot.classList.contains("on")) dot.style.transition = "none"; // it appears there, and only then travels
+    dot.style.translate = `${offsetLeft + offsetWidth - 6}px ${offsetTop + offsetHeight / 2}px`;
+    dot.offsetWidth;
+    dot.style.transition = "";
+    dot.classList.add("on");
+  };
+  for (const link of list.querySelectorAll("a")) for (const kind of ["mouseenter", "focus"]) link.addEventListener(kind, () => to(link));
+  list.addEventListener("mouseleave", () => to(now));
+  $("menu").addEventListener("click", () => to(now));
+}
 
 /* The system of the visitor. A phone cannot run Rybbon, so it keeps the plain button. */
 const system = navigator.maxTouchPoints > 1 && !/Windows/.test(navigator.userAgent) || /iPhone/.test(navigator.userAgent) ? null : /Mac/.test(navigator.userAgent) ? "Mac" : /Windows/.test(navigator.userAgent) ? "Windows" : null;
